@@ -169,3 +169,18 @@ GHI CHÚ
 - Trước mỗi nhóm sẽ sao lưu file vào _backup/ như các lần trước.
 - Sau mỗi nhóm: Rebuild Solution, chạy lại test, kiểm theo đúng dòng tester báo.
 - Hạn nộp khoảng 20/11: nên xong A + C trước (ảnh hưởng tiền và dữ liệu demo), rồi B, D/E.
+
+
+
+
+
+=============================================================================
+Chỉnh sửa ngày 17/11/2026
+Thêm đơn nhóm: trang chi tiết hiện thị số phòng, loại phòng, số người. Hóa đơn tính chung cho 1 đơn nhóm
+thống kê:
++sửa bố cục thống kê biểu đồ trái bảng bên phải
++ tổng tiền chi
++ thêm loại phòng có doanh thu cao nhất
++ lựa chọn xem đc bao nhiêu tháng( đang mặc định 12 tháng) 
++ làm lại file seed
+hóa đơn thêm chi tiết chia đôi như phần đặt phòng

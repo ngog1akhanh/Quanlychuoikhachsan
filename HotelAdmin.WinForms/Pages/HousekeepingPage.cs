@@ -15,7 +15,8 @@ namespace HotelAdmin.Pages;
 public sealed class HousekeepingPage : ModulePage
 {
     private readonly Lookups lookups;
-    private readonly CheckBox onlyMine = new() { Text = "Chỉ việc của tôi", AutoSize = true, Font = AppTheme.Body };
+    // Gồm việc được giao cho tôi VÀ việc chưa giao (việc dọn trả phòng tự tạo chưa có người nhận).
+    private readonly CheckBox onlyMine = new() { Text = "Việc của tôi + việc chưa giao", AutoSize = true, Font = AppTheme.Body };
 
     public HousekeepingPage(ApiClient api, UserSession session) : base(api, session)
     {
@@ -72,10 +73,11 @@ public sealed class HousekeepingPage : ModulePage
     {
         var rooms = await lookups.RoomsAsync();
         var canAssign = Session.HasPermission("HOUSEKEEPING_ASSIGN");
-        var employees = canAssign ? await lookups.EmployeesAsync() : new List<(string Text, long Value)>();
+        var employees = canAssign ? await lookups.HousekeepersAsync() : new List<(string Text, long Value)>();
         var dlg = new FormDialog("Tạo công việc buồng phòng", 560);
         dlg.Combo("room_id", "Phòng", rooms, rooms.FirstOrDefault().Value, required: true);
-        dlg.Codes("type", "Loại công việc", "DON_HANG_NGAY", "DON_HANG_NGAY", "DON_CHECKOUT", "KIEM_TRA");
+        // Việc dọn trả phòng do hệ thống tự tạo khi check-out → không cho tạo tay để tránh trùng.
+        dlg.Codes("type", "Loại công việc", "DON_HANG_NGAY", "DON_HANG_NGAY", "KIEM_TRA");
         dlg.Codes("priority", "Mức ưu tiên", "BINH_THUONG", "THAP", "BINH_THUONG", "CAO", "KHAN_CAP");
         if (canAssign) dlg.Combo("assignee_id", "Giao cho", employees, null, allowEmpty: true, emptyText: "(Chưa giao)");
         else dlg.Fixed("assignee_id", null);
@@ -88,7 +90,7 @@ public sealed class HousekeepingPage : ModulePage
 
     private async Task<bool> AssignAsync(JsonElement row)
     {
-        var employees = await lookups.EmployeesAsync();
+        var employees = await lookups.HousekeepersAsync();
         var dlg = new FormDialog($"Phân công dọn phòng {J.Str(row, "room_number")}", 460, Labels.Of(J.Str(row, "type")), columns: 1);
         dlg.Combo("employee_id", "Nhân viên thực hiện", employees, J.LongOrNull(row, "assignee_id") ?? employees.FirstOrDefault().Value, required: true);
         dlg.OnSubmit = v => Api.PutJsonAsync($"v1/housekeeping-tasks/{J.Long(row, "id")}/assignee", v);
@@ -98,7 +100,12 @@ public sealed class HousekeepingPage : ModulePage
     private async Task<bool> SetTaskStatusAsync(JsonElement row, string status)
     {
         if (status == "HOAN_THANH" && !Ui.Confirm(Owner, $"Xác nhận đã hoàn thành công việc ở phòng {J.Str(row, "room_number")}?\n" +
-                "Nếu là việc dọn phòng và không còn việc dọn nào khác, phòng sẽ chuyển sang Sẵn sàng."))
+                "Nếu là việc dọn phòng và không còn việc dọn nào khác, phòng sẽ chuyển sang Sẵn sàng " +
+                "(còn sự cố nghiêm trọng chưa xử lý thì chuyển sang Bảo trì)."))
+            return false;
+        // Việc chưa giao: người bấm "Bắt đầu" sẽ tự nhận việc → hỏi lại cho rõ.
+        if (status == "DANG_THUC_HIEN" && J.LongOrNull(row, "assignee_id") is null
+            && !Ui.Confirm(Owner, $"Công việc ở phòng {J.Str(row, "room_number")} chưa giao cho ai.\nBấm Bắt đầu nghĩa là bạn nhận việc này. Tiếp tục?"))
             return false;
         await Api.PatchJsonAsync($"v1/housekeeping-tasks/{J.Long(row, "id")}/status", new { status });
         return true;
@@ -112,9 +119,10 @@ public sealed class HousekeepingPage : ModulePage
         var view = new DataView(Session, "Sự cố, hư hỏng trong phòng")
         {
             Paged = true,
-            Loader = q => Api.GetJsonAsync(ApiClient.Url("v1/app/room-conditions", ("page", q.Page), ("pageSize", q.PageSize), ("status", q.Status)))
+            Loader = q => Api.GetJsonAsync(ApiClient.Url("v1/app/room-conditions", ("page", q.Page), ("pageSize", q.PageSize), ("search", q.Search), ("status", q.Status)))
         };
-        view.AddStatusFilter(null, "MOI_GHI_NHAN", "DANG_XU_LY", "DA_XU_LY")
+        view.AddSearch("Số phòng, mô tả…", 160)
+            .AddStatusFilter(null, "MOI_GHI_NHAN", "DANG_XU_LY", "DA_XU_LY")
             .Columns(
                 Col.Text("Phòng", "room_number", 50),
                 Col.Status("TT phòng", "room_status", 75),
@@ -149,21 +157,23 @@ public sealed class HousekeepingPage : ModulePage
         var stays = board.Where(e => J.LongOrNull(e, "current_booking_id") is not null)
             .Select(e => ($"{J.Str(e, "current_booking_code")} · phòng {J.Str(e, "room_number")} · {J.Str(e, "current_guest")}", J.Long(e, "current_booking_id"))).ToList();
         var dlg = new FormDialog("Ghi nhận sự cố / hư hỏng", 600,
-            "Mức Nghiêm trọng sẽ chuyển phòng trống sang Bảo trì. Chi phí do khách gây ra được tính vào hóa đơn khi chốt.");
+            "Mức Nghiêm trọng sẽ chuyển phòng trống sang Bảo trì. Chi phí do khách gây ra được tính vào hóa đơn khi chốt " +
+            "(chưa có chi phí thực tế thì tính theo chi phí dự kiến). Chi phí thực tế nhập khi cập nhật xử lý.");
         dlg.Combo("room_id", "Phòng", rooms, rooms.FirstOrDefault().Item2, required: true);
         dlg.Combo("booking_id", "Booking liên quan", stays, null, allowEmpty: true, emptyText: "(Không gắn booking)");
         dlg.Codes("type", "Loại sự cố", "HONG_THIET_BI", "HONG_THIET_BI", "HU_HONG_NOI_THAT", "MAT_DO", "VET_BAN", "KHAC");
         dlg.Codes("severity", "Mức độ", "NHE", "NHE", "TRUNG_BINH", "NGHIEM_TRONG");
         dlg.TextField("description", "Mô tả", null, required: true, span: 2, multiline: true);
         dlg.Money("estimated_cost", "Chi phí dự kiến", 0);
-        dlg.Money("actual_cost", "Chi phí thực tế", 0);
-        dlg.Check("caused_by_guest", "Do khách gây ra (tính bồi thường)", false);
-        dlg.TextField("evidence", "Ảnh minh chứng (đường dẫn)", null);
+        dlg.Fixed("actual_cost", 0m); // nhập ở "Cập nhật xử lý"
+        dlg.Check("caused_by_guest", "Do khách gây ra (tính bồi thường)", false, span: 2);
+        dlg.TextField("evidence", "Ảnh minh chứng (đường dẫn)", null, span: 2);
         dlg.Fixed("asset_id", null);
         dlg.Validator = v => (bool)v["caused_by_guest"]! && v["booking_id"] is null ? "Sự cố do khách gây ra cần chọn booking." : null;
         dlg.OnSubmit = v => Api.PostJsonAsync("v1/room-conditions", v);
         if (!dlg.ShowFor(Owner)) return false;
         lookups.Invalidate(Lookups.RoomBoardUrl);
+        Ui.Info(Owner, "Đã ghi nhận sự cố và gửi thông báo cho quản lý buồng phòng.");
         return true;
     }
 
@@ -183,7 +193,7 @@ public sealed class HousekeepingPage : ModulePage
         dlg.Codes("severity", "Mức độ", J.StrOrNull(row, "severity") ?? "NHE", "NHE", "TRUNG_BINH", "NGHIEM_TRONG");
         dlg.TextField("description", "Mô tả", J.StrOrNull(row, "description"), required: true, span: 2, multiline: true);
         dlg.Money("estimated_cost", "Chi phí dự kiến", J.Dec(row, "estimated_cost"));
-        dlg.Check("caused_by_guest", "Do khách gây ra (tính bồi thường)", J.Bool(row, "caused_by_guest"));
+        dlg.Check("caused_by_guest", "Do khách gây ra (tính bồi thường)", J.Bool(row, "caused_by_guest"), span: 2);
         dlg.TextField("evidence", "Ảnh minh chứng (đường dẫn)", J.StrOrNull(row, "evidence"), span: 2);
         dlg.Validator = v => (bool)v["caused_by_guest"]! && v["booking_id"] is null ? "Sự cố do khách gây ra cần chọn booking." : null;
         dlg.OnSubmit = v => Api.PutJsonAsync($"v1/room-conditions/{J.Long(row, "id")}", v);
@@ -197,9 +207,17 @@ public sealed class HousekeepingPage : ModulePage
         var dlg = new FormDialog($"Xử lý sự cố phòng {J.Str(row, "room_number")}", 520, J.Str(row, "description"));
         dlg.Codes("status", "Trạng thái", "DA_XU_LY", "DANG_XU_LY", "DA_XU_LY");
         dlg.Money("actual_cost", "Chi phí thực tế", Math.Max(J.Dec(row, "actual_cost"), J.Dec(row, "estimated_cost")));
-        var release = dlg.Check("release_maintenance", "Mở lại phòng sau bảo trì (chuyển sang Cần dọn)", J.Str(row, "room_status") == "BAO_TRI", span: 2);
-        release.Enabled = J.Str(row, "room_status") == "BAO_TRI";
-        dlg.Validator = v => (bool)v["release_maintenance"]! && (string?)v["status"] != "DA_XU_LY" ? "Chỉ mở lại phòng khi sự cố đã xử lý xong." : null;
+        var roomStatus = J.Str(row, "room_status");
+        // Đang sửa chữa: khóa phòng (Bảo trì) để không xếp khách; phòng đang có khách thì chưa chuyển được.
+        var move = dlg.Check("move_to_maintenance", "Chuyển phòng sang Bảo trì trong lúc sửa", false, span: 2);
+        move.Enabled = roomStatus is not ("BAO_TRI" or "NGUNG_SU_DUNG" or "DANG_O");
+        var release = dlg.Check("release_maintenance", "Mở lại phòng sau bảo trì (chuyển sang Cần dọn)", roomStatus == "BAO_TRI", span: 2);
+        release.Enabled = roomStatus == "BAO_TRI";
+        if (roomStatus == "DANG_O") dlg.Note("Phòng đang có khách: chưa chuyển sang Bảo trì được; sau khi trả phòng và dọn xong, phòng còn sự cố nghiêm trọng sẽ tự vào Bảo trì.");
+        dlg.Validator = v =>
+            (bool)v["release_maintenance"]! && (string?)v["status"] != "DA_XU_LY" ? "Chỉ mở lại phòng khi sự cố đã xử lý xong."
+            : (bool)v["move_to_maintenance"]! && (string?)v["status"] != "DANG_XU_LY" ? "Chỉ chuyển phòng sang Bảo trì khi chọn trạng thái Đang xử lý."
+            : null;
         dlg.OnSubmit = v => Api.PatchJsonAsync($"v1/room-conditions/{J.Long(row, "id")}", v);
         return Task.FromResult(dlg.ShowFor(Owner));
     }

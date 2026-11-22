@@ -210,7 +210,9 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         var detailIds = booking.ChiTietDatPhongs.Select(x => x.Id).ToArray();
         var nights = await dbContext.GiaDemDatPhongs.Where(x => detailIds.Contains(x.ChiTietDatPhongId)).ToListAsync(ct);
         var conditions = await dbContext.TinhTrangPhongs.Where(x => x.DatPhongId == booking.Id && x.DoKhachGayRa).ToListAsync(ct);
-        var roomAmount = nights.Sum(x => x.GiaSauDieuChinh); var compensation = conditions.Sum(x => x.ChiPhiThucTe);
+        // Bồi thường do khách gây ra: chi phí thực tế nếu đã có, chưa có (sự cố chưa xử lý xong) thì lấy chi phí dự kiến.
+        static decimal Charge(TinhTrangPhong c) => c.ChiPhiThucTe > 0 ? c.ChiPhiThucTe : c.ChiPhiDuKien;
+        var roomAmount = nights.Sum(x => x.GiaSauDieuChinh); var compensation = conditions.Sum(Charge);
         var taxable = roomAmount + surcharge + compensation;
         HoaDonPhong? replaced = null;
         if (invoice is null)
@@ -227,7 +229,7 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         string NightText(GiaDemDatPhong n) => $"Tiền phòng đêm {n.NgayLuuTru:dd/MM/yyyy}" + (roomNumbers.Count > 1 && roomNumbers.TryGetValue(n.ChiTietDatPhongId, out var no) ? $" – phòng {no}" : "");
         string ConditionText(TinhTrangPhong c) { var text = $"Bồi thường: {(string.IsNullOrWhiteSpace(c.MoTa) ? c.LoaiTinhTrang : c.MoTa.Trim())}"; return text.Length > 255 ? text[..252] + "..." : text; }
         foreach (var night in nights) invoice.ChiTiet.Add(new ChiTietHoaDonPhong { ChiTietDatPhongId = night.ChiTietDatPhongId, LoaiDong = "TIEN_PHONG", NoiDung = NightText(night), NgayApDung = night.NgayLuuTru, SoLuong = 1, DonGia = night.GiaSauDieuChinh, ThanhTien = night.GiaSauDieuChinh });
-        foreach (var condition in conditions) invoice.ChiTiet.Add(new ChiTietHoaDonPhong { TinhTrangPhongId = condition.Id, LoaiDong = "BOI_THUONG", NoiDung = ConditionText(condition), SoLuong = 1, DonGia = condition.ChiPhiThucTe, ThanhTien = condition.ChiPhiThucTe });
+        foreach (var condition in conditions) invoice.ChiTiet.Add(new ChiTietHoaDonPhong { TinhTrangPhongId = condition.Id, LoaiDong = "BOI_THUONG", NoiDung = ConditionText(condition), SoLuong = 1, DonGia = Charge(condition), ThanhTien = Charge(condition) });
         if (surcharge > 0) invoice.ChiTiet.Add(new ChiTietHoaDonPhong { LoaiDong = "PHU_THU", NoiDung = "Phụ thu nhận phòng sớm / trả phòng trễ", SoLuong = 1, DonGia = surcharge, ThanhTien = surcharge });
         if (invoice.TienThue > 0) invoice.ChiTiet.Add(new ChiTietHoaDonPhong { LoaiDong = "THUE", NoiDung = $"VAT {vatRate * 100:0.##}%", SoLuong = 1, DonGia = invoice.TienThue, ThanhTien = invoice.TienThue });
         await dbContext.SaveChangesAsync(ct);

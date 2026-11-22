@@ -293,7 +293,9 @@ public sealed class AppViewsController(HotelDbContext db, CurrentActor actor) : 
         try { me = await actor.EmployeeIdAsync(ct); } catch (PermissionDeniedException) { }
         var s = q.Search?.Trim();
         var query = db.Set<CongViecBuongPhong>().AsNoTracking()
-            .Where(x => (q.Status == null || x.TrangThai == q.Status) && (!mine || x.NhanVienDuocGiaoId == me))
+            // "Việc của tôi" gồm cả việc CHƯA GIAO: việc dọn trả phòng tự tạo không có người nhận,
+            // nếu chỉ lọc việc đã giao thì nhân viên buồng phòng sẽ không thấy để nhận.
+            .Where(x => (q.Status == null || x.TrangThai == q.Status) && (!mine || x.NhanVienDuocGiaoId == me || x.NhanVienDuocGiaoId == null))
             .Join(db.Set<Phong>(), t => t.PhongId, p => p.Id, (t, p) => new { t, p })
             .Where(x => s == null || x.p.SoPhong.Contains(s))
             .OrderBy(x => x.t.TrangThai == "HOAN_THANH").ThenByDescending(x => x.t.Id)
@@ -341,8 +343,10 @@ public sealed class AppViewsController(HotelDbContext db, CurrentActor actor) : 
     [HttpGet("room-conditions"), RequirePermission("HOUSEKEEPING_READ")]
     public async Task<IActionResult> RoomConditions([FromQuery] ListQuery q, CancellationToken ct)
     {
+        var s = q.Search?.Trim();
         var query = db.Set<TinhTrangPhong>().AsNoTracking().Where(x => q.Status == null || x.TrangThaiXuLy == q.Status)
             .Join(db.Set<Phong>(), c => c.PhongId, p => p.Id, (c, p) => new { c, p })
+            .Where(x => s == null || x.p.SoPhong.Contains(s) || x.c.MoTa.Contains(s))
             .OrderBy(x => x.c.TrangThaiXuLy == "DA_XU_LY").ThenByDescending(x => x.c.Id)
             .Select(x => new
             {
