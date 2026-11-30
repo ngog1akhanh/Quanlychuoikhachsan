@@ -39,6 +39,12 @@ public sealed class RoomAdminController(IRoomAdminService rooms) : ApiController
     public async Task<ActionResult<RoomBoardItem>> SetStatus(long id, SetRoomStatusRequest request, CancellationToken ct)
         => OkResponse(await rooms.SetStatusAsync(id, request, ct));
 
+    /// <summary>D1: booking còn giữ phòng từ hôm nay (app cảnh báo trước khi chuyển Bảo trì / Ngừng sử dụng).</summary>
+    [HttpGet("rooms/{id:long}/future-bookings")]
+    [RequirePermission("ROOM_READ")]
+    public async Task<ActionResult<IReadOnlyList<FutureRoomBooking>>> FutureBookings(long id, CancellationToken ct)
+        => OkResponse(await rooms.GetFutureBookingsAsync(id, ct));
+
     [HttpPatch("room-types/{id:long}")]
     [RequirePermission("ROOM_TYPE_WRITE")]
     public async Task<ActionResult<RoomTypeSummary>> UpdateRoomType(long id, UpdateRoomTypeRequest request, CancellationToken ct)

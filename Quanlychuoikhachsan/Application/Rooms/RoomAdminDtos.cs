@@ -51,7 +51,11 @@ public sealed record UpdateRoomRequest(
     string? Description = null,
     string? Note = null);
 
-public sealed record SetRoomStatusRequest(string Status, string? Note = null);
+/// <summary>Force = true: vẫn chuyển Bảo trì / Ngừng sử dụng dù còn booking tương lai (D1 – lễ tân đổi phòng cho các booking đó).</summary>
+public sealed record SetRoomStatusRequest(string Status, string? Note = null, bool Force = false);
+
+/// <summary>Booking còn giữ phòng từ hôm nay trở đi (dùng để cảnh báo trước khi khóa phòng).</summary>
+public sealed record FutureRoomBooking(long BookingId, string BookingCode, string CustomerName, DateTime CheckIn, DateTime CheckOut, string Status);
 
 public sealed record UpdateRoomTypeRequest(
     string? Name = null,
@@ -74,6 +78,7 @@ public interface IRoomAdminService
     Task<IReadOnlyList<RoomTypeSummary>> GetRoomTypesAsync(CancellationToken ct);
     Task<RoomBoardItem> UpdateRoomAsync(long roomId, UpdateRoomRequest request, CancellationToken ct);
     Task<RoomBoardItem> SetStatusAsync(long roomId, SetRoomStatusRequest request, CancellationToken ct);
+    Task<IReadOnlyList<FutureRoomBooking>> GetFutureBookingsAsync(long roomId, CancellationToken ct);
     Task<RoomTypeSummary> UpdateRoomTypeAsync(long roomTypeId, UpdateRoomTypeRequest request, CancellationToken ct, bool replaceArea = false);
     Task<RoomCalendar> GetCalendarAsync(DateOnly fromDate, DateOnly toDate, CancellationToken ct);
 }

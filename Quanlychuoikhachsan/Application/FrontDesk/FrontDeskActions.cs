@@ -40,8 +40,9 @@ public sealed partial class FrontDeskService
     {
         var before = await GetDetailAsync(bookingId, ct);
         await bookings.RescheduleAsync(bookingId, HotelTime.ToUtc(request.CheckIn), HotelTime.ToUtc(request.CheckOut),
-            request.Reason ?? "Đổi ngày tại quầy", ct);
-        return await ChangedAsync(bookingId, before.Summary.Total, "Đã cập nhật ngày lưu trú.", ct);
+            request.Reason ?? "Đổi ngày tại quầy", ct, request.ExtensionRoomId);
+        return await ChangedAsync(bookingId, before.Summary.Total, request.ExtensionRoomId is null ? "Đã cập nhật ngày lưu trú."
+            : "Đã gia hạn. Các đêm gia hạn xếp ở phòng mới; đến ngày hết hạn cũ, bấm \"Đổi phòng\" để chuyển khách sang phòng đó.", ct);
     }
 
     public async Task<ChangeResult> ChangeRoomAsync(long accountId, long bookingId, ChangeRoomRequest request, CancellationToken ct)
@@ -87,7 +88,7 @@ public sealed partial class FrontDeskService
     {
         var request = await db.YeuCauHuyDatPhongs.AsNoTracking().SingleAsync(x => x.Id == id, ct);
         var booking = await db.DatPhongs.AsNoTracking().Include(x => x.KhachHang).SingleAsync(x => x.Id == request.DatPhongId, ct);
-        return ToItem(request, booking.MaDatPhong, booking.KhachHang.HoTen);
+        return await ExplainAsync(ToItem(request, booking.MaDatPhong, booking.KhachHang.HoTen), request, ct);
     }
 
     // Lưu khai báo trước nhận phòng; giao dịch ngoài rollback cả hai nếu nhận phòng thất bại.

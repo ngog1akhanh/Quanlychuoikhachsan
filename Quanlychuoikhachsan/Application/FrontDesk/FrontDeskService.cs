@@ -74,12 +74,17 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         var roomNumberByDetail = details.ToDictionary(d => d.Id, d => d.Phong.SoPhong);
 
         var rooms = details.Select(d => new BookingRoomLine(d.Id, d.PhongId, d.Phong.SoPhong, d.Phong.LoaiPhong.TenLoaiPhong,
-            d.Phong.TrangThai, d.TrangThai, d.TienPhongDuKien, HotelTime.Local(d.NhanPhongLuc), HotelTime.Local(d.TraPhongLuc))).ToList();
+            d.Phong.TrangThai, d.TrangThai, d.TienPhongDuKien, HotelTime.Local(d.NhanPhongLuc), HotelTime.Local(d.TraPhongLuc), d.SoNguoiLon, d.SoTreEm)).ToList();
 
         var nightRows = await db.GiaDemDatPhongs.AsNoTracking()
             .Where(x => detailIds.Contains(x.ChiTietDatPhongId))
             .OrderBy(x => x.NgayLuuTru).ToListAsync(ct);
-        var nights = nightRows.Select(n => new BookingNightLine(n.ChiTietDatPhongId, roomNumberByDetail.GetValueOrDefault(n.ChiTietDatPhongId, "?"),
+        // Số phòng theo TỪNG ĐÊM lấy từ lịch khóa phòng (D2: đêm gia hạn có thể ở phòng khác); không có khóa thì lấy phòng của dòng đặt.
+        var nightRooms = (await db.KhoaLichPhongs.AsNoTracking().Where(x => detailIds.Contains(x.ChiTietDatPhongId))
+                .Join(db.Phongs, k => k.PhongId, p => p.Id, (k, p) => new { k.ChiTietDatPhongId, k.NgayLuuTru, p.SoPhong }).ToListAsync(ct))
+            .GroupBy(x => (x.ChiTietDatPhongId, x.NgayLuuTru)).ToDictionary(g => g.Key, g => g.First().SoPhong);
+        var nights = nightRows.Select(n => new BookingNightLine(n.ChiTietDatPhongId,
+            nightRooms.GetValueOrDefault((n.ChiTietDatPhongId, n.NgayLuuTru)) ?? roomNumberByDetail.GetValueOrDefault(n.ChiTietDatPhongId, "?"),
             n.NgayLuuTru, n.GiaCoBan, n.PhuThuPhong, n.TienDieuChinh, n.GiaSauDieuChinh)).ToList();
 
         var guests = await db.Set<KhachLuuTru>().AsNoTracking()
@@ -121,6 +126,8 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
             depositBlocked = "Chỉ xác nhận cọc cho booking đang giữ chỗ.";
         else if (holdLocks.Count == 0 || holdLocks.Any(x => x.TrangThai != "HOLD" || x.HetHanGiuCho <= DateTime.UtcNow))
             depositBlocked = "Booking đã hết hạn giữ chỗ (quá thời gian chờ cọc). Hãy hủy và tạo booking mới.";
+        else if (!bookings.IsVietQrDemo && await db.Set<DepositPaymentOrder>().AnyAsync(x => x.BookingId == bookingId && x.Status == "PENDING", ct))
+            depositBlocked = "Booking còn đơn QR chờ thanh toán. Vào Hóa đơn → Đơn cọc QR, bấm \"Kiểm tra ngay\" để đối soát trước khi thu cọc tại quầy.";
 
         return new FrontDeskBookingDetail(summary, customer, booking.YeuCauDacBiet, HotelTime.Local(holdExpires), rooms, nights, guests,
             deposits, invoices, cancellations, history, requiredDeposit, depositBlocked is null, depositBlocked);
@@ -181,7 +188,9 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
                 select new { r, b.MaDatPhong, b.KhachHang.HoTen };
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(x => x.r.TrangThai == status);
         var rows = await q.OrderByDescending(x => x.r.ThoiGianYeuCau).Take(200).ToListAsync(ct);
-        return rows.Select(x => ToItem(x.r, x.MaDatPhong, x.HoTen)).ToList();
+        var items = new List<CancellationRequestItem>(rows.Count);
+        foreach (var x in rows) items.Add(await ExplainAsync(ToItem(x.r, x.MaDatPhong, x.HoTen), x.r, ct));
+        return items;
     }
 
     public async Task<FrontDeskDay> GetDayAsync(DateOnly date, CancellationToken ct)
@@ -273,6 +282,28 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         await db.SaveChangesAsync(ct);
         return customer.Id;
     }
+    /// <summary>
+    /// A3: kèm diễn giải chính sách hủy cho hộp duyệt: hủy trước bao nhiêu giờ, mốc hoàn bao nhiêu %, phí hủy,
+    /// tổng cọc đã thu. Tính theo thời điểm khách gửi yêu cầu (cùng cách tính số tiền hoàn dự kiến lúc tạo yêu cầu).
+    /// </summary>
+    private async Task<CancellationRequestItem> ExplainAsync(CancellationRequestItem item, YeuCauHuyDatPhong r, CancellationToken ct)
+    {
+        var booking = await db.DatPhongs.AsNoTracking().Where(b => b.Id == r.DatPhongId)
+            .Select(b => new { b.DuKienNhan, b.ChinhSachHuyId }).SingleAsync(ct);
+        var deposit = await db.PhieuCocs.AsNoTracking().Where(x => x.DatPhongId == r.DatPhongId && x.TrangThai == "DA_THANH_TOAN")
+            .SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
+        var hours = (booking.DuKienNhan - r.ThoiGianYeuCau).TotalHours;
+        var policy = await db.Set<ChinhSachHuy>().AsNoTracking().Where(x => x.Id == booking.ChinhSachHuyId).Select(x => x.TenChinhSach).FirstOrDefaultAsync(ct);
+        var rule = await db.Set<ChiTietChinhSachHuy>().AsNoTracking()
+            .Where(x => x.ChinhSachHuyId == booking.ChinhSachHuyId && x.SoGioTruocToiThieu <= hours)
+            .OrderByDescending(x => x.SoGioTruocToiThieu).FirstOrDefaultAsync(ct);
+        return item with
+        {
+            DepositPaid = deposit, HoursBefore = Math.Round(hours, 1), RefundPercent = rule?.PhanTramHoan ?? 0,
+            CancellationFee = rule?.PhiHuyCoDinh ?? 0, PolicyName = policy, CheckIn = HotelTime.Local(booking.DuKienNhan)
+        };
+    }
+
     private static CancellationRequestItem ToItem(YeuCauHuyDatPhong r, string code, string customer)
         => new(r.Id, r.MaYeuCau, r.DatPhongId, code, customer, r.LyDo, HotelTime.Local(r.ThoiGianYeuCau), r.SoTienHoanDuKien, r.SoTienHoanDuyet, r.TrangThai, r.GhiChuXuLy);
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

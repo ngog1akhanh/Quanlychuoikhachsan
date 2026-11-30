@@ -618,3 +618,18 @@ body {
         padding: 12px;
     }
 }
+
+/* ===== Đánh giá của khách (E3) ===== */
+.review-summary { display: flex; align-items: center; gap: 18px; background: var(--card); border: 1px solid var(--ln); border-radius: var(--radius); padding: 18px 22px; margin-bottom: 22px; box-shadow: var(--shadow); flex-wrap: wrap; }
+.review-summary .ml-auto { margin-left: auto; }
+.review-score { font-family: var(--font-head); font-size: 44px; color: var(--navy); line-height: 1; }
+.review-score small { font-size: 18px; color: var(--mu); margin-left: 2px; }
+.review-stars { color: var(--gold); letter-spacing: 2px; font-size: 18px; }
+.review-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; }
+.review-card { background: var(--card); border: 1px solid var(--ln); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; }
+.review-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.review-card .review-text { margin: 0; color: var(--tx); white-space: pre-line; }
+.review-card footer { margin-top: auto; padding-top: 6px; border-top: 1px dashed var(--ln); }
+.review-reply { background: var(--gold-soft); border-radius: 8px; padding: 10px 12px; }
+.review-reply span { color: var(--warn); font-weight: 600; }
+.review-reply p { margin: 4px 0 0; }

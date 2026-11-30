@@ -21,7 +21,8 @@ public sealed class PurchaseCostAndAuditTests
         await using var s = new TestStore(); await s.SeedAsync();
         var date = new DateOnly(2030, 3, 10);
         var inRange = HotelTime.StartOfDayUtc(date).AddHours(3);
-        s.Db.Add(new NhaCungCap { Id = 1, MaNhaCungCap = "NCC1", TenNhaCungCap = "Thực phẩm A" });
+        // TestStore đã có sẵn nhà cung cấp #1 → đổi tên thay vì thêm trùng khóa (trước đây test lỗi "already being tracked").
+        (await s.Db.NhaCungCaps.FindAsync(1L))!.TenNhaCungCap = "Thực phẩm A";
         s.Db.Add(new NhaCungCap { Id = 2, MaNhaCungCap = "NCC2", TenNhaCungCap = "Vật tư B" });
         PhieuNhap Order(long id, long supplier, string status, DateTime? confirmedAt, decimal goods, decimal discount, decimal tax, long warehouse = 1) => new()
         {

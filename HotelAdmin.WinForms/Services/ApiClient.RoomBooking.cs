@@ -20,7 +20,13 @@ public sealed partial class ApiClient
         => SendJsonAsync<RoomBoardItem>(HttpMethod.Patch, $"v1/rooms/{roomId}", request, ct);
 
     public Task<RoomBoardItem> SetRoomStatusAsync(long roomId, string status, string? note, CancellationToken ct = default)
-        => SendJsonAsync<RoomBoardItem>(HttpMethod.Post, $"v1/rooms/{roomId}:set-status", new SetRoomStatusRequest(status, note), ct);
+        => SetRoomStatusAsync(roomId, status, note, false, ct);
+
+    public Task<RoomBoardItem> SetRoomStatusAsync(long roomId, string status, string? note, bool force, CancellationToken ct = default)
+        => SendJsonAsync<RoomBoardItem>(HttpMethod.Post, $"v1/rooms/{roomId}:set-status", new SetRoomStatusRequest(status, note, force), ct);
+
+    public Task<List<FutureRoomBooking>> GetRoomFutureBookingsAsync(long roomId, CancellationToken ct = default)
+        => SendJsonAsync<List<FutureRoomBooking>>(HttpMethod.Get, $"v1/rooms/{roomId}/future-bookings", null, ct);
 
     public Task<RoomTypeSummary> UpdateRoomTypeAsync(long roomTypeId, UpdateRoomTypeRequest request, CancellationToken ct = default)
         => SendJsonAsync<RoomTypeSummary>(HttpMethod.Patch, $"v1/room-types/{roomTypeId}", request, ct);
@@ -59,6 +65,10 @@ public sealed partial class ApiClient
 
     public Task<List<FrontDeskCustomer>> FindCustomersAsync(string? q, CancellationToken ct = default)
         => SendJsonAsync<List<FrontDeskCustomer>>(HttpMethod.Get, $"v1/front-desk/customers?q={Uri.EscapeDataString(q ?? "")}", null, ct);
+
+    /// <summary>A2: người đăng nhập có ca thu ngân đang mở không (khoản thu chỉ vào đối soát khi có ca).</summary>
+    public async Task<bool> HasOpenShiftAsync(CancellationToken ct = default)
+        => J.Bool(await GetJsonAsync("v1/shifts/mine", ct), "open");
 
     public Task<List<PaymentMethodItem>> GetPaymentMethodsAsync(CancellationToken ct = default)
         => SendJsonAsync<List<PaymentMethodItem>>(HttpMethod.Get, "v1/front-desk/payment-methods", null, ct);

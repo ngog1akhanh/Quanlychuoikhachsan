@@ -30,6 +30,15 @@ public sealed partial class ApiClient
         return "";
     }
 
+    /// <summary>Tải nội dung nhị phân (ảnh minh chứng...).</summary>
+    public async Task<byte[]> GetBytesAsync(string url, CancellationToken ct = default)
+    {
+        using var response = await SendSafeAsync(() => http.GetAsync(new Uri(baseUri, url), ct));
+        if (response.IsSuccessStatusCode) return await response.Content.ReadAsByteArrayAsync(ct);
+        await ReadAsync<JsonElement>(response, ct); // ném ApiException với thông báo lỗi chuẩn
+        return [];
+    }
+
     /// <summary>Gửi request với mọi phương thức; 204/không có nội dung trả về JsonElement rỗng (ValueKind = Undefined).</summary>
     public async Task<JsonElement> SendRawAsync(HttpMethod method, string url, object? body, CancellationToken ct = default)
     {

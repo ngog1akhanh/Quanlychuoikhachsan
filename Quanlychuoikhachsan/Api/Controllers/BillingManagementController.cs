@@ -155,6 +155,16 @@ public sealed class BillingManagementController(HotelDbContext db, CurrentActor 
     }
     [HttpGet("shifts"), RequirePermission("BILLING_READ")]
     public async Task<IActionResult> Shifts([FromQuery] ListQuery q, CancellationToken ct) => Ok(await db.CaLamViecs.AsNoTracking().Where(x => q.Status == null || x.TrangThai == q.Status).OrderByDescending(x => x.Id).PageAsync(q, ct));
+    /// <summary>A2: ca thu ngân đang mở của chính người đăng nhập (app cảnh báo khi thu tiền mà chưa mở ca).</summary>
+    [HttpGet("shifts/mine")]
+    public async Task<IActionResult> MyShift(CancellationToken ct)
+    {
+        long? employee = null;
+        try { employee = await actor.EmployeeIdAsync(ct); } catch (PermissionDeniedException) { }
+        var open = employee is null ? null : await db.CaLamViecs.AsNoTracking().Where(x => x.NhanVienId == employee && x.TrangThai == "DANG_MO")
+            .OrderByDescending(x => x.BatDauLuc).Select(x => new { x.Id, x.BatDauLuc }).FirstOrDefaultAsync(ct);
+        return Ok(new { Open = open is not null, ShiftId = open?.Id, StartedAt = open is null ? (DateTime?)null : HotelTime.Local(open.BatDauLuc) });
+    }
     [HttpPost("shifts"), RequirePermission("BILLING_PAYMENT_WRITE")]
     public async Task<IActionResult> Open(OpenShiftRequest r, CancellationToken ct)
     {

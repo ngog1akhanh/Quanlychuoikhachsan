@@ -19,8 +19,11 @@ public sealed class BillingPage : ModulePage
     public BillingPage(ApiClient api, UserSession session) : base(api, session)
     {
         lookups = new Lookups(api);
-        AddTab("Hóa đơn phòng", RoomInvoices());
-        AddTab("Hóa đơn dịch vụ", ServiceInvoices());
+        // 17/11: hóa đơn phòng / dịch vụ chia đôi như trang Đặt phòng: danh sách trái, chi tiết hóa đơn đang chọn bên phải.
+        AddTab("Hóa đơn phòng", new SplitDetailView(RoomInvoices(), "Chọn một hóa đơn để xem chi tiết.",
+            r => $"Hóa đơn {J.Str(r, "invoice_code")}", RoomInvoicePanelAsync, 62));
+        AddTab("Hóa đơn dịch vụ", new SplitDetailView(ServiceInvoices(), "Chọn một hóa đơn dịch vụ để xem chi tiết.",
+            r => $"Hóa đơn dịch vụ {Short(J.Str(r, "invoice_code"))}", ServiceInvoicePanelAsync, 62));
         AddTab("Phiếu cọc", Deposits());
         AddTab("Đơn cọc QR", DepositOrders());
         AddTab("Phiếu hoàn tiền", Refunds());
@@ -118,11 +121,11 @@ public sealed class BillingPage : ModulePage
             ("Đã thu", J.MoneyVnd(J.Dec(row, "paid"))), ("Còn phải thu", J.MoneyVnd(J.Dec(row, "due"))));
         if (J.StrOrNull(row, "void_reason") is { } reason) dlg.Info(("Lý do hủy", reason));
         dlg.Table("Dòng hóa đơn", J.Items(detail, "lines"), 170,
-            Col.Label("Loại", "loai_dong", 60), Col.Text("Nội dung", "noi_dung", 160), Col.Day("Ngày", "ngay_ap_dung", 60),
+            Col.Label("Loại", "loai_dong", 85), Col.Text("Nội dung", "noi_dung", 170), Col.Day("Ngày", "ngay_ap_dung", 75),
             Col.Qty("SL", "so_luong", 40), Col.Money("Đơn giá", "don_gia", 70), Col.Money("Thành tiền", "thanh_tien", 70));
         var payments = J.Items(detail, "payments");
         dlg.Table("Các lần thu tiền", payments, 130,
-            Col.Time("Thời gian", "thoi_gian_thanh_toan", 80), Col.Custom("Phương thức", e => methods.GetValueOrDefault(J.Long(e, "phuong_thuc_id")), 70),
+            Col.Time("Thời gian", "thoi_gian_thanh_toan", 115), Col.Custom("Phương thức", e => methods.GetValueOrDefault(J.Long(e, "phuong_thuc_id")), 80),
             Col.Money("Số tiền", "so_tien", 70), Col.Text("Mã giao dịch", "ma_giao_dich", 110), Col.Status("Trạng thái", "trang_thai", 70));
         if (status == "DA_HUY" && Session.HasPermission("REFUND_WRITE") && payments.Count > 0)
             dlg.Action("Lập phiếu hoàn cho khoản thu đã chọn", async () =>
@@ -132,6 +135,51 @@ public sealed class BillingPage : ModulePage
                     $"Hoàn khoản thu {J.Str(payment, "ma_giao_dich")} của hóa đơn {J.Str(row, "invoice_code")}");
             });
         return dlg.ShowDialog(Owner) == DialogResult.OK;
+    }
+
+    /// <summary>Khung chi tiết bên phải của tab Hóa đơn phòng.</summary>
+    private async Task<IEnumerable<Control>> RoomInvoicePanelAsync(JsonElement row)
+    {
+        var detail = await Api.GetJsonAsync($"v1/invoices/{J.Long(row, "id")}");
+        var methods = await lookups.NamesAsync(Lookups.PaymentMethodsUrl, "ten_phuong_thuc");
+        var controls = new List<Control>
+        {
+            SplitDetailView.Info(
+                ("Khách", J.Str(row, "customer_name")), ("Booking", J.Str(row, "booking_code")), ("Phòng", J.Str(row, "rooms")),
+                ("Trạng thái", Labels.Of(J.Str(row, "status"))), ("Ngày lập", J.TimeText(J.Time(row, "issued_at"))),
+                ("Tiền phòng", J.MoneyVnd(J.Dec(row, "room_amount"))), ("Phụ thu", J.MoneyVnd(J.Dec(row, "surcharge"))),
+                ("Bồi thường", J.MoneyVnd(J.Dec(row, "compensation"))), ("VAT", J.MoneyVnd(J.Dec(row, "vat"))),
+                ("Tổng cộng", J.MoneyVnd(J.Dec(row, "total"))), ("Cọc đã trừ", J.MoneyVnd(J.Dec(row, "deposit_applied"))),
+                ("Đã thu", J.MoneyVnd(J.Dec(row, "paid"))), ("Còn phải thu", J.MoneyVnd(J.Dec(row, "due"))),
+                ("Lý do hủy", J.StrOrNull(row, "void_reason"))),
+            SplitDetailView.Section("Dòng hóa đơn"),
+            SplitDetailView.Table(J.Items(detail, "lines"), 12,
+                Col.Label("Loại", "loai_dong", 80), Col.Text("Nội dung", "noi_dung", 170), Col.Money("Thành tiền", "thanh_tien", 85)),
+            SplitDetailView.Section("Các lần thu tiền"),
+            SplitDetailView.Table(J.Items(detail, "payments"), 6,
+                Col.Time("Thời gian", "thoi_gian_thanh_toan", 110), Col.Custom("Phương thức", e => methods.GetValueOrDefault(J.Long(e, "phuong_thuc_id")), 80),
+                Col.Money("Số tiền", "so_tien", 80), Col.Status("Trạng thái", "trang_thai", 80))
+        };
+        return controls;
+    }
+
+    /// <summary>Khung chi tiết bên phải của tab Hóa đơn dịch vụ.</summary>
+    private async Task<IEnumerable<Control>> ServiceInvoicePanelAsync(JsonElement row)
+    {
+        var detail = await Api.GetJsonAsync($"v1/service-invoices/{J.Long(row, "id")}");
+        var methods = await lookups.NamesAsync(Lookups.PaymentMethodsUrl, "ten_phuong_thuc");
+        return
+        [
+            SplitDetailView.Info(
+                ("Khách", J.Str(row, "customer_name")), ("Booking", J.Str(row, "booking_code")), ("Dịch vụ", J.Str(row, "services")),
+                ("Trạng thái", Labels.Of(J.Str(row, "status"))), ("Ngày lập", J.TimeText(J.Time(row, "issued_at"))),
+                ("Tổng cộng", J.MoneyVnd(J.Dec(row, "total"))), ("Đã thu", J.MoneyVnd(J.Dec(row, "paid"))),
+                ("Còn phải thu", J.MoneyVnd(J.Dec(detail, "due")))),
+            SplitDetailView.Section("Các lần thu tiền"),
+            SplitDetailView.Table(J.Items(detail, "payments"), 8,
+                Col.Time("Thời gian", "thoi_gian_thanh_toan", 110), Col.Custom("Phương thức", e => methods.GetValueOrDefault(J.Long(e, "phuong_thuc_id")), 80),
+                Col.Money("Số tiền", "so_tien", 80), Col.Status("Trạng thái", "trang_thai", 80))
+        ];
     }
 
     private async Task<bool> PrintAsync(JsonElement row)
@@ -213,7 +261,7 @@ public sealed class BillingPage : ModulePage
             ("Tổng cộng", J.MoneyVnd(J.Dec(row, "total"))), ("Còn phải thu", J.MoneyVnd(J.Dec(detail, "due"))));
         var payments = J.Items(detail, "payments");
         dlg.Table("Các lần thu tiền", payments, 160,
-            Col.Time("Thời gian", "thoi_gian_thanh_toan", 80), Col.Custom("Phương thức", e => methods.GetValueOrDefault(J.Long(e, "phuong_thuc_id")), 70),
+            Col.Time("Thời gian", "thoi_gian_thanh_toan", 115), Col.Custom("Phương thức", e => methods.GetValueOrDefault(J.Long(e, "phuong_thuc_id")), 80),
             Col.Money("Số tiền", "so_tien", 70), Col.Text("Mã giao dịch", "ma_giao_dich", 110), Col.Status("Trạng thái", "trang_thai", 70));
         if (J.Str(row, "status") == "DA_HUY" && Session.HasPermission("REFUND_WRITE") && payments.Count > 0)
             dlg.Action("Lập phiếu hoàn cho khoản thu đã chọn", async () =>

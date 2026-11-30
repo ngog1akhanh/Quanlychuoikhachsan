@@ -151,12 +151,29 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         await using var tx = await BookingTransaction.BeginAsync(dbContext, ct);
         var item = await dbContext.YeuCauHuyDatPhongs.SingleOrDefaultAsync(x => x.Id == requestId, ct) ?? throw new ResourceNotFoundException("Cancellation request was not found.");
         await LockBookingAsync(item.DatPhongId, ct);
-        if (item.TrangThai != "CHO_DUYET" || request.ApprovedRefund < 0 || request.ApprovedRefund > item.SoTienHoanDuKien) throw new InvalidArgumentException("Cancellation request or refund amount is invalid.");
+        if (item.TrangThai != "CHO_DUYET") throw new InvalidArgumentException("Yêu cầu hủy này đã được xử lý.");
+        if (request.ApprovedRefund < 0) throw new InvalidArgumentException("Số tiền hoàn không được âm.");
+        // A3: hoàn vượt mức chính sách (ngoại lệ do quản lý quyết định) bắt buộc ghi lý do; trần vẫn là tiền cọc còn hoàn được (kiểm tra bên dưới).
+        if (request.ApprovedRefund > item.SoTienHoanDuKien && string.IsNullOrWhiteSpace(request.Note))
+            throw new InvalidArgumentException($"Số tiền hoàn vượt mức theo chính sách ({item.SoTienHoanDuKien:N0} đ). Hãy nhập lý do hoàn vượt chính sách.");
         var booking = await LoadBookingForBillingAsync(item.DatPhongId, ct);
         if (booking.TrangThai != "CHO_DUYET_HUY") throw new InvalidArgumentException("Booking is not awaiting cancellation.");
+        // Kiểm tra trần (tiền cọc còn hoàn được) TRƯỚC khi đổi dữ liệu.
+        var depositIds = await dbContext.PhieuCocs.Where(x => x.DatPhongId == booking.Id && x.TrangThai == "DA_THANH_TOAN").Select(x => x.Id).ToListAsync(ct);
+        var paidDeposit = await dbContext.PhieuCocs.Where(x => depositIds.Contains(x.Id)).SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
+        var reservedRefund = await dbContext.Set<PhieuHoanTien>().Where(x => x.PhieuCocId != null && depositIds.Contains(x.PhieuCocId.Value) && x.TrangThai != "DA_HUY").SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
+        if (request.ApprovedRefund > paidDeposit - reservedRefund)
+            throw new InvalidArgumentException($"Số tiền hoàn vượt quá tiền cọc còn có thể hoàn ({Math.Max(0, paidDeposit - reservedRefund):N0} đ).");
         booking.TrangThai = "DA_HUY"; booking.UpdatedAt = DateTime.UtcNow;
         foreach (var d in booking.ChiTietDatPhongs) d.TrangThai = "DA_HUY";
         item.TrangThai = "DA_DUYET"; item.SoTienHoanDuyet = request.ApprovedRefund; item.NhanVienXuLyId = await actor.EmployeeIdAsync(ct); item.ThoiGianXuLy = DateTime.UtcNow; item.GhiChuXuLy = request.Note;
+        if (request.ApprovedRefund > item.SoTienHoanDuKien)
+        {
+            // Ràng buộc DB: hoàn duyệt ≤ hoàn dự kiến → nâng mức dự kiến, ghi lại mức theo chính sách trong ghi chú xử lý.
+            item.GhiChuXuLy = $"Hoàn ngoại lệ vượt chính sách (mức chính sách {item.SoTienHoanDuKien:N0} đ): {request.Note!.Trim()}";
+            if (item.GhiChuXuLy.Length > 1500) item.GhiChuXuLy = item.GhiChuXuLy[..1500];
+            item.SoTienHoanDuKien = request.ApprovedRefund;
+        }
         var remainingRefund = request.ApprovedRefund;
         var createdAt = DateTime.UtcNow;
         var totalRefund = 0m;
@@ -196,7 +213,12 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         foreach (var detail in booking.ChiTietDatPhongs) detail.TrangThai = "NO_SHOW";
         var ids = booking.ChiTietDatPhongs.Select(x => x.Id).ToArray();
         dbContext.KhoaLichPhongs.RemoveRange(await dbContext.KhoaLichPhongs.Where(x => ids.Contains(x.ChiTietDatPhongId)).ToListAsync(ct));
-        await notifications.BookingAsync(booking, actor.AccountId, "BOOKED", request.Note ?? "Khách không đến.", ct);
+        // D3 (phương án a): khách không đến → khách sạn GIỮ TOÀN BỘ tiền cọc (thông lệ), không lập phiếu hoàn.
+        // Ghi rõ lý do + số cọc giữ lại vào lịch sử trạng thái booking (hiện ở chi tiết booking) và thông báo.
+        var kept = await dbContext.PhieuCocs.Where(x => x.DatPhongId == bookingId && x.TrangThai == "DA_THANH_TOAN").SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
+        var depositText = kept > 0 ? $"Giữ toàn bộ tiền cọc {kept:N0} đ (không hoàn)." : "Booking không có tiền cọc.";
+        var reason = $"Khách không đến (No-show). {depositText}" + (string.IsNullOrWhiteSpace(request.Note) ? "" : $" Ghi chú: {request.Note.Trim()}");
+        await notifications.BookingAsync(booking, actor.AccountId, "BOOKED", reason, ct);
         await dbContext.SaveChangesAsync(ct); await tx.CommitAsync(ct); return await LoadBookingResponseAsync(bookingId, ct);
     }
 
@@ -426,7 +448,7 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         // - VietQR thật: chặn để tránh thu cọc 2 lần (khách có thể đã chuyển khoản qua QR).
         var pendingQr = await dbContext.Set<DepositPaymentOrder>().SingleOrDefaultAsync(x => x.BookingId == bookingId && x.Status == "PENDING", cancellationToken);
         if (pendingQr is not null && !IsVietQrDemo)
-            throw new InvalidArgumentException("Khách đang có mã QR cọc chờ thanh toán. Hãy bấm \"Kiểm tra\" đối soát VietQR trước khi ghi nhận cọc thủ công.");
+            throw new InvalidArgumentException("Khách đang có mã QR cọc chờ thanh toán. Vào Hóa đơn → Đơn cọc QR, bấm \"Kiểm tra ngay\" để đối soát VietQR trước khi ghi nhận cọc thủ công.");
         var now = DateTime.UtcNow;
         var locks = await dbContext.KhoaLichPhongs.Where(x => x.ChiTietDatPhongId != 0 && booking.ChiTietDatPhongs.Select(d => d.Id).Contains(x.ChiTietDatPhongId)).ToListAsync(cancellationToken);
         if (previousStatus == "HOLD" && (locks.Count == 0 || locks.Any(x => x.TrangThai != "HOLD" || x.HetHanGiuCho <= now)))
@@ -478,7 +500,7 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
     }
 
     /// <summary>VietQR đang chạy demo (không có tài khoản sandbox / Mode = Demo). Không có cấu hình thì coi như demo.</summary>
-    private bool IsVietQrDemo => vietQrOptions?.Value.IsDemo ?? true;
+    public bool IsVietQrDemo => vietQrOptions?.Value.IsDemo ?? true;
 
     private static readonly string[] DiscountAdjustments = ["GIAM_%", "GIAM_TIEN"];
 

@@ -11,8 +11,8 @@ public sealed class InvoiceStatsController(IInvoiceStatsService stats) : Control
 {
     /// <summary>Tổng tiền hóa đơn theo tháng / quý / năm. "Các năm" = groupBy=year với nhiều năm.</summary>
     [HttpGet("periods")]
-    public async Task<IActionResult> Periods(int fromYear, int toYear, string groupBy = "month", CancellationToken ct = default)
-        => Ok(await stats.ByPeriodAsync(fromYear, toYear, groupBy, ct));
+    public async Task<IActionResult> Periods(int fromYear, int toYear, string groupBy = "month", int months = 0, CancellationToken ct = default)
+        => Ok(await stats.ByPeriodAsync(fromYear, toYear, groupBy, ct, months));
 
     /// <summary>Tổng tiền hóa đơn theo nhân viên lập, theo quý hoặc năm.</summary>
     [HttpGet("staff")]

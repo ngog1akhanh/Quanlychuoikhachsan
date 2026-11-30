@@ -87,13 +87,31 @@ public sealed class BookingDetailView : Panel
         flow.Controls.Add(BuildActions(d));
 
         // ---- Phòng ----
-        flow.Controls.Add(SectionTitle($"Phòng ({d.Rooms.Count})"));
+        // 17/11 – đơn nhóm (nhiều phòng trong 1 booking): ghi rõ số phòng, loại phòng, số người; hóa đơn tính chung cho cả đơn.
+        var group = d.Rooms.Count > 1;
+        var people = d.Rooms.Sum(r => r.Adults) > 0
+            ? $"{d.Rooms.Sum(r => r.Adults)} người lớn, {d.Rooms.Sum(r => r.Children)} trẻ em"
+            : $"{s.Adults} người lớn, {s.Children} trẻ em";
+        flow.Controls.Add(SectionTitle(group
+            ? $"Đơn nhóm: {d.Rooms.Count} phòng · {people}"
+            : $"Phòng ({d.Rooms.Count}) · {people}"));
+        if (group)
+        {
+            var types = string.Join(", ", d.Rooms.GroupBy(r => r.RoomTypeName).Select(g => $"{g.Count()} {g.Key}"));
+            flow.Controls.Add(new Label
+            {
+                Text = $"Loại phòng: {types}. Một hóa đơn chung cho cả đơn nhóm (tiền phòng của tất cả phòng, phụ thu, dịch vụ).",
+                AutoSize = false, Height = 38, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Margin = new Padding(0, 0, 0, 4)
+            });
+        }
         var rooms = SmallGrid();
         rooms.AddText("room", "Phòng", 50);
         rooms.AddText("type", "Loại", 80);
+        rooms.AddText("people", "Số người", 60);
         rooms.AddStatus("rstatus", "Tình trạng phòng", v => StatusStyles.ForRoom(v as string), 90);
         rooms.AddText("amount", "Tiền phòng", 80, "#,0 đ", DataGridViewContentAlignment.MiddleRight);
-        foreach (var r in d.Rooms) rooms.Rows.Add(r.RoomNumber, r.RoomTypeName, r.RoomStatus, r.Amount);
+        foreach (var r in d.Rooms)
+            rooms.Rows.Add(r.RoomNumber, r.RoomTypeName, r.Adults + r.Children > 0 ? $"{r.Adults} NL" + (r.Children > 0 ? $" + {r.Children} TE" : "") : "—", r.RoomStatus, r.Amount);
         flow.Controls.Add(Fit(rooms));
 
         // ---- Giá phòng: gộp các đêm liên tiếp của cùng một phòng thành một dòng ----

@@ -25,5 +25,8 @@ public interface IFrontDeskService
 
 public sealed record CancellationRequestItem(
     long Id, string Code, long BookingId, string BookingCode, string CustomerName, string Reason,
-    DateTime RequestedAt, decimal ExpectedRefund, decimal ApprovedRefund, string Status, string? Note);
+    DateTime RequestedAt, decimal ExpectedRefund, decimal ApprovedRefund, string Status, string? Note,
+    // A3: giải thích số tiền hoàn theo chính sách hủy (tính tại thời điểm khách yêu cầu hủy).
+    decimal DepositPaid = 0, double HoursBefore = 0, decimal RefundPercent = 0, decimal CancellationFee = 0, string? PolicyName = null,
+    DateTime? CheckIn = null);
 

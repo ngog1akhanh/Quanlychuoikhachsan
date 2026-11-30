@@ -50,7 +50,9 @@ public sealed record BookingRoomLine(
     string DetailStatus,
     decimal Amount,
     DateTime? CheckedInAt,
-    DateTime? CheckedOutAt);
+    DateTime? CheckedOutAt,
+    int Adults = 0,      // 17/11 đơn nhóm: số người theo từng phòng
+    int Children = 0);
 
 public sealed record BookingNightLine(long DetailId, string RoomNumber, DateOnly StayDate, decimal BasePrice, decimal Surcharge, decimal Adjustment, decimal FinalPrice);
 
@@ -116,7 +118,8 @@ public sealed record CreateDeskBookingRequest(
     DeskDepositRequest? Deposit = null);
 
 // ---------------- Thay đổi booking ----------------
-public sealed record ChangeDatesRequest(DateTime CheckIn, DateTime CheckOut, string? Reason);
+/// <summary>ExtensionRoomId (D2): phòng trống cho các đêm gia hạn khi phòng hiện tại đã có người đặt.</summary>
+public sealed record ChangeDatesRequest(DateTime CheckIn, DateTime CheckOut, string? Reason, long? ExtensionRoomId = null);
 
 public sealed record ChangeRoomRequest(long DetailId, long NewRoomId, string? Reason);
 

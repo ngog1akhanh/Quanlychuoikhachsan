@@ -58,10 +58,13 @@ public sealed class DlgRoom : DialogBase
             note.Text = room.Note ?? "";
             SelectChoice(type, room.RoomTypeId);
 
+            // D5: phòng có thể vừa có khách đang ở vừa có booking KHÁC sắp đến (vd. khách cũ hủy, khách mới đặt lại)
+            // → ghi rõ là 2 booking riêng, mỗi booking một nút "Xem" để không lẫn thông tin.
             if (room.CurrentBookingCode is not null)
-                grid.AddFull(Inputs.Caption($"Đang ở: {room.CurrentGuest} · booking {room.CurrentBookingCode} · trả {room.CurrentCheckOut:dd/MM HH:mm}", AppTheme.BodyBold, AppTheme.Forest));
-            if (room.ArrivalBookingCode is not null)
-                grid.AddFull(Inputs.Caption($"Khách đến hôm nay: {room.ArrivalGuest} · booking {room.ArrivalBookingCode} · {room.ArrivalTime:HH:mm}", AppTheme.Body, AppTheme.InfoFg));
+                grid.AddFull(Inputs.Caption($"① Khách đang ở: {room.CurrentGuest} · booking {room.CurrentBookingCode} · trả {room.CurrentCheckOut:dd/MM HH:mm}", AppTheme.BodyBold, AppTheme.Forest));
+            if (room.ArrivalBookingCode is not null && room.ArrivalBookingId != room.CurrentBookingId)
+                grid.AddFull(Inputs.Caption((room.CurrentBookingCode is null ? "Khách đến hôm nay: " : "② Booking khác đến hôm nay: ") +
+                    $"{room.ArrivalGuest} · booking {room.ArrivalBookingCode} · {room.ArrivalTime:HH:mm}", AppTheme.Body, AppTheme.InfoFg));
 
             // Đổi trạng thái vận hành
             var statusRow = new FlowLayoutPanel { Height = 40, WrapContents = false, BackColor = AppTheme.Surface };
@@ -86,16 +89,16 @@ public sealed class DlgRoom : DialogBase
             grid.Add("Mô tả", description, 2);
             grid.Add("Ghi chú vận hành", note, 2);
 
-            if (room.CurrentBookingId is not null || room.ArrivalBookingId is not null)
+            void ViewBooking(string text, long bookingId) => AddButton(text, false, (_, _) =>
             {
-                var bookingId = room.CurrentBookingId ?? room.ArrivalBookingId!.Value;
-                AddButton("Xem booking", false, (_, _) =>
-                {
-                    using var dlg = new DlgBookingDetail(api, session, bookingId);
-                    dlg.ShowDialog(this);
-                    if (dlg.Changed) DialogResult = DialogResult.OK;
-                });
-            }
+                using var dlg = new DlgBookingDetail(api, session, bookingId);
+                dlg.ShowDialog(this);
+                if (dlg.Changed) DialogResult = DialogResult.OK;
+            });
+            var both = room.CurrentBookingId is not null && room.ArrivalBookingId is not null && room.ArrivalBookingId != room.CurrentBookingId;
+            if (room.CurrentBookingId is { } current) ViewBooking(both ? $"Xem {room.CurrentBookingCode} (đang ở)" : "Xem booking", current);
+            if (room.ArrivalBookingId is { } arrival && arrival != room.CurrentBookingId)
+                ViewBooking(both ? $"Xem {room.ArrivalBookingCode} (sắp đến)" : "Xem booking", arrival);
         }
         Body.Controls.Add(grid);
 
@@ -114,9 +117,28 @@ public sealed class DlgRoom : DialogBase
     {
         if (room is null || status.SelectedItem is not Choice<string> s) return;
         if (s.Value == room.Status) { Ui.Info(this, "Phòng đã ở trạng thái này."); return; }
-        var ok = await RunAsync(() => api.SetRoomStatusAsync(room.Id, s.Value, string.IsNullOrWhiteSpace(note.Text) ? null : note.Text));
+        // D1: chuyển Bảo trì / Ngừng sử dụng khi còn booking tương lai → cảnh báo, liệt kê booking; đồng ý thì vẫn khóa phòng
+        // và hệ thống gửi thông báo cho lễ tân đổi phòng cho các booking đó.
+        var force = false;
+        List<FutureRoomBooking> affected = [];
+        if (s.Value is "BAO_TRI" or "NGUNG_SU_DUNG")
+        {
+            if (!await RunAsync(async () => affected = await api.GetRoomFutureBookingsAsync(room.Id))) return;
+            if (affected.Count > 0)
+            {
+                var list = string.Join("\n", affected.Take(8).Select(b => $"• {b.BookingCode} · {b.CustomerName} · {b.CheckIn:dd/MM} → {b.CheckOut:dd/MM}"));
+                if (affected.Count > 8) list += $"\n… và {affected.Count - 8} booking khác";
+                if (!Ui.Confirm(this, $"⚠ Phòng {room.RoomNumber} còn {affected.Count} booking từ hôm nay trở đi:\n{list}\n\n" +
+                        $"Vẫn chuyển sang {s.Text}? Lễ tân sẽ nhận thông báo để đổi phòng cho các booking này (Đặt phòng → chọn booking → Đổi phòng)."))
+                    return;
+                force = true;
+            }
+        }
+        var ok = await RunAsync(() => api.SetRoomStatusAsync(room.Id, s.Value, string.IsNullOrWhiteSpace(note.Text) ? null : note.Text, force));
         if (!ok) return;
-        Ui.Info(this, $"Phòng {room.RoomNumber} chuyển sang {s.Text}.");
+        Ui.Info(this, affected.Count > 0
+            ? $"Phòng {room.RoomNumber} chuyển sang {s.Text}.\nĐã báo lễ tân đổi phòng cho {affected.Count} booking: {string.Join(", ", affected.Select(b => b.BookingCode))}."
+            : $"Phòng {room.RoomNumber} chuyển sang {s.Text}.");
         CloseOk();
     }
 

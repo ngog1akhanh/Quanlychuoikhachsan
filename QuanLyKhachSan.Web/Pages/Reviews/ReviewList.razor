@@ -1,0 +1,71 @@
+@page "/danh-gia"
+@inject ReviewService Reviews
+
+<PageTitle>Đánh giá của khách – @HotelInfo.Name</PageTitle>
+
+<section class="container section info-page">
+    <div class="section-head">
+        <div class="section-kicker">KHÁCH NÓI GÌ VỀ CHÚNG TÔI</div>
+        <h1>Đánh giá của khách</h1>
+        <p>Đánh giá được gửi sau khi khách trả phòng. Mỗi booking được đánh giá một lần.</p>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+    else if (_page is null)
+    {
+        <Loading Message="Đang tải đánh giá..." />
+    }
+    else
+    {
+        <div class="review-summary">
+            <div class="review-score">@(_page.Total == 0 ? "—" : _page.Average.ToString("0.0"))<small>/5</small></div>
+            <div>
+                <div class="review-stars" aria-label="@_page.Average.ToString("0.0") trên 5 sao">@Stars((int)Math.Round(_page.Average))</div>
+                <div class="muted">@_page.Total đánh giá</div>
+            </div>
+            <a class="btn btn-outline ml-auto" href="account/bookings">Viết đánh giá cho booking của bạn</a>
+        </div>
+
+        @if (_page.Items.Count == 0)
+        {
+            <p class="muted">Chưa có đánh giá nào.</p>
+        }
+        else
+        {
+            <div class="review-list">
+                @foreach (var r in _page.Items)
+                {
+                    <ReviewCard Review="r" />
+                }
+            </div>
+            <Pagination Page="_pageNo" TotalPages="TotalPages" PageChanged="GoAsync" />
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 9;
+    private PublicReviewPage? _page;
+    private string? _error;
+    private int _pageNo = 1;
+    private int TotalPages => _page is null ? 1 : Math.Max(1, (int)Math.Ceiling(_page.Total / (double)PageSize));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task GoAsync(int page)
+    {
+        _pageNo = page;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try { _page = await Reviews.GetPublicAsync(_pageNo, PageSize); _error = null; }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    public static string Stars(int n) => new string('★', Math.Clamp(n, 0, 5)) + new string('☆', 5 - Math.Clamp(n, 0, 5));
+}

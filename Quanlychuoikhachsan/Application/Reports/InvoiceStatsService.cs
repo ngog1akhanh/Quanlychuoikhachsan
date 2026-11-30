@@ -14,7 +14,9 @@ namespace Quanlychuoikhachsan.Application.Reports;
 //  - Nhóm theo ngày lập tính bằng giờ Việt Nam (ngay_lap lưu UTC).
 
 public sealed record InvoicePeriodRow(string Period, string Label, int Year, int InvoiceCount, decimal RoomTotal, decimal ServiceTotal, decimal Total);
-public sealed record InvoicePeriodStats(string GroupBy, int FromYear, int ToYear, int InvoiceCount, decimal RoomTotal, decimal ServiceTotal, decimal Total, IReadOnlyList<InvoicePeriodRow> Periods);
+public sealed record InvoicePeriodStats(string GroupBy, int FromYear, int ToYear, int InvoiceCount, decimal RoomTotal, decimal ServiceTotal, decimal Total, IReadOnlyList<InvoicePeriodRow> Periods,
+    // 17/11: tổng tiền CHI (phiếu nhập hàng đã xác nhận) và loại phòng có doanh thu cao nhất trong cùng khoảng thời gian.
+    decimal ExpenseTotal = 0, string? TopRoomType = null, decimal TopRoomTypeRevenue = 0, int Months = 0);
 
 public sealed record StaffPeriodRow(long? EmployeeId, string EmployeeCode, string EmployeeName, string Period, string Label, int InvoiceCount, decimal RoomTotal, decimal ServiceTotal, decimal Total);
 public sealed record StaffTotalRow(long? EmployeeId, string EmployeeCode, string EmployeeName, int InvoiceCount, decimal Total);
@@ -25,7 +27,8 @@ public sealed record ProductStats(int FromYear, int ToYear, IReadOnlyList<int> Y
 
 public interface IInvoiceStatsService
 {
-    Task<InvoicePeriodStats> ByPeriodAsync(int fromYear, int toYear, string groupBy, CancellationToken ct);
+    /// <param name="months">&gt; 0: chỉ xem N tháng gần nhất (tính đến tháng hiện tại), bỏ qua fromYear/toYear.</param>
+    Task<InvoicePeriodStats> ByPeriodAsync(int fromYear, int toYear, string groupBy, CancellationToken ct, int months = 0);
     Task<StaffStats> ByStaffAsync(int fromYear, int toYear, string groupBy, CancellationToken ct);
     Task<ProductStats> ByProductAsync(int fromYear, int toYear, CancellationToken ct);
 }
@@ -37,25 +40,58 @@ public sealed class InvoiceStatsService(HotelDbContext db) : IInvoiceStatsServic
     // Một hóa đơn (phòng hoặc dịch vụ) đã quy về giờ VN
     private sealed record Inv(DateTime Local, decimal Total, long? EmployeeId, bool IsRoom);
 
-    public async Task<InvoicePeriodStats> ByPeriodAsync(int fromYear, int toYear, string groupBy, CancellationToken ct)
+    public async Task<InvoicePeriodStats> ByPeriodAsync(int fromYear, int toYear, string groupBy, CancellationToken ct, int months = 0)
     {
         groupBy = Normalize(groupBy, "month", "quarter", "year");
-        var invoices = await LoadInvoicesAsync(fromYear, toYear, ct);
+        if (months < 0 || months > 120) throw new InvalidArgumentException("Số tháng phải từ 1 đến 120.");
+        DateTime start, end;
+        IEnumerable<(string Key, string Label, int Year)> allPeriods;
+        if (months > 0)
+        {
+            // N tháng gần nhất, gộp theo tháng (tháng hiện tại tính là tháng cuối).
+            groupBy = "month";
+            var today = HotelTime.Local(DateTime.UtcNow);
+            var first = new DateTime(today.Year, today.Month, 1).AddMonths(1 - months);
+            start = HotelTime.ToUtc(first); end = HotelTime.ToUtc(first.AddMonths(months));
+            allPeriods = Enumerable.Range(0, months).Select(i => first.AddMonths(i)).Select(m => ($"{m.Year}-{m.Month:00}", $"{m.Month:00}/{m.Year}", m.Year)).ToList();
+            fromYear = first.Year; toYear = first.AddMonths(months - 1).Year;
+        }
+        else
+        {
+            (start, end) = Range(fromYear, toYear);
+            allPeriods = AllPeriods(fromYear, toYear, groupBy);
+        }
+        var invoices = await LoadInvoicesAsync(start, end, ct);
         var groups = invoices.ToLookup(x => Key(x.Local, groupBy));
-        var periods = AllPeriods(fromYear, toYear, groupBy).Select(p =>
+        var periods = allPeriods.Select(p =>
         {
             var g = groups[p.Key].ToList();
             var room = g.Where(x => x.IsRoom).Sum(x => x.Total);
             var service = g.Where(x => !x.IsRoom).Sum(x => x.Total);
             return new InvoicePeriodRow(p.Key, p.Label, p.Year, g.Count, room, service, room + service);
         }).ToList();
+        var expense = await db.PhieuNhaps.AsNoTracking()
+            .Where(x => x.TrangThai == "DA_XAC_NHAN" && x.XacNhanLuc >= start && x.XacNhanLuc < end)
+            .SumAsync(x => (decimal?)x.TongThanhToan, ct) ?? 0;
+        var top = await (
+            from line in db.ChiTietHoaDonPhongs
+            join inv in db.HoaDonPhongs on line.HoaDonPhongId equals inv.Id
+            join detail in db.ChiTietDatPhongs on line.ChiTietDatPhongId equals (long?)detail.Id
+            join room in db.Phongs on detail.PhongId equals room.Id
+            join type in db.LoaiPhongs on room.LoaiPhongId equals type.Id
+            where line.LoaiDong == "TIEN_PHONG" && inv.TrangThai != "NHAP" && inv.TrangThai != "DA_HUY" && inv.NgayLap >= start && inv.NgayLap < end
+            group line by type.TenLoaiPhong into g
+            select new { Name = g.Key, Amount = g.Sum(x => x.ThanhTien) }).AsNoTracking().ToListAsync(ct);
+        var best = top.OrderByDescending(x => x.Amount).FirstOrDefault();
         return new InvoicePeriodStats(groupBy, fromYear, toYear, invoices.Count,
-            periods.Sum(x => x.RoomTotal), periods.Sum(x => x.ServiceTotal), periods.Sum(x => x.Total), periods);
+            periods.Sum(x => x.RoomTotal), periods.Sum(x => x.ServiceTotal), periods.Sum(x => x.Total), periods,
+            expense, best?.Name, best?.Amount ?? 0, months);
     }
 
     public async Task<StaffStats> ByStaffAsync(int fromYear, int toYear, string groupBy, CancellationToken ct)
     {
-        groupBy = Normalize(groupBy, "quarter", "year");
+        // C3: thêm gộp theo tháng. Báo cáo tính theo người LẬP hóa đơn nên chỉ hiện nhân viên có lập hóa đơn trong kỳ.
+        groupBy = Normalize(groupBy, "quarter", "month", "year");
         var invoices = await LoadInvoicesAsync(fromYear, toYear, ct);
         var staff = await db.NhanViens.AsNoTracking().Select(x => new { x.Id, x.MaNhanVien, x.HoTen }).ToDictionaryAsync(x => x.Id, ct);
         (string Code, string Name) Who(long? id) => id is { } v && staff.TryGetValue(v, out var s) ? (s.MaNhanVien, s.HoTen) : ("—", "Không xác định (hệ thống/website)");
@@ -117,9 +153,14 @@ public sealed class InvoiceStatsService(HotelDbContext db) : IInvoiceStatsServic
     }
 
     // ------------------------------------------------------------------
-    private async Task<List<Inv>> LoadInvoicesAsync(int fromYear, int toYear, CancellationToken ct)
+    private Task<List<Inv>> LoadInvoicesAsync(int fromYear, int toYear, CancellationToken ct)
     {
         var (start, end) = Range(fromYear, toYear);
+        return LoadInvoicesAsync(start, end, ct);
+    }
+
+    private async Task<List<Inv>> LoadInvoicesAsync(DateTime start, DateTime end, CancellationToken ct)
+    {
         var rooms = await db.HoaDonPhongs.AsNoTracking()
             .Where(x => x.TrangThai != "NHAP" && x.TrangThai != "DA_HUY" && x.NgayLap >= start && x.NgayLap < end)
             .Select(x => new { x.NgayLap, x.TongTien, x.NhanVienLapId }).ToListAsync(ct);

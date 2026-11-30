@@ -43,7 +43,7 @@ public static class BookingActions
                 }
             case "noshow":
                 {
-                    if (!Ui.Confirm(owner, $"Đánh dấu booking {d.Summary.BookingCode} là khách không đến?\nCác đêm từ hôm nay sẽ được giải phóng; tiền cọc xử lý theo chính sách.")) return false;
+                    if (!Ui.Confirm(owner, $"Đánh dấu booking {d.Summary.BookingCode} là khách không đến?\nCác đêm từ hôm nay sẽ được giải phóng.\nTiền cọc đã thu ({Ui.Money(d.Summary.DepositPaid)}) được GIỮ LẠI toàn bộ, không hoàn (ghi rõ trên lịch sử booking).")) return false;
                     var note = Ui.Prompt(owner, "Ghi chú", "Ghi chú (không bắt buộc):", null, required: false);
                     try
                     {
@@ -107,7 +107,7 @@ public sealed class DlgDeposit : DialogBase
     private readonly string depositReference = Guid.NewGuid().ToString("N");
 
     public DlgDeposit(ApiClient api, FrontDeskBookingDetail booking)
-        : base("Xác nhận tiền cọc", 500, 360, $"{booking.Summary.BookingCode} · Tổng tiền phòng {Ui.Money(booking.Summary.Total)}")
+        : base("Xác nhận tiền cọc", 520, 410, $"{booking.Summary.BookingCode} · Tổng tiền phòng {Ui.Money(booking.Summary.Total)}")
     {
         this.api = api;
         this.booking = booking;
@@ -120,14 +120,34 @@ public sealed class DlgDeposit : DialogBase
         grid.Add("Phương thức", method);
         grid.Add(booking.RequiredDeposit > 0 ? $"Số tiền cọc (tối thiểu {Ui.Money(minimum)})" : "Số tiền cọc (gợi ý 30%)", amount);
         grid.Add("Ghi chú", note, 2);
+        shiftWarning.AutoSize = false;
+        shiftWarning.Height = 40;
+        grid.AddFull(shiftWarning);
         Body.Controls.Add(grid);
 
         AddButton("Xác nhận cọc", true, async (_, _) => await SaveAsync());
         AddCancelButton();
-        Shown += async (_, _) => await RunAsync(async () => FillMethods(method, await api.GetPaymentMethodsAsync()));
+        Shown += async (_, _) => await RunAsync(async () =>
+        {
+            FillMethods(method, await api.GetPaymentMethodsAsync());
+            shiftWarning.Text = await ShiftWarningAsync(api) ?? "";
+        });
     }
 
+    private readonly Label shiftWarning = Inputs.Caption("", AppTheme.Small, AppTheme.WarningFg);
+
     public static decimal SuggestDeposit(decimal total) => Math.Ceiling(total * 0.3m);
+
+    /// <summary>A2: cảnh báo khi người thu tiền chưa mở ca (khoản thu vẫn lưu nhưng không vào đối soát ca).</summary>
+    public static async Task<string?> ShiftWarningAsync(ApiClient api)
+    {
+        try
+        {
+            return await api.HasOpenShiftAsync() ? null
+                : "⚠ Bạn chưa mở ca thu ngân: khoản thu này vẫn được lưu nhưng KHÔNG vào đối soát ca. Mở ca ở Hóa đơn → Ca thu ngân trước khi thu.";
+        }
+        catch (ApiException) { return null; }
+    }
 
     public static void FillMethods(ComboBox combo, List<PaymentMethodItem> methods)
     {
@@ -145,7 +165,11 @@ public sealed class DlgDeposit : DialogBase
     }
 }
 
-/// <summary>Đổi ngày lưu trú / gia hạn (mục 7.4). Khách đang ở chỉ được đổi ngày trả phòng.</summary>
+/// <summary>
+/// Đổi ngày lưu trú / gia hạn (mục 7.4). Khách đang ở chỉ được đổi ngày trả phòng.
+/// D2: gia hạn mà phòng đang ở đã có khách khác đặt các đêm thêm → chọn phòng trống cho các đêm gia hạn
+/// (khách ở phòng cũ đến hết hạn cũ; đến ngày đó lễ tân bấm "Đổi phòng" để chuyển khách).
+/// </summary>
 public sealed class DlgChangeDates : DialogBase
 {
     private readonly ApiClient api;
@@ -154,9 +178,13 @@ public sealed class DlgChangeDates : DialogBase
     private readonly DateTimePicker checkOut;
     private readonly TextBox reason = Inputs.Text(null, true, 70);
     private readonly Label nights = Inputs.Caption("", AppTheme.BodyBold);
+    private readonly ComboBox extensionRoom = Inputs.Combo([]);
+    private readonly Label extensionInfo = Inputs.Caption("", AppTheme.Small, AppTheme.TextMuted);
+    private readonly bool canExtendElsewhere;
 
     public DlgChangeDates(ApiClient api, FrontDeskBookingDetail booking)
-        : base(booking.Summary.Status == "DANG_O" ? "Gia hạn / rút ngắn lưu trú" : "Đổi ngày lưu trú", 520, 420,
+        : base(booking.Summary.Status == "DANG_O" ? "Gia hạn / rút ngắn lưu trú" : "Đổi ngày lưu trú", 560,
+            booking.Summary.Status == "DANG_O" && booking.Rooms.Count == 1 ? 520 : 420,
             $"{booking.Summary.BookingCode} · hiện tại {booking.Summary.CheckIn:dd/MM HH:mm} → {booking.Summary.CheckOut:dd/MM HH:mm}")
     {
         this.api = api;
@@ -164,20 +192,73 @@ public sealed class DlgChangeDates : DialogBase
         checkIn = Inputs.Date(booking.Summary.CheckIn, true);
         checkOut = Inputs.Date(booking.Summary.CheckOut, true);
         checkIn.Enabled = booking.Summary.Status != "DANG_O";
+        canExtendElsewhere = booking.Summary.Status == "DANG_O" && booking.Rooms.Count == 1;
 
         var grid = new FormGrid(2);
         grid.Add("Nhận phòng", checkIn);
         grid.Add("Trả phòng", checkOut);
         grid.AddFull(nights);
+        if (canExtendElsewhere)
+        {
+            var row = new FlowLayoutPanel { Height = 40, WrapContents = false, BackColor = AppTheme.Surface };
+            extensionRoom.Width = 300;
+            var find = new FlatButton { Text = "Kiểm tra phòng trống", Size = new Size(170, 34), Margin = new Padding(8, 0, 0, 0), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border };
+            find.Click += async (_, _) => await LoadExtensionRoomsAsync();
+            row.Controls.Add(extensionRoom);
+            row.Controls.Add(find);
+            grid.Add("Phòng cho các đêm gia hạn", row, 2);
+            extensionInfo.AutoSize = false;
+            extensionInfo.Height = 36;
+            grid.AddFull(extensionInfo);
+            ResetExtensionRooms();
+        }
         grid.Add("Lý do", reason, 2);
         Body.Controls.Add(grid);
 
         checkIn.ValueChanged += (_, _) => UpdateNights();
-        checkOut.ValueChanged += (_, _) => UpdateNights();
+        checkOut.ValueChanged += (_, _) => { UpdateNights(); ResetExtensionRooms(); };
         UpdateNights();
 
         AddButton("Lưu thay đổi", true, async (_, _) => await SaveAsync());
         AddCancelButton();
+    }
+
+    private DateOnly OldCheckOutDate => DateOnly.FromDateTime(booking.Summary.CheckOut);
+    private DateOnly NewCheckOutDate => DateOnly.FromDateTime(checkOut.Value);
+    private bool IsExtension => canExtendElsewhere && NewCheckOutDate > OldCheckOutDate;
+
+    private void ResetExtensionRooms()
+    {
+        if (!canExtendElsewhere) return;
+        extensionRoom.Items.Clear();
+        extensionRoom.Items.Add(new Choice<long?>($"Giữ phòng hiện tại ({booking.Rooms[0].RoomNumber})", null));
+        extensionRoom.SelectedIndex = 0;
+        extensionRoom.Enabled = IsExtension;
+        extensionInfo.ForeColor = AppTheme.TextMuted;
+        extensionInfo.Text = IsExtension
+            ? "Bấm \"Kiểm tra phòng trống\" nếu phòng hiện tại đã có khách đặt các đêm gia hạn."
+            : "Chỉ dùng khi gia hạn (ngày trả mới sau ngày trả hiện tại).";
+    }
+
+    private async Task LoadExtensionRoomsAsync()
+    {
+        if (!IsExtension) { Ui.Info(this, "Chọn ngày trả phòng mới sau ngày trả hiện tại để gia hạn."); return; }
+        List<AvailableRoom> free = [];
+        if (!await RunAsync(async () => free = await api.GetAvailableRoomsAsync(OldCheckOutDate, NewCheckOutDate, booking.Summary.Id))) return;
+        var current = booking.Rooms[0];
+        var currentFree = free.Any(r => r.Id == current.RoomId);
+        extensionRoom.Items.Clear();
+        if (currentFree) extensionRoom.Items.Add(new Choice<long?>($"Giữ phòng hiện tại ({current.RoomNumber})", null));
+        foreach (var r in free.Where(r => r.Id != current.RoomId).OrderBy(r => r.RoomTypeName != current.RoomTypeName).ThenBy(r => r.RoomNumber))
+            extensionRoom.Items.Add(new Choice<long?>($"Phòng {r.RoomNumber} · {r.RoomTypeName} · {r.BaseNightlyPrice:#,0} đ/đêm", r.Id));
+        extensionRoom.Enabled = extensionRoom.Items.Count > 0;
+        if (extensionRoom.Items.Count > 0) extensionRoom.SelectedIndex = 0;
+        extensionInfo.ForeColor = currentFree ? AppTheme.TextSoft : AppTheme.WarningFg;
+        extensionInfo.Text = currentFree
+            ? $"Phòng {current.RoomNumber} còn trống {OldCheckOutDate:dd/MM}–{NewCheckOutDate:dd/MM}: gia hạn tại chỗ, hoặc chọn phòng khác."
+            : extensionRoom.Items.Count == 0
+                ? $"Phòng {current.RoomNumber} đã có khách đặt và không còn phòng trống cho {OldCheckOutDate:dd/MM}–{NewCheckOutDate:dd/MM}."
+                : $"Phòng {current.RoomNumber} đã có khách đặt {OldCheckOutDate:dd/MM}–{NewCheckOutDate:dd/MM}: chọn phòng cho các đêm gia hạn (khách ở phòng cũ đến {OldCheckOutDate:dd/MM}).";
     }
 
     private void UpdateNights()
@@ -190,9 +271,10 @@ public sealed class DlgChangeDates : DialogBase
     private async Task SaveAsync()
     {
         if (checkOut.Value.Date <= checkIn.Value.Date) { Ui.Error(this, "Ngày trả phòng phải sau ngày nhận phòng."); return; }
+        var roomId = IsExtension ? (extensionRoom.SelectedItem as Choice<long?>)?.Value : null;
         ChangeResult? result = null;
         var ok = await RunAsync(async () =>
-            result = await api.ChangeDatesAsync(booking.Summary.Id, new ChangeDatesRequest(checkIn.Value, checkOut.Value, reason.Text)));
+            result = await api.ChangeDatesAsync(booking.Summary.Id, new ChangeDatesRequest(checkIn.Value, checkOut.Value, reason.Text, roomId)));
         if (!ok || result is null) return;
         Ui.Info(this, result.Message);
         CloseOk();
@@ -483,14 +565,14 @@ public sealed class DlgCheckOut : DialogBase
     private InvoicePayment? pendingPayment;
 
     public DlgCheckOut(ApiClient api, FrontDeskBookingDetail booking)
-        : base("Thanh toán và trả phòng", 740, 590, $"{booking.Summary.BookingCode} · {booking.Customer.FullName}")
+        : base("Thanh toán và trả phòng", 740, 620, $"{booking.Summary.BookingCode} · {booking.Customer.FullName}")
     {
         this.api = api;
         this.booking = booking;
         summary.AutoSize = false;
         summary.Height = 100;
         notes.AutoSize = false;
-        notes.Height = 55;
+        notes.Height = 85;
         totals.AutoSize = false;
         totals.Height = 70;
         var grid = new FormGrid(2);
@@ -522,6 +604,7 @@ public sealed class DlgCheckOut : DialogBase
             $"Bồi thường: {Ui.Money(preview.Compensation)} · Cọc áp dụng: {Ui.Money(preview.Deposit)}";
         notes.Text = invoice is null ? "Chốt hóa đơn trước khi thu tiền. Số tiền chốt có thể thay đổi nếu phát sinh trả trễ."
             : "Hóa đơn đã chốt. Nếu cần sửa, phải hủy và lập lại bằng nghiệp vụ hóa đơn.";
+        if (await DlgDeposit.ShiftWarningAsync(api) is { } warning) notes.Text += "\n" + warning;
         Recalc();
     }
 

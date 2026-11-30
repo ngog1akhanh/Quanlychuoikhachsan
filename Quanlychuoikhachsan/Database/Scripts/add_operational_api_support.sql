@@ -87,3 +87,23 @@ SELECT hd.id hoa_don_dich_vu_id, hd.ma_hoa_don, hd.dat_phong_id, hd.tong_tien,
 FROM hoa_don_dich_vu hd
 LEFT JOIN (SELECT hoa_don_dich_vu_id,SUM(so_tien) tien_da_thanh_toan FROM thanh_toan_dich_vu WHERE trang_thai='THANH_CONG' GROUP BY hoa_don_dich_vu_id) t ON t.hoa_don_dich_vu_id=hd.id
 WHERE hd.trang_thai NOT IN ('NHAP','DA_HUY');
+
+-- Nội dung trang "Thông tin & chính sách" của web khách (chính sách / ưu đãi / sự kiện), quản lý trong App.
+CREATE TABLE IF NOT EXISTS noi_dung_web (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  loai VARCHAR(20) NOT NULL,
+  tieu_de VARCHAR(200) NOT NULL,
+  noi_dung VARCHAR(2000) NOT NULL,
+  nhan VARCHAR(50) NULL,
+  thoi_gian_hien_thi VARCHAR(150) NULL,
+  ngay_su_kien DATE NULL,
+  hien_tu_ngay DATE NULL,
+  hien_den_ngay DATE NULL,
+  thu_tu INT NOT NULL DEFAULT 0,
+  trang_thai VARCHAR(20) NOT NULL DEFAULT 'HOAT_DONG',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  CONSTRAINT ck_ndw_loai CHECK (loai IN ('CHINH_SACH','UU_DAI','SU_KIEN')),
+  CONSTRAINT ck_ndw_trang_thai CHECK (trang_thai IN ('HOAT_DONG','NGUNG_HOAT_DONG')),
+  INDEX idx_ndw_loai(loai, trang_thai, thu_tu)
+) ENGINE=InnoDB;

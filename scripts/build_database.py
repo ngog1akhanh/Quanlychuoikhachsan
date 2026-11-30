@@ -24,6 +24,7 @@ DEMO_SEEDS = (
     "seed_operations_demo.sql",
     "seed_kho_demo.sql",
     "seed_thong_ke.sql",
+    "seed_bo_sung.sql",   # sự cố, dịch vụ gần đây, ca thu ngân, phiếu hoàn, chính sách giá, nội dung web
 )
 # Mốc để test MySQL cắt lấy phần cấu trúc (không dữ liệu demo); đừng đổi nội dung dòng này.
 DEMO_MARKER = "-- ===== DEMO DATA BELOW ====="

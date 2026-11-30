@@ -10,7 +10,7 @@ namespace HotelAdmin.Pages;
 /// <summary>
 /// Thống kê hóa đơn (3 tab):
 ///  - "HĐ theo thời gian": tổng tiền hóa đơn theo tháng / quý / năm; chọn "Năm" với nhiều năm để so sánh các năm.
-///  - "HĐ theo nhân viên": tổng tiền hóa đơn theo nhân viên lập, theo quý / năm.
+///  - "HĐ theo nhân viên": tổng tiền hóa đơn theo nhân viên lập, theo tháng / quý / năm.
 ///  - "Sản phẩm theo năm": doanh thu từng dịch vụ và từng loại phòng theo năm.
 /// Các tab này chọn theo NĂM (bộ lọc riêng trong tab), không dùng ô Từ/đến ngày trên thanh công cụ.
 /// API: GET /v1/reports/invoice-stats/{periods|staff|products}
@@ -62,43 +62,66 @@ public sealed partial class ReportsPage
 
     // =====================================================================
     // 1. Tổng tiền hóa đơn theo tháng / quý / năm / các năm
+    // 17/11: biểu đồ bên trái – bảng bên phải; thêm "Tổng tiền chi" (phiếu nhập đã xác nhận), "Loại phòng doanh thu cao nhất"
+    // và chọn xem N tháng gần nhất (trước đây cố định 12 tháng của năm đã chọn).
     private ReportView InvoicesByPeriod()
     {
         var r = new ReportView(2);
+        var range = Inputs.Combo([
+            new Choice<int>("Theo năm đã chọn", 0), new Choice<int>("3 tháng gần nhất", 3), new Choice<int>("6 tháng gần nhất", 6),
+            new Choice<int>("12 tháng gần nhất", 12), new Choice<int>("24 tháng gần nhất", 24)]);
+        range.Width = 170;
+        r.AddFilter(Inputs.Caption("Xem", AppTheme.SmallBold, AppTheme.TextSoft));
+        r.AddFilter(range);
         var (fromYear, toYear) = YearFilter(r, 0);
         var groupBy = GroupFilter(r,
             new Choice<string>("Tháng", "month"),
             new Choice<string>("Quý", "quarter"),
             new Choice<string>("Năm (so sánh các năm)", "year"));
+        void SyncInputs()
+        {
+            var byMonths = ((Choice<int>)range.SelectedItem!).Value > 0;
+            fromYear.Enabled = toYear.Enabled = groupBy.Enabled = !byMonths;
+        }
+        range.SelectionChangeCommitted += async (_, _) => { SyncInputs(); await r.ReloadAsync(); };
         var total = r.Kpi("Tổng tiền hóa đơn", Glyph.Money, true);
         var rooms = r.Kpi("Hóa đơn phòng", Glyph.Bed);
         var services = r.Kpi("Hóa đơn dịch vụ", Glyph.Shop);
+        var expense = r.Kpi("Tổng tiền chi", Glyph.ArrowOut);
+        var topType = r.Kpi("Loại phòng doanh thu cao nhất", Glyph.Rooms);
         var count = r.Kpi("Số hóa đơn", Glyph.Card);
         var chart = new BarChart { Dock = DockStyle.Fill, Format = v => AppTheme.Money((decimal)v) };
-        r.Card("Tổng tiền hóa đơn theo kỳ (đã lập, không tính hóa đơn nháp/đã hủy)", chart, 0, 0, 2);
-        var grid = r.Grid("Chi tiết theo kỳ", 0, 1, ("Kỳ", 90, false), ("Số HĐ", 60, true), ("HĐ phòng", 110, true), ("HĐ dịch vụ", 110, true), ("Tổng tiền", 120, true));
-        r.SpanLast(2);
+        r.Card("Tổng tiền hóa đơn theo kỳ (đã lập, không tính nháp/đã hủy)", chart, 0, 0);
+        var grid = r.Grid("Chi tiết theo kỳ", 1, 0, ("Kỳ", 70, false), ("Số HĐ", 50, true), ("HĐ phòng", 100, true), ("HĐ dịch vụ", 100, true), ("Tổng tiền", 110, true));
         r.Loader = async () =>
         {
             int from = (int)fromYear.Value, to = (int)toYear.Value;
-            if (!ValidYears(from, to)) return;
-            var choice = (Choice<string>)groupBy.SelectedItem!;
-            var data = await Stats("periods", ("fromYear", from), ("toYear", to), ("groupBy", choice.Value));
+            var months = ((Choice<int>)range.SelectedItem!).Value;
+            if (months == 0 && !ValidYears(from, to)) return;
+            var choice = months > 0 ? new Choice<string>("Tháng", "month") : (Choice<string>)groupBy.SelectedItem!;
+            var data = await Stats("periods", ("fromYear", from), ("toYear", to), ("groupBy", choice.Value), ("months", months));
             var periods = J.Items(data, "periods");
+            var labels = periods.Select(e => J.Str(e, "label")).ToList();
+            var scope = months > 0 ? $"{months} tháng gần nhất ({labels.FirstOrDefault()} – {labels.LastOrDefault()})"
+                : from == to ? $"năm {from}" : $"{from} – {to}";
             total.Value = AppTheme.Money(J.Dec(data, "total"));
-            total.Note = from == to ? $"năm {from}" : $"{from} – {to}";
+            total.Note = scope;
             rooms.Value = AppTheme.Money(J.Dec(data, "room_total"));
             services.Value = AppTheme.Money(J.Dec(data, "service_total"));
+            expense.Value = AppTheme.Money(J.Dec(data, "expense_total"));
+            expense.Note = "phiếu nhập hàng đã xác nhận";
+            topType.Value = J.StrOrNull(data, "top_room_type") ?? "—";
+            topType.Note = J.StrOrNull(data, "top_room_type") is null ? "" : AppTheme.Money(J.Dec(data, "top_room_type_revenue"));
             count.Value = J.Int(data, "invoice_count").ToString("#,0");
             count.Note = "gộp theo " + choice.Text.ToLowerInvariant();
-            chart.SetData(periods.Select(e => J.Str(e, "label")).ToArray(),
+            chart.SetData(labels.ToArray(),
                 new BarSeries("Phòng", AppTheme.LimeDark, periods.Select(e => (double)J.Dec(e, "room_total")).ToArray()),
                 new BarSeries("Dịch vụ", AppTheme.MintDark, periods.Select(e => (double)J.Dec(e, "service_total")).ToArray()));
             ReportView.Fill(grid, periods.Select(e => new object?[]
             {
                 J.Str(e, "label"), J.Int(e, "invoice_count"), J.Money(J.Dec(e, "room_total")), J.Money(J.Dec(e, "service_total")), J.Money(J.Dec(e, "total"))
             }).Append(new object?[] { "Tổng cộng", J.Int(data, "invoice_count"), J.Money(J.Dec(data, "room_total")), J.Money(J.Dec(data, "service_total")), J.Money(J.Dec(data, "total")) }));
-            r.ExportTitle = $"Tổng tiền hóa đơn theo {choice.Text.ToLowerInvariant()}, {from}–{to}";
+            r.ExportTitle = $"Tổng tiền hóa đơn theo {choice.Text.ToLowerInvariant()}, {scope}";
         };
         return r;
     }
@@ -109,7 +132,9 @@ public sealed partial class ReportsPage
     {
         var r = new ReportView(2);
         var (fromYear, toYear) = YearFilter(r, 0);
-        var groupBy = GroupFilter(r, new Choice<string>("Quý", "quarter"), new Choice<string>("Năm", "year"));
+        var groupBy = GroupFilter(r, new Choice<string>("Quý", "quarter"), new Choice<string>("Tháng", "month"), new Choice<string>("Năm", "year"));
+        r.AddFilter(Inputs.Caption("Tính theo nhân viên LẬP hóa đơn (thường là lễ tân / thu ngân); chỉ hiện người có lập hóa đơn trong kỳ.",
+            AppTheme.Small, AppTheme.TextMuted));
         var total = r.Kpi("Tổng tiền hóa đơn", Glyph.Money, true);
         var people = r.Kpi("Nhân viên lập HĐ", Glyph.People);
         var top = r.Kpi("Nhân viên dẫn đầu", Glyph.User);

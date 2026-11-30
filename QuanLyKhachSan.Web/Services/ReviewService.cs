@@ -46,6 +46,29 @@ public sealed class ReviewService
         return Map(row);
     }
 
+    private sealed record PublicRow(long Id, byte Rating, byte? RoomRating, byte? ServiceRating, string? Content, DateTime CreatedAt,
+        string? Reply, string? CustomerName, string? RoomTypes);
+    private sealed record PublicRows(List<PublicRow>? Items, int Total, double Average);
+
+    /// <summary>GET /v1/reviews (công khai) – đánh giá đang hiển thị, mới nhất trước.</summary>
+    public async Task<PublicReviewPage> GetPublicAsync(int page = 1, int pageSize = 10, CancellationToken ct = default)
+    {
+        if (_api.UseMock)
+        {
+            await Task.Delay(100, ct);
+            List<ReviewResponse> mine;
+            lock (MockData.Reviews) mine = MockData.Reviews.OrderByDescending(x => x.CreatedAt).ToList();
+            var items = mine.Skip((page - 1) * pageSize).Take(pageSize)
+                .Select(r => new PublicReview(r.Id, r.OverallScore, r.RoomScore, r.ServiceScore, r.Content, r.CreatedAt, r.HotelReply, "Khách", null)).ToList();
+            return new PublicReviewPage(items, mine.Count, mine.Count == 0 ? 0 : Math.Round(mine.Average(x => x.OverallScore), 1));
+        }
+        var res = await _api.GetAsync<PublicRows>($"v1/reviews?page={page}&pageSize={pageSize}", ct);
+        return new PublicReviewPage(
+            (res?.Items ?? []).Select(x => new PublicReview(x.Id, x.Rating, x.RoomRating, x.ServiceRating, x.Content, x.CreatedAt, x.Reply,
+                x.CustomerName ?? "Khách", x.RoomTypes)).ToList(),
+            res?.Total ?? 0, res?.Average ?? 0);
+    }
+
     /// <summary>GET /v1/reviews/mine – tìm đánh giá của booking (kèm phản hồi của khách sạn).</summary>
     public async Task<ReviewResponse?> GetByBookingAsync(long bookingId)
     {

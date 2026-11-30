@@ -141,9 +141,11 @@ public sealed class HousekeepingPage : ModulePage
             .AddAction("Sửa", r => EditConditionAsync(r!.Value), "HOUSEKEEPING_WRITE", when: r => J.Str(r, "status") != "DA_XU_LY")
             .AddAction("Ghi nhận sự cố", _ => ReportAsync(), "HOUSEKEEPING_WRITE", needsRow: false)
             .AddDetails(r => $"Sự cố phòng {J.Str(r, "room_number")}",
-                r => [("Xử lý xong lúc", J.TimeText(J.Time(r, "resolved_at"))), ("Ảnh minh chứng", J.StrOrNull(r, "evidence"))],
+                r => [("Xử lý xong lúc", J.TimeText(J.Time(r, "resolved_at"))), ("Ảnh minh chứng", EvidenceText(J.StrOrNull(r, "evidence")))],
                 (r, dlg) =>
                 {
+                    if (EvidenceItems(J.StrOrNull(r, "evidence")).Count > 0)
+                        dlg.Action("Xem ảnh minh chứng", async () => { await OpenEvidenceAsync(J.StrOrNull(r, "evidence")); return false; });
                     if (Session.HasPermission("HOUSEKEEPING_WRITE") && J.Str(r, "status") != "DA_XU_LY")
                         dlg.Action("Sửa", () => EditConditionAsync(r));
                 });
@@ -167,10 +169,10 @@ public sealed class HousekeepingPage : ModulePage
         dlg.Money("estimated_cost", "Chi phí dự kiến", 0);
         dlg.Fixed("actual_cost", 0m); // nhập ở "Cập nhật xử lý"
         dlg.Check("caused_by_guest", "Do khách gây ra (tính bồi thường)", false, span: 2);
-        dlg.TextField("evidence", "Ảnh minh chứng (đường dẫn)", null, span: 2);
+        var evidence = EvidencePicker(dlg, null);
         dlg.Fixed("asset_id", null);
         dlg.Validator = v => (bool)v["caused_by_guest"]! && v["booking_id"] is null ? "Sự cố do khách gây ra cần chọn booking." : null;
-        dlg.OnSubmit = v => Api.PostJsonAsync("v1/room-conditions", v);
+        dlg.OnSubmit = async v => { v["evidence"] = await evidence(); await Api.PostJsonAsync("v1/room-conditions", v); };
         if (!dlg.ShowFor(Owner)) return false;
         lookups.Invalidate(Lookups.RoomBoardUrl);
         Ui.Info(Owner, "Đã ghi nhận sự cố và gửi thông báo cho quản lý buồng phòng.");
@@ -194,12 +196,80 @@ public sealed class HousekeepingPage : ModulePage
         dlg.TextField("description", "Mô tả", J.StrOrNull(row, "description"), required: true, span: 2, multiline: true);
         dlg.Money("estimated_cost", "Chi phí dự kiến", J.Dec(row, "estimated_cost"));
         dlg.Check("caused_by_guest", "Do khách gây ra (tính bồi thường)", J.Bool(row, "caused_by_guest"), span: 2);
-        dlg.TextField("evidence", "Ảnh minh chứng (đường dẫn)", J.StrOrNull(row, "evidence"), span: 2);
+        var evidence = EvidencePicker(dlg, J.StrOrNull(row, "evidence"));
         dlg.Validator = v => (bool)v["caused_by_guest"]! && v["booking_id"] is null ? "Sự cố do khách gây ra cần chọn booking." : null;
-        dlg.OnSubmit = v => Api.PutJsonAsync($"v1/room-conditions/{J.Long(row, "id")}", v);
+        dlg.OnSubmit = async v => { v["evidence"] = await evidence(); await Api.PutJsonAsync($"v1/room-conditions/{J.Long(row, "id")}", v); };
         if (!dlg.ShowFor(Owner)) return false;
         lookups.Invalidate(Lookups.RoomBoardUrl);
         return true;
+    }
+
+    // ---------------- Ảnh minh chứng (B4) ----------------
+    private static List<string> EvidenceItems(string? value)
+        => (value ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    private static string? EvidenceText(string? value)
+    {
+        var items = EvidenceItems(value);
+        return items.Count == 0 ? null : $"{items.Count} ảnh · bấm \"Xem ảnh minh chứng\"";
+    }
+
+    /// <summary>
+    /// Ô chọn ảnh minh chứng từ máy (tối đa 5 ảnh). Trả về hàm gọi lúc lưu: tải ảnh mới lên API rồi trả chuỗi đường dẫn
+    /// (ảnh cũ giữ nguyên trừ khi bấm "Bỏ ảnh"). Đường dẫn cũ dạng http/ổ đĩa (nhập tay trước đây) vẫn được giữ.
+    /// </summary>
+    private Func<Task<string?>> EvidencePicker(FormDialog dlg, string? current)
+    {
+        var existing = EvidenceItems(current);
+        var added = new List<string>();
+        var info = new Label { AutoSize = false, Width = 330, Height = 34, Font = AppTheme.Small, ForeColor = AppTheme.TextMuted, Margin = new Padding(10, 8, 0, 0) };
+        void Refresh() => info.Text = existing.Count + added.Count == 0 ? "Chưa có ảnh"
+            : $"{existing.Count + added.Count} ảnh" + (added.Count > 0 ? $" (mới: {string.Join(", ", added.Select(Path.GetFileName))})" : "");
+        var choose = new FlatButton { Text = "Chọn ảnh từ máy…", Size = new Size(160, 34), Margin = new Padding(0), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border };
+        choose.Click += (_, _) =>
+        {
+            using var open = new OpenFileDialog
+            {
+                Title = "Chọn ảnh minh chứng", Multiselect = true,
+                Filter = "Ảnh (*.jpg;*.jpeg;*.png;*.webp)|*.jpg;*.jpeg;*.png;*.webp"
+            };
+            if (open.ShowDialog(dlg) != DialogResult.OK) return;
+            foreach (var f in open.FileNames) if (!added.Contains(f)) added.Add(f);
+            if (existing.Count + added.Count > 5) { added.RemoveRange(Math.Max(0, 5 - existing.Count), added.Count - Math.Max(0, 5 - existing.Count)); Ui.Info(dlg, "Tối đa 5 ảnh minh chứng."); }
+            Refresh();
+        };
+        var clear = new FlatButton { Text = "Bỏ ảnh", Size = new Size(80, 34), Margin = new Padding(8, 0, 0, 0), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border };
+        clear.Click += (_, _) => { existing.Clear(); added.Clear(); Refresh(); };
+        var row = new FlowLayoutPanel { Height = 42, WrapContents = false, BackColor = Color.Transparent };
+        row.Controls.AddRange([choose, clear, info]);
+        Refresh();
+        dlg.Custom(null, "Ảnh minh chứng (JPG / PNG / WEBP, tối đa 5 ảnh, mỗi ảnh ≤ 5 MB)", row);
+        return async () =>
+        {
+            var urls = new List<string>(existing);
+            if (added.Count > 0)
+                urls.AddRange(J.Items(await Api.UploadFilesAsync("v1/room-conditions/evidence:upload", added)).Select(e => e.GetString() ?? "").Where(x => x.Length > 0));
+            var text = string.Join(";", urls);
+            return text.Length == 0 ? null : text.Length > 1000 ? text[..1000] : text;
+        };
+    }
+
+    /// <summary>Tải ảnh minh chứng về thư mục tạm và mở bằng trình xem ảnh của Windows.</summary>
+    private async Task OpenEvidenceAsync(string? value)
+    {
+        foreach (var item in EvidenceItems(value))
+        {
+            if (item.StartsWith("http", StringComparison.OrdinalIgnoreCase) || Path.IsPathRooted(item))
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item) { UseShellExecute = true });
+                continue;
+            }
+            var name = Path.GetFileName(item);
+            var bytes = await Api.GetBytesAsync($"v1/room-conditions/evidence/{Uri.EscapeDataString(name)}");
+            var path = Path.Combine(Path.GetTempPath(), "hotel-evidence-" + name);
+            await File.WriteAllBytesAsync(path, bytes);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+        }
     }
 
     private Task<bool> ResolveAsync(JsonElement row)

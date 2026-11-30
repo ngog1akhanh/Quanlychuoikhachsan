@@ -76,7 +76,11 @@ public sealed partial class BookingService
         return (Input.Round(earlyAmount), Input.Round(lateAmount));
     }
 
-    public async Task<BookingResponse> RescheduleAsync(long id, DateTime checkIn, DateTime checkOut, string reason, CancellationToken ct)
+    /// <param name="extensionRoomId">
+    /// D2 (phương án a): khách đang ở gia hạn nhưng phòng hiện tại đã có người đặt các đêm thêm → các đêm gia hạn
+    /// xếp sang phòng trống này (khách ở phòng cũ đến hết hạn cũ). Đến ngày chuyển, lễ tân bấm "Đổi phòng" để chuyển khách.
+    /// </param>
+    public async Task<BookingResponse> RescheduleAsync(long id, DateTime checkIn, DateTime checkOut, string reason, CancellationToken ct, long? extensionRoomId = null)
     {
         Input.Text(reason, 1000, "reason");
         checkIn = HotelTime.ToUtc(checkIn); checkOut = HotelTime.ToUtc(checkOut);
@@ -95,6 +99,37 @@ public sealed partial class BookingService
         var detailIds = booking.ChiTietDatPhongs.Select(x => x.Id).ToArray();
         var locks = await dbContext.KhoaLichPhongs.Where(x => detailIds.Contains(x.ChiTietDatPhongId)).ToListAsync(ct);
         if (booking.TrangThai == "HOLD" && (locks.Count == 0 || locks.Any(x => x.HetHanGiuCho <= DateTime.UtcNow))) throw new InvalidArgumentException("Booking hold has expired.");
+        Phong? extensionRoom = null;
+        var oldTo = HotelTime.StayDate(booking.DuKienTra);
+        if (extensionRoomId is { } extId)
+        {
+            if (booking.TrangThai != "DANG_O" || to <= oldTo) throw new InvalidArgumentException("Chỉ chọn phòng khác cho các đêm gia hạn của khách đang ở.");
+            if (booking.ChiTietDatPhongs.Count != 1) throw new InvalidArgumentException("Booking nhiều phòng: hãy gia hạn ở phòng hiện tại hoặc đổi phòng từng phòng.");
+            extensionRoom = await dbContext.Phongs.Include(x => x.LoaiPhong).SingleOrDefaultAsync(x => x.Id == extId && x.LoaiPhong.TrangThai == "HOAT_DONG", ct)
+                ?? throw new ResourceNotFoundException("Không tìm thấy phòng cho các đêm gia hạn.");
+            var only = booking.ChiTietDatPhongs.Single();
+            if (extensionRoom.Id == only.PhongId) extensionRoom = null;
+            else if (extensionRoom.TrangThai is "BAO_TRI" or "NGUNG_SU_DUNG" || extensionRoom.LoaiPhong.SoNguoiLonToiDa < only.SoNguoiLon || extensionRoom.LoaiPhong.SoTreEmToiDa < only.SoTreEm)
+                throw new InvalidArgumentException($"Phòng {extensionRoom.SoPhong} đang bảo trì / ngừng sử dụng hoặc không đủ chỗ cho số khách của booking.");
+        }
+        // Đêm mới trùng với booking khác → báo rõ (trước đây chỉ lỗi ràng buộc database khó hiểu).
+        var now = DateTime.UtcNow;
+        foreach (var detail in booking.ChiTietDatPhongs)
+        {
+            var roomId = extensionRoom?.Id ?? detail.PhongId;
+            var newDays = Enumerable.Range(0, to.DayNumber - from.DayNumber).Select(i => from.AddDays(i))
+                .Where(d => !locks.Any(x => x.ChiTietDatPhongId == detail.Id && x.NgayLuuTru == d)).ToList();
+            if (newDays.Count == 0) continue;
+            var clash = await dbContext.KhoaLichPhongs.Where(x => x.PhongId == roomId && newDays.Contains(x.NgayLuuTru) && !detailIds.Contains(x.ChiTietDatPhongId)
+                    && (x.TrangThai != "HOLD" || x.HetHanGiuCho > now))
+                .OrderBy(x => x.NgayLuuTru).Select(x => x.NgayLuuTru).ToListAsync(ct);
+            if (clash.Count > 0)
+            {
+                var number = await dbContext.Phongs.Where(x => x.Id == roomId).Select(x => x.SoPhong).SingleAsync(ct);
+                throw new AlreadyExistsException($"Phòng {number} đã có khách khác đặt đêm {string.Join(", ", clash.Select(d => d.ToString("dd/MM")))}. " +
+                    (booking.TrangThai == "DANG_O" ? "Chọn phòng trống khác cho các đêm gia hạn." : "Hãy đổi phòng hoặc chọn ngày khác."));
+            }
+        }
         var expiry = locks.Select(x => x.HetHanGiuCho).FirstOrDefault(x => x.HasValue);
         dbContext.KhoaLichPhongs.RemoveRange(locks.Where(x => x.NgayLuuTru < from || x.NgayLuuTru >= to));
         var promotionId = await BookingPromotionAsync(detailIds, ct);
@@ -105,13 +140,20 @@ public sealed partial class BookingService
             var room = await dbContext.Phongs.Include(x => x.LoaiPhong).SingleAsync(x => x.Id == detail.PhongId, ct);
             if (room.TrangThai is "BAO_TRI" or "NGUNG_SU_DUNG") throw new InvalidArgumentException("Room is not available.");
             var newPrices = await CalculateNightsAsync(room, from, to, ct, promotionId);
-            foreach (var price in newPrices)
+            // Đêm gia hạn ở phòng khác: giá theo phòng mới.
+            var extensionPrices = extensionRoom is null ? [] : (await CalculateNightsAsync(extensionRoom, from, to, ct, promotionId)).ToDictionary(x => x.StayDate);
+            foreach (var basePrice in newPrices)
             {
+                var isExtension = extensionRoom is not null && basePrice.StayDate >= oldTo;
+                var price = isExtension ? extensionPrices[basePrice.StayDate] : basePrice;
                 if (!locks.Any(x => x.ChiTietDatPhongId == detail.Id && x.NgayLuuTru == price.StayDate))
-                    dbContext.Add(new KhoaLichPhong { ChiTietDatPhongId = detail.Id, PhongId = room.Id, NgayLuuTru = price.StayDate, TrangThai = booking.TrangThai == "DANG_O" ? "OCCUPIED" : booking.TrangThai, HetHanGiuCho = expiry, CreatedAt = DateTime.UtcNow });
+                    dbContext.Add(new KhoaLichPhong { ChiTietDatPhongId = detail.Id, PhongId = isExtension ? extensionRoom!.Id : room.Id, NgayLuuTru = price.StayDate, TrangThai = booking.TrangThai == "DANG_O" ? "OCCUPIED" : booking.TrangThai, HetHanGiuCho = expiry, CreatedAt = DateTime.UtcNow });
                 if (!oldPrices.Any(x => x.ChiTietDatPhongId == detail.Id && x.NgayLuuTru == price.StayDate)) dbContext.Add(ToNight(detail.Id, price));
             }
         }
+        if (extensionRoom is not null)
+            reason = $"{reason} · Gia hạn {oldTo:dd/MM}–{to:dd/MM} ở phòng {extensionRoom.SoPhong} (phòng cũ đã có khách đặt). Ngày {oldTo:dd/MM} lễ tân bấm \"Đổi phòng\" để chuyển khách sang phòng {extensionRoom.SoPhong}.";
+        if (reason.Length > 1000) reason = reason[..1000];
         booking.DuKienNhan = checkIn.ToUniversalTime(); booking.DuKienTra = checkOut.ToUniversalTime(); booking.UpdatedAt = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(ct); await RecalculateBookingAsync(booking, ct);
         await notifications.BookingAsync(booking, actor.AccountId, booking.TrangThai, reason, ct); await tx.CommitAsync(ct); return await LoadBookingResponseAsync(id, ct);

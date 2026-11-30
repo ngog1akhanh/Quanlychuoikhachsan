@@ -184,7 +184,9 @@ public class FormGrid : TableLayoutPanel
         span = Math.Min(span, ColumnCount);
         if (nextColumn + span > ColumnCount) { nextColumn = 0; nextRow++; }
 
-        var cell = new Panel { Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top, Height = control.Height + 24, Margin = new Padding(0, 0, 14, 10), BackColor = Color.Transparent };
+        // B3: ô không nhãn chiếm cả hàng (vd. ô tick "Do khách gây ra") thì bỏ dòng nhãn trống để không bị lệch xuống.
+        var noLabel = string.IsNullOrEmpty(label) && span == ColumnCount;
+        var cell = new Panel { Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top, Height = control.Height + (noLabel ? 4 : 24), Margin = new Padding(0, 0, 14, 10), BackColor = Color.Transparent };
         var lbl = new Label
         {
             Text = label,
@@ -196,7 +198,7 @@ public class FormGrid : TableLayoutPanel
         };
         control.Dock = DockStyle.Top;
         cell.Controls.Add(control);
-        cell.Controls.Add(lbl);
+        if (!noLabel) cell.Controls.Add(lbl);
 
         while (RowStyles.Count <= nextRow) RowStyles.Add(new RowStyle(SizeType.AutoSize));
         RowCount = Math.Max(RowCount, nextRow + 1);

@@ -101,7 +101,8 @@ public sealed class BookingsPage : PageBase
         // ---- Trái: bộ lọc + lưới + phân trang ----
         var (listCard, listBody, _) = CreateCard("Danh sách booking", 0);
         listCard.Margin = new Padding(0, 0, 12, 0);
-        var filters = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, WrapContents = false, BackColor = Color.Transparent };
+        // B3: màn hình hẹp thì bộ lọc tự xuống dòng (trước đây không xuống dòng nên nút "Lọc" bị che mất).
+        var filters = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = Color.Transparent, Padding = new Padding(0, 0, 0, 6) };
         status.Width = 160;
         fromDate.Width = 130;
         toDate.Width = 130;
@@ -344,14 +345,12 @@ public sealed class BookingsPage : PageBase
         {
             if (approve)
             {
-                var refund = Ui.PromptMoney(FindForm(), $"Duyệt hủy {c.BookingCode}", $"Số tiền hoàn cọc (tối đa {c.ExpectedRefund:#,0} đ)", c.ExpectedRefund, c.ExpectedRefund);
-                if (refund is null) return;
-                var note = Ui.Prompt(FindForm(), "Ghi chú duyệt", "Ghi chú (không bắt buộc):", null, required: false);
-                await Api.ApproveCancellationAsync(c.Id, refund.Value, note);
-                Ui.Info(FindForm(), refund.Value > 0
-                    ? $"Đã hủy booking {c.BookingCode}. Đã lập phiếu hoàn {refund.Value:#,0} đ ở trạng thái Chờ xử lý.\n\n" +
+                if (ApproveDialog(c) is not var (refund, note)) return;
+                await Api.ApproveCancellationAsync(c.Id, refund, note);
+                Ui.Info(FindForm(), refund > 0
+                    ? $"Đã hủy booking {c.BookingCode}. Đã lập phiếu hoàn {refund:#,0} đ ở trạng thái Chờ xử lý.\n\n" +
                       "Sau khi trả tiền cho khách, thu ngân vào Hóa đơn → Phiếu hoàn tiền, bấm \"Xác nhận đã hoàn\" và nhập mã giao dịch."
-                    : $"Đã hủy booking {c.BookingCode}. Không hoàn tiền cọc theo chính sách hủy.");
+                    : $"Đã hủy booking {c.BookingCode}. Không hoàn tiền cọc theo chính sách hủy (không lập phiếu hoàn).");
             }
             else
             {
@@ -363,6 +362,35 @@ public sealed class BookingsPage : PageBase
             await ReloadSafeAsync();
         }
         catch (ApiException ex) { Ui.Error(FindForm(), ex.Message); }
+    }
+
+    /// <summary>
+    /// A3: hộp duyệt hủy ghi rõ "Hủy trước X giờ → hoàn Y% = Z đ theo chính sách". Không còn tiền hoàn theo chính sách thì
+    /// mặc định 0 đ (không lập phiếu hoàn) và nói rõ lý do; quản lý vẫn có thể hoàn vượt chính sách nhưng bắt buộc nhập lý do.
+    /// </summary>
+    private (decimal Refund, string? Note)? ApproveDialog(CancellationRequestItem c)
+    {
+        var hours = c.HoursBefore;
+        var when = hours <= 0 ? "sau giờ nhận phòng" : hours >= 48 ? $"trước {hours / 24:0.#} ngày ({hours:0} giờ)" : $"trước {hours:0.#} giờ";
+        var policy = string.IsNullOrWhiteSpace(c.PolicyName) ? "chính sách hủy của booking" : $"chính sách \"{c.PolicyName}\"";
+        var rule = $"Khách yêu cầu hủy {when} giờ nhận phòng ({c.CheckIn:dd/MM/yyyy HH:mm}).\n" +
+            $"Theo {policy}: hoàn {c.RefundPercent:0.##}% tiền cọc" + (c.CancellationFee > 0 ? $" trừ phí hủy {c.CancellationFee:#,0} đ" : "") +
+            $" = {c.ExpectedRefund:#,0} đ (đã cọc {c.DepositPaid:#,0} đ).";
+        var dlg = new FormDialog($"Duyệt hủy {c.BookingCode}", 600, c.CustomerName, columns: 1, okText: "Duyệt hủy");
+        dlg.Note(rule).Height = 56;
+        if (c.ExpectedRefund <= 0)
+            dlg.Note(c.DepositPaid <= 0
+                ? "Booking chưa có tiền cọc nên không có gì để hoàn."
+                : "Theo chính sách không còn tiền hoàn → để 0 đ (không lập phiếu hoàn). Nhập số lớn hơn 0 chỉ khi quản lý quyết định hoàn ngoại lệ.").ForeColor = AppTheme.WarningFg;
+        var amount = dlg.Money("refund", "Số tiền hoàn cọc (đ)", c.ExpectedRefund, Math.Max(c.DepositPaid, c.ExpectedRefund));
+        amount.Enabled = c.DepositPaid > 0;
+        dlg.TextField("note", "Ghi chú duyệt (bắt buộc nếu hoàn vượt chính sách)", null, multiline: true);
+        dlg.Validator = v => (decimal)v["refund"]! > c.ExpectedRefund && string.IsNullOrWhiteSpace((string?)v["note"])
+            ? $"Số tiền hoàn vượt mức chính sách ({c.ExpectedRefund:#,0} đ). Hãy nhập lý do hoàn ngoại lệ."
+            : null;
+        if (!dlg.ShowFor(FindForm())) return null;
+        var note = (string?)dlg.Values["note"];
+        return ((decimal)dlg.Values["refund"]!, string.IsNullOrWhiteSpace(note) ? null : note.Trim());
     }
 
     private void InitializeComponent()

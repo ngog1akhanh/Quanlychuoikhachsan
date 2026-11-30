@@ -9,7 +9,8 @@ namespace Quanlychuoikhachsan.Application.Rooms;
 /// Quản lý phòng Giai đoạn 1: sơ đồ phòng theo tầng kèm khách đang ở/khách sắp đến, sửa phòng,
 /// đổi trạng thái vận hành, sửa loại phòng, lịch phòng theo ngày.
 /// </summary>
-public sealed class RoomAdminService(HotelDbContext db) : IRoomAdminService
+// notifications/actor tùy chọn để test cũ (new RoomAdminService(db)) vẫn chạy; DI luôn truyền vào.
+public sealed class RoomAdminService(HotelDbContext db, NotificationWriter? notifications = null, CurrentActor? actor = null) : IRoomAdminService
 {
     // Trạng thái nhân viên được đổi tay. DANG_O chỉ do nhận/trả phòng điều khiển.
     private static readonly string[] ManualStatuses = ["SAN_SANG", "CAN_DON", "DANG_DON", "BAO_TRI", "NGUNG_SU_DUNG"];
@@ -107,19 +108,51 @@ public sealed class RoomAdminService(HotelDbContext db) : IRoomAdminService
         if (room.TrangThai == "DANG_O" || await db.ChiTietDatPhongs.AnyAsync(x => x.PhongId == roomId && x.TrangThai == "DANG_O", ct))
             throw new InvalidArgumentException("Phòng đang có khách. Hãy làm thủ tục trả phòng hoặc đổi phòng trước.");
 
+        IReadOnlyList<FutureRoomBooking> affected = [];
         if (status is "NGUNG_SU_DUNG" or "BAO_TRI")
         {
-            var today = HotelTime.Today;
-            var hasFuture = await db.KhoaLichPhongs.AnyAsync(x => x.PhongId == roomId && x.NgayLuuTru >= today && (x.TrangThai != "HOLD" || x.HetHanGiuCho > DateTime.UtcNow), ct);
-            if (hasFuture) throw new InvalidArgumentException("Phòng còn booking trong tương lai. Hãy đổi phòng cho các booking đó trước.");
+            // D1 (phương án a): còn booking tương lai thì mặc định chặn kèm danh sách; người dùng xác nhận (Force)
+            // thì vẫn khóa phòng, hệ thống báo lễ tân đổi phòng cho các booking bị ảnh hưởng.
+            affected = await GetFutureBookingsAsync(roomId, ct);
+            if (affected.Count > 0 && !request.Force)
+                throw new InvalidArgumentException($"Phòng còn {affected.Count} booking từ hôm nay trở đi: " +
+                    string.Join("; ", affected.Take(5).Select(b => $"{b.BookingCode} ({b.CheckIn:dd/MM}–{b.CheckOut:dd/MM}, {b.CustomerName})")) +
+                    (affected.Count > 5 ? "…" : "") + ". Xác nhận để vẫn chuyển trạng thái rồi đổi phòng cho các booking này.");
         }
 
         Input.Optional(request.Note, 500, "note");
         room.TrangThai = status;
         if (!string.IsNullOrWhiteSpace(request.Note)) room.GhiChu = request.Note.Trim();
+        if (affected.Count > 0 && notifications is not null)
+        {
+            var recipients = await db.TaiKhoanVaiTros.Where(a => a.TaiKhoan.TrangThai == "HOAT_DONG" && a.VaiTro.TrangThai == "HOAT_DONG"
+                    && a.VaiTro.VaiTroQuyens.Any(p => p.Quyen.MaQuyen == "BOOKING_WRITE"))
+                .Select(a => a.TaiKhoanId).Distinct().ToListAsync(ct);
+            var label = status == "BAO_TRI" ? "Bảo trì" : "Ngừng sử dụng";
+            var content = $"Phòng {room.SoPhong} vừa chuyển sang {label}. Cần đổi phòng cho {affected.Count} booking: " +
+                string.Join("; ", affected.Select(b => $"{b.BookingCode} ({b.CheckIn:dd/MM}–{b.CheckOut:dd/MM}, {b.CustomerName})")) +
+                (string.IsNullOrWhiteSpace(request.Note) ? "" : $". Ghi chú: {request.Note.Trim()}");
+            if (recipients.Count > 0)
+                await notifications.SendAsync("ROOM", $"Phòng {room.SoPhong} {label}: cần đổi phòng cho booking", content, recipients, actor?.AccountId, null, ct, "QUAN_TRONG");
+        }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return (await GetBoardAsync(ct)).Single(x => x.Id == roomId);
+    }
+
+    public async Task<IReadOnlyList<FutureRoomBooking>> GetFutureBookingsAsync(long roomId, CancellationToken ct)
+    {
+        var today = HotelTime.Today;
+        var now = DateTime.UtcNow;
+        var detailIds = await db.KhoaLichPhongs.AsNoTracking()
+            .Where(x => x.PhongId == roomId && x.NgayLuuTru >= today && (x.TrangThai != "HOLD" || x.HetHanGiuCho > now))
+            .Select(x => x.ChiTietDatPhongId).Distinct().ToListAsync(ct);
+        var rows = await db.ChiTietDatPhongs.AsNoTracking().Where(d => detailIds.Contains(d.Id))
+            .Select(d => new { d.DatPhongId, d.DatPhong.MaDatPhong, Name = d.DatPhong.ContactName ?? d.DatPhong.KhachHang.HoTen, d.DatPhong.DuKienNhan, d.DatPhong.DuKienTra, d.DatPhong.TrangThai })
+            .ToListAsync(ct);
+        return rows.DistinctBy(x => x.DatPhongId).OrderBy(x => x.DuKienNhan)
+            .Select(x => new FutureRoomBooking(x.DatPhongId, x.MaDatPhong, x.Name, HotelTime.Local(x.DuKienNhan), HotelTime.Local(x.DuKienTra), x.TrangThai))
+            .ToList();
     }
 
     public async Task<RoomTypeSummary> UpdateRoomTypeAsync(long roomTypeId, UpdateRoomTypeRequest request, CancellationToken ct, bool replaceArea = false)

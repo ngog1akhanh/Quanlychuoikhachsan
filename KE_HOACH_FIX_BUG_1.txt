@@ -184,3 +184,176 @@ thống kê:
 + lựa chọn xem đc bao nhiêu tháng( đang mặc định 12 tháng) 
 + làm lại file seed
 hóa đơn thêm chi tiết chia đôi như phần đặt phòng
+
+
+
+================================================================================
+  CẬP NHẬT TIẾN ĐỘ NGÀY 26/11/2026 (sau commit 7ec6487 "update chi tiết booking")
+================================================================================
+
+Cách đọc:  [XONG] đã làm xong   [XONG*] đã có từ commit trước, 26/11 chỉ kiểm tra / bổ sung
+           [MỘT PHẦN] làm được một phần, còn lại ghi rõ   [CHƯA] chưa làm + lý do
+Nhóm D làm theo phương án có dấu * (đề xuất trong file).
+
+KẾT QUẢ KIỂM TRA SAU KHI SỬA
+  - Build cả solution (API, Web, WinForms, Test): 0 lỗi.
+  - Test tự động: 81/81 qua (10 test MySQL bỏ qua khi chưa đặt HOTEL_TEST_MYSQL).
+    + Thêm FixPlanTests.cs (A3, D1, D2, D3).
+    + Sửa test lỗi sẵn PurchaseCostAndAuditTests (thêm trùng nhà cung cấp #1 của TestStore).
+    + MySqlDatabaseTests: số bảng 67 -> 68 (bảng noi_dung_web). Nhóm test này chạy với MariaDB;
+      chạy trên MySQL 8 bị lỗi "RETURNING" (lỗi môi trường, có từ trước, không do đợt sửa này).
+  - Đã chạy API thật trên MySQL 8 với database cài mới từ hotel_management_full.sql và thử từng
+    luồng: A3, A4 (PN03), D1, D2, D3, tải ảnh minh chứng, ca thu ngân, báo cáo, đánh giá web.
+  - CHƯA xem tận mắt giao diện WinForms / web (máy làm không chạy được Windows):
+    cần mở App + Web bấm thử các màn hình ghi ở cột "Kiểm tra trên App" bên dưới.
+
+--------------------------------------------------------------------------------
+NHÓM A
+--------------------------------------------------------------------------------
+A1 [XONG*] Xác nhận cọc bằng tay
+   - Đã có (commit 10/11): bỏ VietQR khỏi phương thức tại quầy, app điền số cọc tối thiểu theo
+     chính sách, chỉ hiện nút khi API cho phép, thông báo tiếng Việt.
+   - 26/11 bổ sung: booking còn đơn QR chờ thanh toán (VietQR thật) thì ẩn nút "Xác nhận cọc" và ghi lý do
+     "Vào Hóa đơn -> Đơn cọc QR, bấm Kiểm tra ngay..." (trước đây chỉ báo lỗi sau khi bấm).
+   Kiểm tra trên App: Đặt phòng -> booking HOLD -> Xác nhận cọc.
+
+A2 [XONG] Ca thu ngân: đối soát không ghi nhận tiền
+   - Đã có (commit 10/11): API tự gắn khoản thu (cọc tại quầy, thu tiền khi trả phòng) vào ca đang mở.
+   - 26/11: thêm API GET /v1/shifts/mine; form "Xác nhận tiền cọc" và "Thanh toán và trả phòng" cảnh báo
+     "Bạn chưa mở ca thu ngân: khoản thu ... KHÔNG vào đối soát ca" khi người thu chưa mở ca.
+   Kiểm tra trên App: đăng nhập letan@hotel.com (seed có sẵn 1 ca đang mở) -> Hóa đơn -> Ca thu ngân.
+
+A3 [XONG] Hủy phòng: tiền hoàn về 0đ / lập phiếu hoàn tối đa 0đ
+   - Hộp "Duyệt hủy" mới ghi rõ: "Khách yêu cầu hủy trước X ngày/giờ ... Theo chính sách "Hủy linh hoạt":
+     hoàn Y% tiền cọc = Z đ (đã cọc W đ)". API trả thêm deposit_paid, hours_before, refund_percent,
+     cancellation_fee, policy_name, check_in cho từng yêu cầu hủy.
+   - Theo chính sách không còn tiền hoàn: để 0 đ, ghi rõ "không lập phiếu hoàn" (không còn ô bị khóa về 0).
+   - Quản lý hoàn vượt chính sách: được nhập số lớn hơn (tối đa bằng cọc còn hoàn được) nhưng BẮT BUỘC
+     ghi lý do; lý do + mức chính sách lưu vào ghi chú xử lý của yêu cầu hủy.
+   - API kiểm tra trần tiền cọc còn hoàn được TRƯỚC khi ghi dữ liệu.
+   - Nút "Lập phiếu hoàn" ở tab Phiếu cọc chỉ bật khi còn tiền có thể hoàn (đã có).
+   Kiểm tra trên App: Đặt phòng -> tab Yêu cầu hủy -> Duyệt.
+
+A4 [XONG*] Kho: xác nhận / sửa phiếu nhập
+   - Đã sửa ở commit 6d2f4a3 (17/11). 26/11 làm lại theo docs/KIEM_THU_KHO.txt trên database mới:
+     B3 sửa PN03 bàn chải 100 -> 120: lưu đúng, tổng tiền đổi theo; B10 xác nhận nhập kho PN03 (lô CF-01,
+     2 serial tivi): thành công; B11 xác nhận lần 2: bị chặn. Không còn lỗi.
+   - Còn lại (nhỏ): một số thông báo lỗi của module kho vẫn bằng tiếng Anh (vd. B11).
+
+A5 [XONG*] Nhật ký hệ thống: đã hiển thị tên bảng / hành động / người làm / tóm tắt (commit 6d2f4a3).
+
+--------------------------------------------------------------------------------
+NHÓM B
+--------------------------------------------------------------------------------
+B1 [XONG*] "Xem chi tiết" cho công việc buồng phòng, sự cố, dịch vụ, phiếu cọc, tài sản (commit 08–22/11).
+B2 [XONG*] Nút "Sửa" cho sự cố; chính sách cọc, hủy, phụ thu (commit e7d82f4).
+B3 [XONG] Lỗi hiển thị (26/11)
+   - Trang Đặt phòng: thanh lọc tự xuống dòng khi màn hình hẹp, nút "Lọc" không bị che.
+   - Ô tick không có nhãn chiếm cả hàng (vd. "Do khách gây ra") không còn dòng nhãn trống phía trên -> hết lệch.
+   - Chi tiết hóa đơn phòng / dịch vụ: nới cột Loại, Ngày, Thời gian; khung chi tiết mới (xem mục 17/11) có
+     tooltip hiện đủ chữ khi rê chuột.
+B4 [XONG] Form sự cố & hư hỏng
+   - Đã có: bỏ "Chi phí thực tế" khi ghi nhận, chuyển phòng sang Bảo trì khi "Đang xử lý", gửi thông báo.
+   - 26/11: ẢNH MINH CHỨNG CHỌN TỪ MÁY (tối đa 5 ảnh JPG/PNG/WEBP, mỗi ảnh <= 5 MB):
+       API POST /v1/room-conditions/evidence:upload, GET /v1/room-conditions/evidence/{tên file};
+       ảnh lưu ở Quanlychuoikhachsan/App_Data/evidence (đổi bằng appsettings "Evidence:Folder", đã thêm
+       vào .gitignore). Hộp chi tiết sự cố có nút "Xem ảnh minh chứng".
+B5 [XONG*] Buồng phòng: "Việc của tôi + việc chưa giao", hỏi xác nhận khi bấm Bắt đầu việc chưa giao
+   (commit 7ec6487). Tài khoản buồng phòng không có "Phân công" là đúng phân quyền (chỉ quản lý/lễ tân).
+B6 [XONG*] Thông báo "Dịch vụ mới" khi thêm dịch vụ (commit b589c86/e7d82f4).
+B7 [XONG*] Thêm loại phòng có "số phòng tạo kèm" + ảnh từ máy; lịch phòng có chú thích màu + tooltip.
+B8 [XONG*] Kho: nút "Hàng dưới mức tối thiểu"; ghi chú tài sản tạo tự động trên tab Tài sản.
+
+--------------------------------------------------------------------------------
+NHÓM C
+--------------------------------------------------------------------------------
+C1 [XONG] Seed bổ sung: file MỚI Database/Scripts/seed_bo_sung.sql (chạy lại được), đã đưa vào
+   scripts/build_database.py và sinh lại Database/Install/hotel_management_full.sql. Gồm:
+     - 4 sự cố (mới ghi nhận / đang xử lý nghiêm trọng ở phòng bảo trì / đã xử lý / do khách gây ra)
+     - Yêu cầu + hóa đơn dịch vụ: hôm qua, hôm nay (có 1 yêu cầu đang chờ) và 5 tháng gần đây
+     - Ca thu ngân của lễ tân: 1 ca đã đóng có đối soát (chuyển khoản lệch 50.000 đ có ghi chú) + 1 ca đang mở
+     - 2 phiếu hoàn tiền (1 đã hoàn, 1 chờ xử lý) kèm booking đã hủy + yêu cầu hủy đã duyệt
+     - Chính sách giá đang áp dụng: Ưu đãi giữa tuần, Giá cuối tuần (+15% T6–T7), Tết 2027 (+30%)
+     - 6 đánh giá của khách (có phản hồi của khách sạn) cho trang Đánh giá trên web
+   * Lưu ý: trước đây phần nội dung web (bảng noi_dung_web + dữ liệu "Thông tin & chính sách" + ưu đãi giữa tuần)
+     được sửa TRỰC TIẾP trong hotel_management_full.sql nên chạy build_database.py sẽ mất. Đã chuyển vào
+     add_operational_api_support.sql và seed_bo_sung.sql; giờ "python scripts/build_database.py --check" báo
+     đã cập nhật.
+   * Database đang dùng: KHÔNG cần đổi cấu trúc; chỉ cần chạy thêm seed_bo_sung.sql. Database mới: chạy
+     hotel_management_full.sql như cũ.
+C2 [XONG] Báo cáo doanh thu dịch vụ / HĐ theo thời gian: đã có số liệu hóa đơn dịch vụ tháng 07–11/2026 (sau C1).
+C3 [XONG] HĐ theo nhân viên: thêm "Gộp theo Tháng"; ghi chú ngay trên tab "Tính theo nhân viên LẬP hóa đơn;
+   chỉ hiện người có lập hóa đơn trong kỳ" (API vốn chỉ trả nhân viên có hóa đơn).
+
+--------------------------------------------------------------------------------
+NHÓM D / E (theo phương án *)
+--------------------------------------------------------------------------------
+D1 [XONG] Đổi phòng sang Bảo trì / Ngừng sử dụng khi còn booking tương lai (phương án a)
+   - App liệt kê các booking bị ảnh hưởng (mã, khách, ngày) và hỏi "Vẫn chuyển?". Đồng ý -> phòng đổi trạng thái,
+     lễ tân (quyền BOOKING_WRITE) nhận thông báo "Cần đổi phòng cho booking ...".
+   - API: GET /v1/rooms/{id}/future-bookings; POST /v1/rooms/{id}:set-status thêm "force": true.
+   Kiểm tra trên App: Phòng -> bấm phòng có booking sắp tới -> Đổi trạng thái -> Bảo trì.
+D2 [XONG] Gia hạn khi phòng đã có người đặt tiếp (phương án a)
+   - Form "Gia hạn / rút ngắn lưu trú" có ô "Phòng cho các đêm gia hạn" + nút "Kiểm tra phòng trống".
+     Phòng hiện tại bận thì chọn phòng trống khác: khách ở phòng cũ đến hết hạn cũ, các đêm gia hạn ở phòng mới
+     (giá theo phòng mới). Lịch sử booking ghi "Ngày dd/MM lễ tân bấm Đổi phòng để chuyển khách sang phòng X".
+   - Chi tiết booking hiện số phòng theo từng đêm (đêm gia hạn hiện phòng mới).
+   - Gia hạn mà phòng bận (không chọn phòng khác) giờ báo rõ "Phòng 304 đã có khách khác đặt đêm 27/11, 28/11"
+     thay vì lỗi database.
+   - Giới hạn: áp dụng cho booking 1 phòng. Đơn nhiều phòng: gia hạn tại chỗ hoặc đổi phòng từng phòng.
+D3 [XONG] Khách không đến (phương án a): giữ toàn bộ cọc, không lập phiếu hoàn; lịch sử booking + thông báo ghi
+   "Khách không đến (No-show). Giữ toàn bộ tiền cọc X đ (không hoàn). Ghi chú: ...". Hộp xác nhận trên App nói rõ
+   số cọc bị giữ. Web: thêm mục chính sách "Khách không đến nhận phòng (No-show)".
+D4 [XONG*] Web hiện chính sách giá đang áp dụng + ưu đãi khi chọn phòng (commit ebe1a85); seed thêm chính sách (C1).
+D5 [MỘT PHẦN] Chi tiết booking lẫn khách đang ở và khách mới đặt
+   - Chưa tái hiện được: chi tiết booking lọc đúng theo từng booking; sơ đồ phòng / nhận-trả phòng đã bỏ booking hủy.
+   - 26/11: hộp "Phòng" khi vừa có khách đang ở vừa có booking KHÁC đến hôm nay ghi rõ "① Khách đang ở ...",
+     "② Booking khác đến hôm nay ..." và có 2 nút "Xem <mã> (đang ở)" / "Xem <mã> (sắp đến)" (trước chỉ 1 nút).
+   - Cần tester gửi: mở từ màn hình nào + ảnh chụp, nếu vẫn còn lẫn.
+E1 [XONG] = D1, D2, D3 ở trên.
+E2 [MỘT PHẦN] = D5.
+E3 Web
+   - CSS danh mục, bỏ icon trong chi tiết phòng: [XONG*] (commit 07–08/11 của Trung; đã kiểm tra trang chi tiết
+     phòng không còn icon).
+   - Logo / banner: [CHƯA] chưa rõ yêu cầu (đổi hình gì) -> cần Trung/nhóm chốt mẫu.
+   - Mục đánh giá: [XONG] 26/11 trang /danh-gia (điểm trung bình, phân trang, phản hồi của khách sạn), mục
+     "Khách nói gì về chúng tôi" trên trang chủ (3 đánh giá mới nhất), link ở menu + chân trang. API GET /v1/reviews
+     trả thêm tên khách đã che (vd. "Nguyễn A."), loại phòng, điểm trung bình.
+   - Mục chính sách giá: [XONG*] = D4.
+
+--------------------------------------------------------------------------------
+YÊU CẦU 17/11/2026
+--------------------------------------------------------------------------------
+[XONG] Đơn nhóm: chi tiết booking nhiều phòng ghi "Đơn nhóm: N phòng · X người lớn, Y trẻ em", dòng "Loại phòng:
+       2 Deluxe, 1 Standard", cột "Số người" từng phòng. Hóa đơn: 1 hóa đơn chung cho cả đơn (đúng thiết kế sẵn có).
+[XONG] Thống kê (Báo cáo -> HĐ theo thời gian):
+       + biểu đồ bên trái, bảng bên phải
+       + thẻ "Tổng tiền chi" (phiếu nhập hàng đã xác nhận trong kỳ)
+       + thẻ "Loại phòng doanh thu cao nhất"
+       + ô "Xem": Theo năm đã chọn / 3 / 6 / 12 / 24 tháng gần nhất (API thêm tham số months)
+[XONG] Làm lại file seed: xem C1.
+[XONG] Hóa đơn chia đôi như Đặt phòng: tab Hóa đơn phòng và Hóa đơn dịch vụ = danh sách bên trái, chi tiết hóa đơn
+       đang chọn bên phải (thông tin, dòng hóa đơn, các lần thu tiền). Bấm đúp vẫn mở hộp chi tiết đầy đủ.
+
+--------------------------------------------------------------------------------
+CÂU HỎI KHÁC TRONG fix_bug.txt
+--------------------------------------------------------------------------------
+- "Danh mục: cần xem chi tiết từng loại không?" -> các bảng danh mục (nhà cung cấp, kho, đơn vị, nhóm hàng) ít cột,
+  đã hiện đủ trên lưới + có nút Sửa; chưa thêm "Xem".
+- "Tài khoản buồng phòng không có phân công nhân viên" -> đúng phân quyền (xem B5).
+
+--------------------------------------------------------------------------------
+FILE ĐÃ SỬA / THÊM NGÀY 26/11
+--------------------------------------------------------------------------------
+API      : BillingManagementController, InvoiceStatsController, ReviewsController, RoomAdminController,
+           RoomConditionEvidenceController (mới), BookingService, BookingOperations, FrontDeskService,
+           FrontDeskActions, FrontDeskDtos, IFrontDeskService, InvoiceStatsService, RoomAdminDtos, RoomAdminService
+Database : Scripts/seed_bo_sung.sql (mới), Scripts/add_operational_api_support.sql, Install/hotel_management_full.sql
+           (sinh lại), scripts/build_database.py
+App      : BookingDetailView, CommonControls (FormGrid), SplitDetailView (mới), BookingDialogs, RoomDialogs,
+           RoomBookingModels, BillingPage, BookingsPage, HousekeepingPage, ReportsPage.InvoiceStats,
+           ApiClient.Json, ApiClient.RoomBooking
+Web      : Pages/Reviews/ReviewList.razor (mới), Components/Reviews/ReviewCard.razor (mới), Home, Header, Footer,
+           _Imports, ReviewService, ReviewModels, wwwroot/css/app.css
+Test     : FixPlanTests.cs (mới), PurchaseCostAndAuditTests.cs, MySqlDatabaseTests.cs
+Khác     : docs/openapi.json + docs/API_ENDPOINTS.md (sinh lại, thêm 16 đường dẫn còn thiếu), .gitignore
