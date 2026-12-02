@@ -63,6 +63,10 @@ public sealed class BookingState
     // ---- Ưu đãi: mỗi booking tối đa 1 ưu đãi; giá sau ưu đãi do API báo cho từng phòng ----
     public long? PromotionId { get; private set; }
     public string? PromotionName { get; private set; }
+    /// <summary>Mã voucher đang dùng (thay cho ưu đãi; mỗi booking chỉ một trong hai).</summary>
+    public string? VoucherCode { get; private set; }
+    /// <summary>Khách đã chọn ưu đãi hoặc nhập voucher.</summary>
+    public bool HasDiscountChoice => PromotionId is not null || VoucherCode is not null;
     private readonly Dictionary<long, decimal> _promoTotals = new();
 
     /// <summary>Tổng tiền kỳ lưu trú của một phòng sau ưu đãi (null = chưa có / không có ưu đãi).</summary>
@@ -73,6 +77,18 @@ public sealed class BookingState
         if (PromotionId != id) _promoTotals.Clear();
         PromotionId = id;
         PromotionName = name;
+        VoucherCode = null;
+        foreach (var q in quotes) _promoTotals[q.RoomId] = q.Total;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Dùng voucher (giá sau giảm do API báo cho từng phòng); thay ưu đãi đang chọn nếu có.</summary>
+    public void SetVoucher(string code, IEnumerable<RoomQuote> quotes)
+    {
+        if (VoucherCode != code) _promoTotals.Clear();
+        PromotionId = null;
+        VoucherCode = code;
+        PromotionName = "Voucher " + code;
         foreach (var q in quotes) _promoTotals[q.RoomId] = q.Total;
         Changed?.Invoke();
     }
@@ -87,6 +103,7 @@ public sealed class BookingState
     {
         PromotionId = null;
         PromotionName = null;
+        VoucherCode = null;
         _promoTotals.Clear();
     }
 
@@ -98,17 +115,33 @@ public sealed class BookingState
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Trong nhóm <paramref name="pool"/>, giữ đúng các phòng <paramref name="chosen"/> (thêm / bớt theo số khách gõ).
+    /// Số phòng đổi thì giá ưu đãi / voucher đã báo không còn đúng (đơn nhóm phụ thuộc số phòng) → bỏ lựa chọn khuyến mãi.
+    /// </summary>
+    public void SetRooms(IEnumerable<PublicRoom> pool, IEnumerable<PublicRoom> chosen)
+    {
+        var before = _selected.Count;
+        foreach (var r in pool) _selected.Remove(r.Id);
+        foreach (var r in chosen) _selected[r.Id] = r;
+        if (_selected.Count != before && HasDiscountChoice) ClearPromotionCore();
+        Changed?.Invoke();
+    }
+
     public bool IsSelected(long roomId) => _selected.ContainsKey(roomId);
 
     public void Toggle(PublicRoom room)
     {
         if (!_selected.Remove(room.Id)) _selected[room.Id] = room;
+        if (HasDiscountChoice) ClearPromotionCore(); // số phòng đổi → báo giá khuyến mãi cũ không còn đúng
         Changed?.Invoke();
     }
 
     public void Remove(long roomId)
     {
-        if (_selected.Remove(roomId)) Changed?.Invoke();
+        if (!_selected.Remove(roomId)) return;
+        if (HasDiscountChoice) ClearPromotionCore();
+        Changed?.Invoke();
     }
 
     /// <summary>Tổng giá gốc (không ưu đãi).</summary>

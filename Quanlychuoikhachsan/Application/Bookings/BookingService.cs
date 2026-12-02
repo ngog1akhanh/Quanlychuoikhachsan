@@ -4,13 +4,14 @@ using Microsoft.Extensions.Options;
 using MySqlConnector;
 using Quanlychuoikhachsan.Application.Common;
 using Quanlychuoikhachsan.Application.Payments;
+using Quanlychuoikhachsan.Application.Promotions;
 using Quanlychuoikhachsan.Domain.Entities;
 using Quanlychuoikhachsan.Infrastructure.Persistence;
 
 namespace Quanlychuoikhachsan.Application.Bookings;
 
 public sealed partial class BookingService(HotelDbContext dbContext, CurrentActor actor, NotificationWriter notifications,
-    IOptions<VietQrSettings>? vietQrOptions = null) : IBookingService
+    IOptions<VietQrSettings>? vietQrOptions = null, PromotionMailer? promotionMailer = null) : IBookingService
 {
     /// <summary>Số phút giữ phòng chờ cọc (trang Thông tin &amp; chính sách đọc giá trị này qua API).</summary>
     public const int HoldMinutes = 15;
@@ -91,8 +92,12 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         var detailIds = booking.ChiTietDatPhongs.Select(x => x.Id).ToArray();
         dbContext.KhoaLichPhongs.RemoveRange(await dbContext.KhoaLichPhongs.Where(x => detailIds.Contains(x.ChiTietDatPhongId) && x.NgayLuuTru >= HotelTime.Today).ToListAsync(ct));
         booking.TrangThai = "DA_TRA"; booking.UpdatedAt = DateTime.UtcNow;
-        await notifications.BookingAsync(booking, actor.AccountId, "DANG_O", "Khách đã trả phòng.", ct);
-        await dbContext.SaveChangesAsync(ct); await tx.CommitAsync(ct); return response;
+        // Đợt khuyến mãi có "tự tặng voucher khi ở từ N đêm": tặng khách một voucher riêng.
+        var gift = await IssueStayVoucherAsync(booking, ct);
+        await notifications.BookingAsync(booking, actor.AccountId, "DANG_O", gift is null ? "Khách đã trả phòng." : $"Khách đã trả phòng. Tặng voucher {gift.MaVoucher}.", ct);
+        await dbContext.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        if (gift is not null && promotionMailer is not null) await promotionMailer.NotifyGiftAsync(dbContext, notifications, gift, actor.AccountId, ct);
+        return response;
     }
     public async Task<InvoiceResponse> AddInvoicePaymentAsync(long invoiceId, AddInvoicePaymentRequest request, CancellationToken ct)
     {
@@ -272,14 +277,20 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
     public Task<PricePreviewResponse> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, CancellationToken cancellationToken)
         => PreviewPriceAsync(roomId, checkIn, checkOut, null, cancellationToken);
 
-    public async Task<PricePreviewResponse> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, long? promotionId, CancellationToken cancellationToken)
+    public Task<PricePreviewResponse> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, long? promotionId, CancellationToken cancellationToken)
+        => PreviewPriceAsync(roomId, checkIn, checkOut, promotionId, null, 1, cancellationToken);
+
+    /// <param name="voucherCode">Mã voucher khách nhập (không dùng cùng promotionId).</param>
+    /// <param name="roomCount">Số phòng khách định đặt trong cùng booking – để báo giá giảm giá đơn nhóm.</param>
+    public async Task<PricePreviewResponse> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, long? promotionId, string? voucherCode, int roomCount, CancellationToken cancellationToken)
     {
         ValidateDates(checkIn, checkOut);
+        if (roomCount < 1 || roomCount > 100) throw new InvalidArgumentException("room_count phải từ 1 đến 100.");
         var room = await dbContext.Phongs.AsNoTracking().Include(x => x.LoaiPhong)
             .SingleOrDefaultAsync(x => x.Id == roomId, cancellationToken)
             ?? throw new ResourceNotFoundException($"Room rooms/{roomId} was not found.");
-        if (promotionId.HasValue) await ValidatePromotionAsync(promotionId.Value, [room.LoaiPhongId], checkIn, checkOut, cancellationToken);
-        var prices = await CalculateNightsAsync(room, checkIn, checkOut, cancellationToken, promotionId);
+        var chosen = await ResolvePromotionAsync(promotionId, voucherCode, [room.LoaiPhongId], checkIn, checkOut, roomCount, cancellationToken);
+        var prices = await CalculateNightsAsync(room, checkIn, checkOut, cancellationToken, chosen);
         return new PricePreviewResponse(roomId, checkIn, checkOut, prices, prices.Sum(x => x.FinalPrice));
     }
     public async Task<BookingResponse> CreateBookingAsync(long accountId, CreateBookingRequest request, CancellationToken cancellationToken)
@@ -314,8 +325,9 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
             throw new AlreadyExistsException("One or more selected rooms are not available.");
         if (rooms.Sum(x => x.LoaiPhong.SoNguoiLonToiDa) < request.Adults || rooms.Sum(x => x.LoaiPhong.SoTreEmToiDa) < request.Children)
             throw new InvalidArgumentException("Selected rooms cannot accommodate all guests.");
-        if (request.PromotionId.HasValue)
-            await ValidatePromotionAsync(request.PromotionId.Value, rooms.Select(x => x.LoaiPhongId).Distinct().ToList(), checkIn, checkOut, cancellationToken);
+        // Khuyến mãi khách chọn (tối đa một): ưu đãi / đơn nhóm theo promotion_id, hoặc voucher theo mã.
+        var choice = await ResolvePromotionAsync(request.PromotionId, request.VoucherCode,
+            rooms.Select(x => x.LoaiPhongId).Distinct().ToList(), checkIn, checkOut, rooms.Count, cancellationToken);
 
         var now = DateTime.UtcNow;
         var holdExpiresAt = now.Add(HoldDuration);
@@ -343,7 +355,9 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
                 ContactPhone = request.ContactPhone?.Trim(),
                 ContactEmail = request.ContactEmail?.Trim(),
                 CreatedAt = now,
-                UpdatedAt = now
+                UpdatedAt = now,
+                KhuyenMaiId = choice?.PolicyId,
+                VoucherTangId = choice?.GiftVoucherId
             };
             dbContext.DatPhongs.Add(booking);
             booking.ChinhSachCocId = await dbContext.Set<ChinhSachCoc>().Where(x => x.TrangThai == "HOAT_DONG" && (x.TuNgay == null || x.TuNgay <= checkIn) && (x.DenNgay == null || x.DenNgay >= checkIn)).OrderByDescending(x => x.Id).Select(x => (long?)x.Id).FirstOrDefaultAsync(cancellationToken);
@@ -358,7 +372,7 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
             var adultsLeft = request.Adults; var childrenLeft = request.Children;
             foreach (var room in rooms)
             {
-                var prices = await CalculateNightsAsync(room, checkIn, checkOut, cancellationToken, request.PromotionId);
+                var prices = await CalculateNightsAsync(room, checkIn, checkOut, cancellationToken, choice);
                 var detail = new ChiTietDatPhong
                 {
                     DatPhongId = booking.Id,
@@ -397,6 +411,14 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
                     HetHanGiuCho = holdExpiresAt,
                     CreatedAt = now
                 }));
+            }
+
+            // Voucher tặng: gắn với booking này (kiểm tra lại trong giao dịch để 2 booking không cùng dùng một mã).
+            if (choice?.GiftVoucherId is { } giftId)
+            {
+                var gift = await dbContext.Set<VoucherTang>().SingleAsync(x => x.Id == giftId, cancellationToken);
+                if (await PromotionRules.GiftProblemAsync(dbContext, gift, cancellationToken) is { } problem) throw new InvalidArgumentException(problem);
+                gift.DatPhongSuDungId = booking.Id;
             }
 
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -502,55 +524,87 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
     /// <summary>VietQR đang chạy demo (không có tài khoản sandbox / Mode = Demo). Không có cấu hình thì coi như demo.</summary>
     public bool IsVietQrDemo => vietQrOptions?.Value.IsDemo ?? true;
 
-    private static readonly string[] DiscountAdjustments = ["GIAM_%", "GIAM_TIEN"];
-
-    /// <summary>Chính sách giá là "ưu đãi" với loại phòng này khi dòng của loại phòng đó là giảm giá.</summary>
-    private static bool IsPromotionFor(ChinhSachGia policy, long roomTypeId)
-        => policy.ChiTiet.Any(d => d.LoaiPhongId == roomTypeId && DiscountAdjustments.Contains(d.KieuDieuChinh));
-
-    /// <summary>Ưu đãi phải đang hoạt động, giảm giá cho ít nhất một loại phòng đã chọn và có ít nhất một đêm trong kỳ lưu trú.</summary>
-    private async Task ValidatePromotionAsync(long promotionId, IReadOnlyCollection<long> roomTypeIds, DateOnly checkIn, DateOnly checkOut, CancellationToken ct)
+    /// <summary>
+    /// Kiểm tra khuyến mãi khách chọn: promotionId = hình thức Ưu đãi / Đơn nhóm; voucherCode = mã voucher chung hoặc voucher tặng.
+    /// Mỗi booking tối đa một. Hình thức phải đang mở (hình thức + đợt bật), giảm cho ít nhất một loại phòng đã chọn,
+    /// có ít nhất một đêm trong ngày/thứ áp dụng và còn lượt; đơn nhóm cần đủ số phòng.
+    /// </summary>
+    private async Task<PromotionChoice?> ResolvePromotionAsync(long? promotionId, string? voucherCode, IReadOnlyCollection<long> roomTypeIds,
+        DateOnly checkIn, DateOnly checkOut, int roomCount, CancellationToken ct)
     {
-        var promo = await dbContext.ChinhSachGias.AsNoTracking().Include(x => x.CacThuApDung).Include(x => x.ChiTiet)
-            .SingleOrDefaultAsync(x => x.Id == promotionId && x.TrangThai == "HOAT_DONG", ct)
-            ?? throw new InvalidArgumentException("Ưu đãi không tồn tại hoặc đã ngừng áp dụng.");
-        if (!roomTypeIds.Any(t => IsPromotionFor(promo, t)))
-            throw new InvalidArgumentException("Ưu đãi này không áp dụng cho loại phòng đã chọn.");
+        var hasVoucher = !string.IsNullOrWhiteSpace(voucherCode);
+        if (hasVoucher && promotionId.HasValue) throw new InvalidArgumentException("Mỗi booking chỉ dùng một khuyến mãi: chọn ưu đãi / đơn nhóm hoặc nhập voucher.");
+        ChinhSachGia promo;
+        VoucherTang? gift = null;
+        if (hasVoucher) (promo, gift) = await PromotionRules.FindVoucherAsync(dbContext, voucherCode!, ct);
+        else if (promotionId.HasValue)
+        {
+            promo = await PromotionRules.LoadPolicyQuery(dbContext)
+                .SingleOrDefaultAsync(x => x.Id == promotionId && (x.LoaiKhuyenMai == PromotionRules.Offer || x.LoaiKhuyenMai == PromotionRules.Group), ct)
+                ?? throw new InvalidArgumentException("Khuyến mãi không tồn tại.");
+            if (!PromotionRules.IsOpen(promo)) throw new InvalidArgumentException($"Khuyến mãi \"{promo.TenChinhSach}\" đã ngừng áp dụng.");
+            if (promo.LoaiKhuyenMai == PromotionRules.Group && roomCount < (promo.SoPhongToiThieu ?? 2))
+                throw new InvalidArgumentException($"Giảm giá đơn nhóm cần đặt từ {promo.SoPhongToiThieu} phòng trở lên trong một booking.");
+        }
+        else return null;
+        var label = PromotionRules.TypeName(promo.LoaiKhuyenMai);
+        if (!promo.ChiTiet.Any(d => roomTypeIds.Contains(d.LoaiPhongId)))
+            throw new InvalidArgumentException($"{label} này không áp dụng cho loại phòng đã chọn.");
         var anyNight = false;
         for (var date = checkIn; date < checkOut && !anyNight; date = date.AddDays(1))
         {
             var weekday = (byte)(date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek);
-            anyNight = promo.TuNgay <= date && promo.DenNgay >= date && promo.CacThuApDung.Any(d => d.Thu == weekday);
+            anyNight = (gift is null ? promo.TuNgay <= date && promo.DenNgay >= date : date <= gift.HanDung) && promo.CacThuApDung.Any(d => d.Thu == weekday);
         }
-        if (!anyNight) throw new InvalidArgumentException("Ưu đãi này không áp dụng cho ngày lưu trú đã chọn.");
+        if (!anyNight)
+            throw new InvalidArgumentException(gift is null ? $"{label} này không áp dụng cho ngày lưu trú đã chọn."
+                : $"Voucher {gift.MaVoucher} chỉ dùng cho các đêm đến hết {gift.HanDung:dd/MM/yyyy}.");
+        if (gift is null) await PromotionRules.EnsureQuotaAsync(dbContext, promo, ct);
+        return new PromotionChoice(promo.Id, gift?.Id, gift?.HanDung);
     }
 
-    /// <summary>Ưu đãi (chính sách giảm giá) đã dùng cho booking – giữ nguyên khi đổi ngày / đổi phòng.</summary>
-    private async Task<long?> BookingPromotionAsync(IReadOnlyCollection<long> detailIds, CancellationToken ct)
+    /// <summary>Khuyến mãi booking đã chọn – giữ nguyên khi đổi ngày / đổi phòng (kể cả khi đã hết lượt).</summary>
+    private async Task<PromotionChoice?> BookingChoiceAsync(long bookingId, CancellationToken ct)
     {
-        var policyIds = await dbContext.GiaDemDatPhongs.Where(x => detailIds.Contains(x.ChiTietDatPhongId) && x.ChinhSachGiaId != null)
-            .Select(x => x.ChinhSachGiaId!.Value).Distinct().ToListAsync(ct);
-        if (policyIds.Count == 0) return null;
-        return await dbContext.ChinhSachGias.AsNoTracking()
-            .Where(x => policyIds.Contains(x.Id) && x.ChiTiet.Any(d => DiscountAdjustments.Contains(d.KieuDieuChinh)))
-            .Select(x => (long?)x.Id).FirstOrDefaultAsync(ct);
+        var booking = await dbContext.DatPhongs.AsNoTracking().Where(x => x.Id == bookingId)
+            .Select(x => new { x.KhuyenMaiId, x.VoucherTangId }).SingleOrDefaultAsync(ct);
+        if (booking?.KhuyenMaiId is not { } policyId) return null;
+        DateOnly? until = booking.VoucherTangId is { } giftId
+            ? await dbContext.Set<VoucherTang>().Where(x => x.Id == giftId).Select(x => (DateOnly?)x.HanDung).SingleOrDefaultAsync(ct)
+            : null;
+        return new PromotionChoice(policyId, booking.VoucherTangId, until);
     }
 
     /// <summary>
-    /// Giá từng đêm. Chính sách tăng giá / giá cố định áp dụng tự động; chính sách GIẢM giá là "ưu đãi",
-    /// chỉ được xét khi khách chọn đúng ưu đãi đó (promotionId) – mỗi booking tối đa 1 ưu đãi.
+    /// Giá từng đêm. Giá theo mùa / ngày lễ (loai_khuyen_mai null) áp dụng tự động; khuyến mãi chỉ áp dụng hình thức khách đã chọn
+    /// (choice), khi hình thức và đợt đang bật. Voucher tặng: các đêm đến hết hạn dùng của voucher, không phụ thuộc ngày của đợt.
+    /// Nhiều chính sách cùng khớp một đêm: chọn mức ưu tiên cao nhất.
     /// </summary>
-    private async Task<IReadOnlyList<NightPriceResponse>> CalculateNightsAsync(Phong room, DateOnly checkIn, DateOnly checkOut, CancellationToken cancellationToken, long? promotionId = null)
+    private async Task<IReadOnlyList<NightPriceResponse>> CalculateNightsAsync(Phong room, DateOnly checkIn, DateOnly checkOut, CancellationToken cancellationToken,
+        PromotionChoice? choice = null)
     {
-        var policies = await dbContext.ChinhSachGias.AsNoTracking().Include(x => x.CacThuApDung).Include(x => x.ChiTiet)
-            .Where(x => x.TrangThai == "HOAT_DONG" && x.TuNgay <= checkOut && x.DenNgay >= checkIn)
+        var chosenId = choice?.PolicyId ?? 0;
+        var policies = await dbContext.ChinhSachGias.AsNoTracking().Include(x => x.CacThuApDung).Include(x => x.ChiTiet).Include(x => x.DotKhuyenMai)
+            .Where(x => x.TrangThai == "HOAT_DONG" && x.TuNgay <= checkOut && x.DenNgay >= checkIn
+                        && (x.LoaiKhuyenMai == null || x.Id == chosenId))
             .ToListAsync(cancellationToken);
+        policies.RemoveAll(x => x.LoaiKhuyenMai != null && !PromotionRules.IsOpen(x));
+        if (choice?.GiftUntil is { } until)
+        {
+            // Voucher tặng: dùng mức giảm của hình thức Voucher trong hạn dùng của voucher (kể cả khi đợt đã kết thúc / tắt).
+            policies.RemoveAll(x => x.Id == choice.PolicyId);
+            var gift = await PromotionRules.LoadPolicyQuery(dbContext).SingleOrDefaultAsync(x => x.Id == choice.PolicyId, cancellationToken);
+            if (gift is not null)
+            {
+                gift.TuNgay = DateOnly.MinValue; gift.DenNgay = until;
+                policies.Add(gift);
+            }
+        }
         var result = new List<NightPriceResponse>();
         for (var date = checkIn; date < checkOut; date = date.AddDays(1))
         {
             var weekday = (byte)(date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek);
-            var policy = policies.Where(x => x.TuNgay <= date && x.DenNgay >= date && x.CacThuApDung.Any(d => d.Thu == weekday) && x.ChiTiet.Any(d => d.LoaiPhongId == room.LoaiPhongId)
-                    && (x.Id == promotionId || !IsPromotionFor(x, room.LoaiPhongId)))
+            var policy = policies.Where(x => x.TuNgay <= date && x.DenNgay >= date && x.CacThuApDung.Any(d => d.Thu == weekday) && x.ChiTiet.Any(d => d.LoaiPhongId == room.LoaiPhongId))
                 .OrderByDescending(x => x.MucUuTien).ThenByDescending(x => x.Id)
                 .FirstOrDefault();
             var detail = policy?.ChiTiet.SingleOrDefault(x => x.LoaiPhongId == room.LoaiPhongId);

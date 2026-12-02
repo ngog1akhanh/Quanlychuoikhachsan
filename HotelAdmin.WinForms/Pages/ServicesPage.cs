@@ -46,6 +46,7 @@ public sealed class ServicesPage : ModulePage
                 Col.Custom("Số lượng", e => $"{J.Qty(J.Dec(e, "quantity"))} {J.Str(e, "unit")}", 60),
                 Col.Money("Đơn giá", "unit_price", 65),
                 Col.Money("Thành tiền", "amount", 70),
+                Col.Custom("Quà tặng KM", e => J.Dec(e, "free_quantity") > 0 ? $"Miễn phí {J.Qty(J.Dec(e, "free_quantity"))} {J.Str(e, "unit")}" : "", 80),
                 Col.Text("Ghi chú", "note", 100),
                 Col.Time("Phục vụ lúc", "served_at", 80),
                 Col.Status("Trạng thái", "status", 80))

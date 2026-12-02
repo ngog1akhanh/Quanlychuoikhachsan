@@ -109,6 +109,18 @@ public static class Labels
         //Ưu đai / sự kiện
         ["CHINH_SACH"] = ("Chính sách", Tone.Info),
         ["UU_DAI"] = ("Ưu đãi", Tone.Lime),
+        // Khuyến mãi
+        ["VOUCHER"] = ("Voucher", Tone.Info),
+        ["DON_NHOM"] = ("Đơn nhóm", Tone.Warning),
+        // Đợt khuyến mãi (tình trạng hôm nay) và voucher tặng
+        ["DANG_CHAY"] = ("Đang chạy", Tone.Success),
+        ["CHUA_BAT_DAU"] = ("Chưa bắt đầu", Tone.Info),
+        ["DA_KET_THUC"] = ("Đã kết thúc", Tone.Neutral),
+        ["CHUA_DUNG"] = ("Chưa dùng", Tone.Success),
+        ["DA_DUNG"] = ("Đã dùng", Tone.Info),
+        ["DA_THU_HOI"] = ("Đã thu hồi", Tone.Danger),
+        ["TU_DONG"] = ("Tự động", Tone.Lime),
+        ["THU_CONG"] = ("Tặng tay", Tone.Neutral),
         ["SU_KIEN"] = ("Sự kiện", Tone.Warning),
     };
 

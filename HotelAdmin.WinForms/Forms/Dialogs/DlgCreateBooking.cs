@@ -42,6 +42,10 @@ public sealed class DlgCreateBooking : DialogBase
     // Khác
     private readonly ComboBox channel = Inputs.Combo([new Choice<string>("Tại quầy", "QUAY"), new Choice<string>("Điện thoại", "DIEN_THOAI")]);
     private readonly TextBox special = Inputs.Text(null, true, 56);
+    // Khuyến mãi (mục Khuyến mãi): khách chọn 1 – ưu đãi / đơn nhóm của đợt đang chạy, HOẶC nhập mã voucher.
+    private readonly ComboBox promotion = Inputs.Combo([new Choice<long?>("Không dùng khuyến mãi", null)]);
+    private readonly TextBox voucher = Inputs.Text();
+    private readonly Label voucherNote = Inputs.Caption("", AppTheme.Small, AppTheme.TextMuted);
     private readonly CheckBox takeDeposit = new() { Text = "Thu cọc ngay (xác nhận booking)", AutoSize = true, Checked = true };
     private readonly ComboBox method = Inputs.Combo([]);
     private readonly NumericUpDown deposit = Inputs.Number(0, 0, 10_000_000_000, 0, 50000);
@@ -68,6 +72,7 @@ public sealed class DlgCreateBooking : DialogBase
             await RunAsync(async () => DlgDeposit.FillMethods(method, await api.GetPaymentMethodsAsync()));
             await SearchRoomsAsync();
             await SearchCustomersAsync();
+            await LoadPromotionsAsync();
         };
     }
 
@@ -160,6 +165,28 @@ public sealed class DlgCreateBooking : DialogBase
         grid.AddFull(takeDeposit);
         grid.Add("Số tiền cọc", deposit);
         grid.Add("Yêu cầu đặc biệt", special, 2);
+        voucher.CharacterCasing = CharacterCasing.Upper;
+        voucher.PlaceholderText = "Để trống nếu khách không có voucher";
+        var applyVoucher = new FlatButton { Text = "Áp dụng", Size = new Size(90, 34), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border };
+        applyVoucher.Click += async (_, _) => { if (VoucherCode is not null) promotion.SelectedIndex = 0; await RecalcAsync(); };
+        voucher.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            if (VoucherCode is not null) promotion.SelectedIndex = 0;
+            await RecalcAsync();
+        };
+        promotion.SelectionChangeCommitted += async (_, _) =>
+        {
+            if (PromotionId is not null) voucher.Text = "";
+            await RecalcAsync();
+        };
+        grid.Add("Khuyến mãi (ưu đãi / đơn nhóm)", promotion, 2);
+        grid.Add("Hoặc mã voucher", voucher);
+        grid.Add("", applyVoucher);
+        voucherNote.AutoSize = false;
+        voucherNote.Height = 34;
+        grid.AddFull(voucherNote);
         takeDeposit.CheckedChanged += (_, _) => { method.Enabled = deposit.Enabled = takeDeposit.Checked; };
 
         panel.Controls.Add(grid);
@@ -209,9 +236,21 @@ public sealed class DlgCreateBooking : DialogBase
         try
         {
             decimal sum = 0;
-            foreach (var r in picked) sum += (await api.PreviewPriceAsync(r.Id, inDate, outDate)).Total;
+            var code = VoucherCode;
+            var promoId = code is null ? PromotionId : null;
+            decimal before = 0;
+            foreach (var r in picked)
+            {
+                sum += (await api.PreviewPriceAsync(r.Id, inDate, outDate, default, code, picked.Count, promoId)).Total;
+                before += (await api.PreviewPriceAsync(r.Id, inDate, outDate)).Total;
+            }
             if (version != priceVersion) return;
             total = sum;
+            var chosen = code is not null ? $"voucher {code}" : promoId is not null ? promotion.Text : null;
+            voucherNote.ForeColor = AppTheme.TextMuted;
+            voucherNote.Text = chosen is null ? ""
+                : before > sum ? $"Khuyến mãi ({chosen}): giảm {Ui.Money(before - sum)} so với giá thường. Quà tặng (nếu có) tự trừ khi ghi nhận dịch vụ."
+                : $"Khuyến mãi ({chosen}) hợp lệ nhưng không làm giảm giá các đêm đã chọn (giá khác ưu tiên hơn).";
             var capacity = picked.Sum(r => r.MaxAdults);
             var warn = capacity < adults.Value ? $"  ·  ⚠ sức chứa {capacity} người lớn" : "";
             selection.Text = $"Đã chọn {string.Join(", ", picked.Select(r => r.RoomNumber))}  ·  {(outDate.DayNumber - inDate.DayNumber)} đêm  ·  Tổng {Ui.Money(total)}{warn}";
@@ -220,7 +259,40 @@ public sealed class DlgCreateBooking : DialogBase
         }
         catch (ApiException ex)
         {
+            if (version != priceVersion) return;
+            if (VoucherCode is not null || PromotionId is not null)
+            {
+                // Voucher sai / hết lượt, hoặc ưu đãi không áp dụng được (vd đơn nhóm chưa đủ phòng): báo dưới ô khuyến mãi.
+                voucherNote.ForeColor = AppTheme.DangerFg;
+                voucherNote.Text = ex.Message;
+                selection.Text = "Khuyến mãi không dùng được – đổi lựa chọn, sửa / xóa mã voucher rồi bấm Áp dụng.";
+                return;
+            }
             selection.Text = "Không tính được giá: " + ex.Message;
+        }
+    }
+
+    private string? VoucherCode => string.IsNullOrWhiteSpace(voucher.Text) ? null : voucher.Text.Trim().ToUpperInvariant();
+    private long? PromotionId => (promotion.SelectedItem as Choice<long?>)?.Value;
+
+    /// <summary>Ưu đãi / đơn nhóm của các đợt đang chạy (cùng danh sách web khách thấy), ưu tiên cao trước.</summary>
+    private async Task LoadPromotionsAsync()
+    {
+        try
+        {
+            var info = await api.GetJsonAsync("v1/public/hotel-info");
+            foreach (var p in J.Items(info, "promotions").OrderByDescending(p => J.Int(p, "priority")))
+            {
+                var type = J.Str(p, "type");
+                var label = $"{J.Str(p, "name")} · {(type == "DON_NHOM" ? $"Đơn nhóm từ {J.Int(p, "min_rooms")} phòng" : "Ưu đãi")}";
+                var gifts = J.Items(p, "gifts").Count;
+                if (gifts > 0) label += $" · {gifts} quà tặng";
+                promotion.Items.Add(new Choice<long?>(label, J.Long(p, "id")));
+            }
+        }
+        catch (ApiException)
+        {
+            // Không tải được danh sách khuyến mãi thì vẫn tạo booking bình thường (vẫn nhập voucher được).
         }
     }
 
@@ -282,7 +354,7 @@ public sealed class DlgCreateBooking : DialogBase
 
         var ch = channel.SelectedItem is Choice<string> cc ? cc.Value : "QUAY";
         var request = new CreateDeskBookingRequest(customerId, newCus, picked.Select(r => r.Id).ToList(), checkIn.Value, checkOut.Value,
-            (int)adults.Value, (int)children.Value, ch, special.Text, dep);
+            (int)adults.Value, (int)children.Value, ch, special.Text, dep, VoucherCode, VoucherCode is null ? PromotionId : null);
 
         var ok = await RunAsync(async () => CreatedBooking = await api.CreateDeskBookingAsync(request));
         if (!ok || CreatedBooking is null) return;

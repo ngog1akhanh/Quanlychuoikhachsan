@@ -76,7 +76,18 @@ public sealed record FrontDeskBookingDetail(
     FrontDeskBookingItem Summary, FrontDeskCustomer Customer, string? SpecialRequest, DateTime? HoldExpiresAt,
     List<BookingRoomLine> Rooms, List<BookingNightLine> Nights, List<StayGuestDto> Guests, List<DepositLine> Deposits,
     List<InvoiceLine> Invoices, List<CancellationLine> Cancellations, List<StatusHistoryLine> History,
-    decimal RequiredDeposit = 0, bool CanConfirmDeposit = false, string? DepositBlockedReason = null);
+    decimal RequiredDeposit = 0, bool CanConfirmDeposit = false, string? DepositBlockedReason = null,
+    BookingPromotionInfo? Promotion = null);
+
+/// <summary>Quà tặng khuyến mãi của booking: hạn mức (mỗi ngày nếu Daily) và đã dùng.</summary>
+public sealed record GiftStatus(long GiftId, long ServiceId, string ServiceName, string Rule, string Unit,
+    decimal PerDay, decimal Total, decimal UsedTotal, decimal UsedToday, bool Daily, decimal? MaxPerUse);
+
+/// <summary>Khuyến mãi khách chọn cho booking (đợt, hình thức, mức giảm, quà tặng). MinRooms: đơn nhóm.</summary>
+public sealed record BookingPromotionInfo(long PolicyId, string Type, string TypeName, string CampaignCode, string CampaignName,
+    int? MinRooms, string? VoucherCode, string Discount, List<GiftStatus> Gifts);
+
+public sealed record CancelRoomRequest(long DetailId, string Reason);
 
 public sealed record NewCustomerRequest(string FullName, string? Phone, string? Email, string? IdentityNumber, string? Address);
 
@@ -84,7 +95,8 @@ public sealed record DeskDepositRequest(long PaymentMethodId, decimal Amount, st
 
 public sealed record CreateDeskBookingRequest(
     long? CustomerId, NewCustomerRequest? NewCustomer, List<long> RoomIds, DateTime CheckIn, DateTime CheckOut,
-    int Adults, int Children, string Channel, string? SpecialRequest, DeskDepositRequest? Deposit);
+    int Adults, int Children, string Channel, string? SpecialRequest, DeskDepositRequest? Deposit, string? VoucherCode = null,
+    long? PromotionId = null);
 
 /// <summary>ExtensionRoomId (D2): phòng trống cho các đêm gia hạn khi phòng hiện tại đã có người đặt.</summary>
 public sealed record ChangeDatesRequest(DateTime CheckIn, DateTime CheckOut, string? Reason, long? ExtensionRoomId = null);

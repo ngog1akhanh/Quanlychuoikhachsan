@@ -46,3 +46,16 @@ public sealed class ChangePasswordRequest
     [Compare(nameof(NewPassword), ErrorMessage = "Mật khẩu nhập lại không khớp")]
     public string ConfirmPassword { get; set; } = "";
 }
+
+/// <summary>GET /v1/me/vouchers – voucher khách sạn tặng (tự động khi ở đủ đêm hoặc tặng bồi thường). Mã dùng được cho bất kỳ ai.</summary>
+public sealed record MyVoucher(
+    long Id,
+    string Code,
+    string CampaignName,
+    string Discount,
+    string? Reason,
+    DateTime IssuedAt,
+    DateOnly ExpiresOn,
+    string? UsedBookingCode,
+    // CHUA_DUNG | DA_DUNG | HET_HAN | DA_THU_HOI
+    string Status);

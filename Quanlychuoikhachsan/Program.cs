@@ -29,6 +29,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Common.CurrentActor>();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Inventory.InventoryService>();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Bookings.BookingService>();
+builder.Services.AddScoped<Quanlychuoikhachsan.Application.Promotions.PromotionMailer>();
 // Adapter WinForms dùng chung nghiệp vụ với REST API mới.
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.FrontDesk.IFrontDeskService, Quanlychuoikhachsan.Application.FrontDesk.FrontDeskService>();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Rooms.IRoomAdminService, Quanlychuoikhachsan.Application.Rooms.RoomAdminService>();

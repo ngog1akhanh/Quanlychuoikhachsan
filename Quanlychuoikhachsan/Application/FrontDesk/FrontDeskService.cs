@@ -130,7 +130,22 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
             depositBlocked = "Booking còn đơn QR chờ thanh toán. Vào Hóa đơn → Đơn cọc QR, bấm \"Kiểm tra ngay\" để đối soát trước khi thu cọc tại quầy.";
 
         return new FrontDeskBookingDetail(summary, customer, booking.YeuCauDacBiet, HotelTime.Local(holdExpires), rooms, nights, guests,
-            deposits, invoices, cancellations, history, requiredDeposit, depositBlocked is null, depositBlocked);
+            deposits, invoices, cancellations, history, requiredDeposit, depositBlocked is null, depositBlocked,
+            await PromotionInfoAsync(booking.Id, booking.KhuyenMaiId, booking.VoucherTangId, ct));
+    }
+
+    /// <summary>Khuyến mãi khách đã chọn cho booking + tình trạng quà tặng (null nếu không dùng khuyến mãi).</summary>
+    private async Task<BookingPromotionInfo?> PromotionInfoAsync(long bookingId, long? policyId, long? giftId, CancellationToken ct)
+    {
+        if (policyId is not { } id) return null;
+        var policy = await Promotions.PromotionRules.LoadPolicyQuery(db).SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (policy is null) return null;
+        var code = giftId is { } g ? await db.Set<VoucherTang>().Where(x => x.Id == g).Select(x => x.MaVoucher).SingleOrDefaultAsync(ct) : policy.MaVoucher;
+        return new BookingPromotionInfo(policy.Id, policy.LoaiKhuyenMai ?? "", Promotions.PromotionRules.TypeName(policy.LoaiKhuyenMai),
+            policy.DotKhuyenMai?.MaDot ?? policy.MaChinhSach, policy.DotKhuyenMai?.TenDot ?? policy.TenChinhSach,
+            policy.LoaiKhuyenMai == Promotions.PromotionRules.Group ? policy.SoPhongToiThieu : null,
+            policy.LoaiKhuyenMai == Promotions.PromotionRules.Voucher ? code : null,
+            Promotions.PromotionMailer.DiscountText(policy), await Promotions.PromotionGifts.StatusAsync(db, bookingId, ct));
     }
 
     public async Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct)

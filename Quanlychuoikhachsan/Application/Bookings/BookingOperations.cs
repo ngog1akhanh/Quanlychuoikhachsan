@@ -132,16 +132,16 @@ public sealed partial class BookingService
         }
         var expiry = locks.Select(x => x.HetHanGiuCho).FirstOrDefault(x => x.HasValue);
         dbContext.KhoaLichPhongs.RemoveRange(locks.Where(x => x.NgayLuuTru < from || x.NgayLuuTru >= to));
-        var promotionId = await BookingPromotionAsync(detailIds, ct);
+        var promotion = await BookingChoiceAsync(id, ct);
         var oldPrices = await dbContext.GiaDemDatPhongs.Where(x => detailIds.Contains(x.ChiTietDatPhongId)).ToListAsync(ct);
         dbContext.GiaDemDatPhongs.RemoveRange(oldPrices.Where(x => x.NgayLuuTru < from || x.NgayLuuTru >= to));
         foreach (var detail in booking.ChiTietDatPhongs)
         {
             var room = await dbContext.Phongs.Include(x => x.LoaiPhong).SingleAsync(x => x.Id == detail.PhongId, ct);
             if (room.TrangThai is "BAO_TRI" or "NGUNG_SU_DUNG") throw new InvalidArgumentException("Room is not available.");
-            var newPrices = await CalculateNightsAsync(room, from, to, ct, promotionId);
+            var newPrices = await CalculateNightsAsync(room, from, to, ct, promotion);
             // Đêm gia hạn ở phòng khác: giá theo phòng mới.
-            var extensionPrices = extensionRoom is null ? [] : (await CalculateNightsAsync(extensionRoom, from, to, ct, promotionId)).ToDictionary(x => x.StayDate);
+            var extensionPrices = extensionRoom is null ? [] : (await CalculateNightsAsync(extensionRoom, from, to, ct, promotion)).ToDictionary(x => x.StayDate);
             foreach (var basePrice in newPrices)
             {
                 var isExtension = extensionRoom is not null && basePrice.StayDate >= oldTo;
@@ -172,11 +172,11 @@ public sealed partial class BookingService
         if (room.TrangThai is "BAO_TRI" or "NGUNG_SU_DUNG" || (booking.TrangThai == "DANG_O" && room.TrangThai != "SAN_SANG") || room.LoaiPhong.SoNguoiLonToiDa < detail.SoNguoiLon || room.LoaiPhong.SoTreEmToiDa < detail.SoTreEm) throw new InvalidArgumentException("New room is unavailable or too small.");
         var from = HotelTime.StayDate(booking.TrangThai == "DANG_O" ? DateTime.UtcNow : booking.DuKienNhan); var to = HotelTime.StayDate(booking.DuKienTra);
         if (from >= to) throw new InvalidArgumentException("No remaining nights to move.");
-        var promotionId = await BookingPromotionAsync([detailId], ct);
+        var promotion = await BookingChoiceAsync(bookingId, ct);
         var locks = await dbContext.KhoaLichPhongs.Where(x => x.ChiTietDatPhongId == detailId && x.NgayLuuTru >= from).ToListAsync(ct); dbContext.RemoveRange(locks);
         var prices = await dbContext.GiaDemDatPhongs.Where(x => x.ChiTietDatPhongId == detailId && x.NgayLuuTru >= from).ToListAsync(ct); dbContext.RemoveRange(prices);
         await dbContext.SaveChangesAsync(ct);
-        foreach (var price in await CalculateNightsAsync(room, from, to, ct, promotionId))
+        foreach (var price in await CalculateNightsAsync(room, from, to, ct, promotion))
         {
             dbContext.Add(ToNight(detailId, price));
             dbContext.Add(new KhoaLichPhong { ChiTietDatPhongId = detailId, PhongId = room.Id, NgayLuuTru = price.StayDate, TrangThai = booking.TrangThai == "DANG_O" ? "OCCUPIED" : "BOOKED", CreatedAt = DateTime.UtcNow });

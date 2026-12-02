@@ -40,8 +40,10 @@ public sealed record CreateBookingRequest(
     [param: System.ComponentModel.DataAnnotations.StringLength(120)] string? ContactName = null,
     [param: System.ComponentModel.DataAnnotations.Phone, System.ComponentModel.DataAnnotations.StringLength(20)] string? ContactPhone = null,
         [param: System.ComponentModel.DataAnnotations.EmailAddress, System.ComponentModel.DataAnnotations.StringLength(150)] string? ContactEmail = null,
-    // Ưu đãi khách chọn (id chinh_sach_gia giảm giá). Mỗi booking tối đa 1 ưu đãi.
-    long? PromotionId = null);
+    // Ưu đãi khách chọn (id chinh_sach_gia loại UU_DAI). Mỗi booking tối đa 1 ưu đãi HOẶC 1 voucher.
+    long? PromotionId = null,
+    // Mã voucher khách nhập (chinh_sach_gia loại VOUCHER). Giảm giá đơn nhóm tự áp dụng, không cần gửi.
+    [param: System.ComponentModel.DataAnnotations.StringLength(40)] string? VoucherCode = null);
 
 public sealed record PatchBookingRequest(string? SpecialRequest);
 

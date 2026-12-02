@@ -18,8 +18,12 @@ public sealed record PublicCancellationRule(int MinimumHours, decimal RefundPerc
 public sealed record PublicCancellationPolicy(string Name, string? Description, IReadOnlyList<PublicCancellationRule> Rules);
 public sealed record PublicSurcharge(string Type, string Name, int FromMinute, int? ToMinute, string Calculation, decimal Value);
 public sealed record PublicPromotionLine(string RoomTypeCode, string RoomTypeName, string AdjustmentType, decimal Value);
+// Một hình thức khách CHỌN được khi đặt phòng: UU_DAI, hoặc DON_NHOM (chọn được khi đặt từ MinRooms phòng).
+// Name = tên đợt khuyến mãi; Gifts = quà tặng dịch vụ (đã ghi thành câu); Priority = mức ưu tiên đợt (web đề xuất cao nhất trước);
+// HasVoucher = đợt còn có voucher (mã riêng, không công khai mã).
 public sealed record PublicPromotion(long Id, string Code, string Name, string? Description, DateOnly From, DateOnly To,
-    IReadOnlyList<int> Weekdays, IReadOnlyList<PublicPromotionLine> Lines);
+    IReadOnlyList<int> Weekdays, IReadOnlyList<PublicPromotionLine> Lines, string Type = "UU_DAI", int? MinRooms = null,
+    long? CampaignId = null, string? CampaignCode = null, int Priority = 0, IReadOnlyList<string>? Gifts = null, bool HasVoucher = false);
 public sealed record PublicWebContent(long Id, string Type, string Title, string Body, string? Tag, string? PeriodText, DateOnly? EventDate);
 public sealed record PublicHotelInfo(PublicHotel? Hotel, int HoldMinutes, PublicDepositPolicy? DepositPolicy,
     PublicCancellationPolicy? CancellationPolicy, IReadOnlyList<PublicSurcharge> Surcharges,
@@ -72,17 +76,32 @@ public sealed class WebContentController(HotelDbContext db) : ControllerBase
             .OrderBy(x => x.Loai).ThenBy(x => x.TuPhut)
             .Select(x => new PublicSurcharge(x.Loai, x.TenChinhSach, x.TuPhut, x.DenPhut, x.KieuTinh, x.GiaTri)).ToListAsync(ct);
 
-        // Ưu đãi = chính sách giá còn hiệu lực có dòng giảm giá (tăng giá mùa cao điểm không hiện ở đây).
-        var pricing = await db.ChinhSachGias.AsNoTracking().Include(x => x.CacThuApDung).Include(x => x.ChiTiet)
-            .Where(x => x.TrangThai == "HOAT_DONG" && x.DenNgay >= today).OrderBy(x => x.TuNgay).ToListAsync(ct);
+        // Khuyến mãi khách chọn được = hình thức UU_DAI / DON_NHOM đang bật của đợt đang bật, còn hiệu lực
+        // (giá theo mùa và mã voucher không hiện ở đây). Hình thức đã hết lượt cũng ẩn.
+        var pricing = await db.ChinhSachGias.AsNoTracking().Include(x => x.CacThuApDung).Include(x => x.ChiTiet).Include(x => x.DotKhuyenMai).Include(x => x.QuaTang)
+            .Where(x => x.TrangThai == "HOAT_DONG" && x.DenNgay >= today && (x.LoaiKhuyenMai == "UU_DAI" || x.LoaiKhuyenMai == "DON_NHOM")
+                        && (x.DotKhuyenMai == null || x.DotKhuyenMai.TrangThai == "HOAT_DONG"))
+            .OrderBy(x => x.TuNgay).ToListAsync(ct);
+        var used = await Application.Promotions.PromotionRules.UsageCountsAsync(db, pricing.Select(x => x.Id).ToList(), ct);
+        pricing.RemoveAll(x => x.SoLuotToiDa is { } max && used.GetValueOrDefault(x.Id) >= max);
+        var campaignIds = pricing.Where(x => x.DotKhuyenMaiId != null).Select(x => x.DotKhuyenMaiId!.Value).Distinct().ToList();
+        var withVoucher = await db.ChinhSachGias.AsNoTracking()
+            .Where(x => x.LoaiKhuyenMai == "VOUCHER" && x.TrangThai == "HOAT_DONG" && x.DotKhuyenMaiId != null && campaignIds.Contains(x.DotKhuyenMaiId.Value))
+            .Select(x => x.DotKhuyenMaiId!.Value).ToListAsync(ct);
+        var giftServiceIds = pricing.SelectMany(x => x.QuaTang).Select(x => x.DichVuId).Distinct().ToList();
+        var giftServices = await db.Set<DichVu>().AsNoTracking().Where(x => giftServiceIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        List<string> GiftTexts(ChinhSachGia p) => p.QuaTang.Where(g => giftServices.ContainsKey(g.DichVuId))
+            .Select(g => $"{giftServices[g.DichVuId].TenDichVu}: {Application.Promotions.PromotionGifts.RuleText(g, giftServices[g.DichVuId].DonViTinh)}").ToList();
         var types = await db.LoaiPhongs.AsNoTracking().Where(x => x.TrangThai == "HOAT_DONG")
             .ToDictionaryAsync(x => x.Id, ct);
         var promotions = pricing
-            .Select(p => new PublicPromotion(p.Id, p.MaChinhSach, p.TenChinhSach, p.MoTa, p.TuNgay, p.DenNgay,
+            .Select(p => new PublicPromotion(p.Id, p.MaChinhSach, p.DotKhuyenMai?.TenDot ?? p.TenChinhSach, p.DotKhuyenMai?.MoTa ?? p.MoTa, p.TuNgay, p.DenNgay,
                 p.CacThuApDung.Select(d => (int)d.Thu).Order().ToList(),
                 p.ChiTiet.Where(d => DiscountTypes.Contains(d.KieuDieuChinh) && types.ContainsKey(d.LoaiPhongId))
                     .Select(d => new PublicPromotionLine(types[d.LoaiPhongId].MaLoaiPhong, types[d.LoaiPhongId].TenLoaiPhong, d.KieuDieuChinh, d.GiaTri))
-                    .OrderBy(d => d.RoomTypeName).ToList()))
+                    .OrderBy(d => d.RoomTypeName).ToList(), p.LoaiKhuyenMai!, p.SoPhongToiThieu,
+                p.DotKhuyenMaiId, p.DotKhuyenMai?.MaDot, p.DotKhuyenMai?.MucUuTien ?? p.MucUuTien, GiftTexts(p),
+                p.DotKhuyenMaiId is { } cid && withVoucher.Contains(cid)))
             .Where(p => p.Lines.Count > 0 && p.Weekdays.Count > 0)
             .ToList();
 

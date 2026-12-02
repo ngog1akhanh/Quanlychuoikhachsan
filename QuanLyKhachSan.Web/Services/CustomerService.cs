@@ -43,6 +43,13 @@ public sealed class CustomerService
         });
     }
 
+    /// <summary>GET /v1/me/vouchers – "Voucher của tôi".</summary>
+    public async Task<List<MyVoucher>> GetMyVouchersAsync()
+    {
+        if (_api.UseMock) { await Task.Delay(200); return []; }
+        return await _api.GetAsync<List<MyVoucher>>("v1/me/vouchers") ?? [];
+    }
+
     /// <summary>POST /v1/me/change-password (trả 204).</summary>
     public async Task ChangePasswordAsync(ChangePasswordRequest r)
     {

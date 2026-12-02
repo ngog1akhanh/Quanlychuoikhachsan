@@ -37,8 +37,14 @@ public sealed partial class ApiClient
     public async Task CreateRoomAsync(CreateRoomRequest request, CancellationToken ct = default)
         => await SendJsonAsync<ApiEnvelope<RoomResponse>>(HttpMethod.Post, "v1/rooms", request, ct);
 
-    public Task<PricePreview> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, CancellationToken ct = default)
-        => SendJsonAsync<PricePreview>(HttpMethod.Get, $"v1/rooms/{roomId}/price?checkInDate={D(checkIn)}&checkOutDate={D(checkOut)}", null, ct);
+    /// <param name="voucherCode">Mã voucher khách đưa (mục Khuyến mãi); null = không dùng.</param>
+    /// <param name="roomCount">Số phòng trong booking – để tính giảm giá đơn nhóm.</param>
+    /// <param name="promotionId">Hình thức Ưu đãi / Đơn nhóm khách chọn (không dùng cùng voucherCode).</param>
+    public Task<PricePreview> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, CancellationToken ct = default, string? voucherCode = null, int roomCount = 1,
+        long? promotionId = null)
+        => SendJsonAsync<PricePreview>(HttpMethod.Get, $"v1/rooms/{roomId}/price?checkInDate={D(checkIn)}&checkOutDate={D(checkOut)}&roomCount={roomCount}"
+            + (string.IsNullOrWhiteSpace(voucherCode) ? "" : $"&voucherCode={Uri.EscapeDataString(voucherCode.Trim())}")
+            + (promotionId is { } p ? $"&promotionId={p}" : ""), null, ct);
 
     // ---------------- Đặt phòng (FrontDeskController) ----------------
     /// <param name="sortBy">"booked" = theo thời điểm đặt (mặc định, mới đặt lên trước); "arrival" = theo ngày nhận phòng.</param>
@@ -87,6 +93,10 @@ public sealed partial class ApiClient
 
     public Task<ChangeResult> CancelBookingAsync(long bookingId, string reason, CancellationToken ct = default)
         => SendJsonAsync<ChangeResult>(HttpMethod.Post, $"v1/front-desk/bookings/{bookingId}:cancel", new DeskCancelRequest(reason), ct);
+
+    /// <summary>Hủy bớt một phòng của booking nhiều phòng (trước khi nhận phòng).</summary>
+    public Task<ChangeResult> CancelRoomAsync(long bookingId, long detailId, string reason, CancellationToken ct = default)
+        => SendJsonAsync<ChangeResult>(HttpMethod.Post, $"v1/front-desk/bookings/{bookingId}:cancel-room", new CancelRoomRequest(detailId, reason), ct);
 
     public Task<FrontDeskBookingDetail> MarkNoShowAsync(long bookingId, string? note, CancellationToken ct = default)
         => SendJsonAsync<FrontDeskBookingDetail>(HttpMethod.Post, $"v1/front-desk/bookings/{bookingId}:mark-no-show", new DeskNoteRequest(note), ct);

@@ -20,5 +20,17 @@ public sealed record PolicyItem(string Title, string Text);
 public sealed record PromotionItem(string Tag, string Title, string Text, string Period);
 public sealed record EventItem(string Date, string Title, string Text, string? Tag = null);
 
-/// <summary>Ưu đãi (chính sách giá giảm) khách chọn ở trang chi tiết phòng. Mỗi booking dùng tối đa 1 ưu đãi.</summary>
-public sealed record RoomPromotion(long Id, string Name, string Summary, string Period);
+/// <summary>
+/// Một hình thức khuyến mãi khách chọn ở trang chi tiết phòng (Ưu đãi hoặc Đơn nhóm của một đợt). Mỗi booking dùng tối đa 1.
+/// MinRooms: đơn nhóm cần đặt từ bấy nhiêu phòng; Gifts: quà tặng dịch vụ kèm theo; Priority: mức ưu tiên đề xuất của đợt.
+/// </summary>
+public sealed record RoomPromotion(long Id, string Name, string Summary, string Period,
+    string Type = "UU_DAI", int? MinRooms = null, long? CampaignId = null, int Priority = 0,
+    IReadOnlyList<string>? Gifts = null, bool HasVoucher = false)
+{
+    public bool IsGroup => Type == "DON_NHOM";
+    public string TypeName => IsGroup ? "Đơn nhóm" : "Ưu đãi";
+}
+
+/// <summary>Thông báo đợt khuyến mãi đang chạy (thanh thông báo trên web).</summary>
+public sealed record CampaignNotice(long Id, string Name, string Text, DateOnly To);

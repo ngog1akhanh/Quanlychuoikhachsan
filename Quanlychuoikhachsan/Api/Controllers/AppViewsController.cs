@@ -419,6 +419,8 @@ public sealed class AppViewsController(HotelDbContext db, CurrentActor actor) : 
                 x.u.SoLuong,
                 x.u.DonGia,
                 x.u.ThanhTien,
+                x.u.SoLuongMienPhi,
+                x.u.TienMienPhi,
                 x.u.TrangThai,
                 x.u.GhiChu,
                 x.u.ThoiGianYeuCau,
@@ -440,6 +442,9 @@ public sealed class AppViewsController(HotelDbContext db, CurrentActor actor) : 
             Quantity = x.SoLuong,
             UnitPrice = x.DonGia,
             Amount = x.ThanhTien,
+            // Phần miễn phí nhờ quà tặng khuyến mãi (Amount đã trừ).
+            FreeQuantity = x.SoLuongMienPhi,
+            FreeAmount = x.TienMienPhi,
             Status = x.TrangThai,
             Note = x.GhiChu,
             RequestedAt = U(x.ThoiGianYeuCau),

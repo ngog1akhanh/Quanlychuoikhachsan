@@ -91,28 +91,47 @@ public sealed class SplitDetailView : UserControl, IReloadable
     private void FitWidths()
     {
         var w = Math.Max(200, flow.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4);
+        flow.SuspendLayout();
         foreach (Control c in flow.Controls)
         {
             if (c is Label l && l.AutoSize) { l.MaximumSize = new Size(w, 0); continue; }
             c.Width = w;
+            // Bảng nhãn – giá trị: giá trị dài tự xuống dòng trong đúng bề rộng cột (không sinh thanh cuộn ngang).
+            if (c is TableLayoutPanel { Tag: InfoTag } info)
+            {
+                info.SuspendLayout();
+                foreach (Control cell in info.Controls)
+                    if (cell is Label v)
+                        v.MaximumSize = new Size(info.GetColumn(v) == 0 ? InfoLabelWidth - 8 : Math.Max(80, w - InfoLabelWidth), 0);
+                info.ResumeLayout();
+            }
         }
+        flow.ResumeLayout();
     }
+
+    private const string InfoTag = "split-info";
+    private const int InfoLabelWidth = 150;
 
     // ---------------- Khối nội dung dùng lại ----------------
 
     /// <summary>Lưới nhãn – giá trị 2 cột (1 cặp mỗi hàng) cho khung chi tiết hẹp.</summary>
     public static Control Info(params (string Label, string? Value)[] pairs)
     {
-        var table = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 8) };
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62));
+        // GrowAndShrink: khi khung rộng ra, bảng co lại theo chiều cao thật của chữ (trước đây GrowOnly để thừa khoảng trống).
+        var table = new TableLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 0, 4), Tag = InfoTag
+        };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, InfoLabelWidth));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (var (label, value) in pairs)
         {
-            table.Controls.Add(new Label { Text = label, AutoSize = true, Font = AppTheme.SmallBold, ForeColor = AppTheme.TextSoft, Margin = new Padding(0, 5, 8, 5) });
+            table.Controls.Add(new Label { Text = label, AutoSize = true, Font = AppTheme.SmallBold, ForeColor = AppTheme.TextSoft, Margin = new Padding(0, 4, 8, 4) });
             table.Controls.Add(new Label
             {
-                Text = string.IsNullOrWhiteSpace(value) ? "—" : value, AutoSize = true, Dock = DockStyle.Fill,
-                Font = AppTheme.Body, ForeColor = AppTheme.Text, Margin = new Padding(0, 5, 0, 5)
+                Text = string.IsNullOrWhiteSpace(value) ? "—" : value, AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Top,
+                Font = AppTheme.Body, ForeColor = AppTheme.Text, Margin = new Padding(0, 4, 0, 4)
             });
         }
         return table;
@@ -120,7 +139,7 @@ public sealed class SplitDetailView : UserControl, IReloadable
 
     /// <summary>Tiêu đề mục nhỏ.</summary>
     public static Control Section(string text)
-        => new Label { Text = text, AutoSize = false, Height = 30, Font = AppTheme.BodyBold, ForeColor = AppTheme.Text, Margin = new Padding(0, 8, 0, 0), TextAlign = ContentAlignment.BottomLeft };
+        => new Label { Text = text, AutoSize = false, Height = 26, Font = AppTheme.BodyBold, ForeColor = AppTheme.Text, Margin = new Padding(0, 6, 0, 2), TextAlign = ContentAlignment.BottomLeft };
 
     /// <summary>Bảng dòng con, cao vừa số dòng (tối đa maxRows dòng, còn lại cuộn).</summary>
     public static Control Table(IEnumerable<JsonElement> rows, int maxRows, params Col[] cols)

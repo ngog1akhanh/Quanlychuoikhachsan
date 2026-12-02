@@ -34,8 +34,9 @@ public sealed class RoomsController(HotelDbContext dbContext, IBookingService bo
 
     [HttpGet("{id:long}/price")]
     [RequirePermission("ROOM_READ")]
-    public Task<ActionResult<PricePreviewResponse>> PreviewPrice(long id, [FromQuery] DateOnly checkInDate, [FromQuery] DateOnly checkOutDate, CancellationToken cancellationToken)
-        => PreviewPriceCoreAsync(id, checkInDate, checkOutDate, cancellationToken);
+    public Task<ActionResult<PricePreviewResponse>> PreviewPrice(long id, [FromQuery] DateOnly checkInDate, [FromQuery] DateOnly checkOutDate,
+        [FromQuery] string? voucherCode, CancellationToken cancellationToken, [FromQuery] int roomCount = 1, [FromQuery] long? promotionId = null)
+        => PreviewPriceCoreAsync(id, checkInDate, checkOutDate, promotionId, voucherCode, roomCount, cancellationToken);
 
     [HttpPost]
     [RequirePermission("ROOM_WRITE")]
@@ -63,6 +64,7 @@ public sealed class RoomsController(HotelDbContext dbContext, IBookingService bo
         return Created($"/v1/rooms/{room.Id}", new RoomResponse(room.Id, $"rooms/{room.Id}", room.MaPhong, room.SoPhong, room.LoaiPhongId, roomType.MaLoaiPhong, room.TrangThai));
     }
 
-    private async Task<ActionResult<PricePreviewResponse>> PreviewPriceCoreAsync(long id, DateOnly checkInDate, DateOnly checkOutDate, CancellationToken cancellationToken)
-        => OkResponse(await bookingService.PreviewPriceAsync(id, checkInDate, checkOutDate, cancellationToken));
+    private async Task<ActionResult<PricePreviewResponse>> PreviewPriceCoreAsync(long id, DateOnly checkInDate, DateOnly checkOutDate, long? promotionId,
+        string? voucherCode, int roomCount, CancellationToken cancellationToken)
+        => OkResponse(await bookingService.PreviewPriceAsync(id, checkInDate, checkOutDate, promotionId, voucherCode, roomCount, cancellationToken));
 }

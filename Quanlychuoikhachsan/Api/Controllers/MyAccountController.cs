@@ -88,6 +88,34 @@ public sealed class MyAccountController(HotelDbContext db, CurrentActor actor, I
         if (hasher.VerifyHashedPassword(x, x.MatKhauHash, r.CurrentPassword) == PasswordVerificationResult.Failed) throw new InvalidArgumentException("Current password is incorrect.");
         x.MatKhauHash = hasher.HashPassword(x, r.NewPassword); x.UpdatedAt = DateTime.UtcNow; await db.SaveChangesAsync(ct); return NoContent();
     }
+    /// <summary>Voucher của tôi: voucher được tặng (tự động sau khi ở đủ đêm, hoặc khách sạn tặng). Status: CHUA_DUNG / DA_DUNG / HET_HAN / DA_THU_HOI.</summary>
+    [HttpGet("me/vouchers")]
+    public async Task<IActionResult> MyVouchers(CancellationToken ct)
+    {
+        var customerId = await db.KhachHangs.Where(x => x.TaiKhoanId == actor.AccountId).Select(x => (long?)x.Id).SingleOrDefaultAsync(ct);
+        if (customerId is null) return Ok(Array.Empty<object>());
+        var gifts = await db.Set<VoucherTang>().AsNoTracking().Where(x => x.KhachHangId == customerId).OrderByDescending(x => x.Id).ToListAsync(ct);
+        var policyIds = gifts.Select(x => x.ChinhSachGiaId).Distinct().ToList();
+        var policies = await Application.Promotions.PromotionRules.LoadPolicyQuery(db).Where(x => policyIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        var usedIds = gifts.Where(x => x.DatPhongSuDungId != null).Select(x => x.DatPhongSuDungId!.Value).ToList();
+        var used = await db.DatPhongs.AsNoTracking().Where(x => usedIds.Contains(x.Id)).Select(x => new { x.Id, x.MaDatPhong, x.TrangThai }).ToDictionaryAsync(x => x.Id, ct);
+        var today = HotelTime.Today;
+        return Ok(gifts.Select(g =>
+        {
+            var p = policies.GetValueOrDefault(g.ChinhSachGiaId);
+            var booking = g.DatPhongSuDungId is { } b ? used.GetValueOrDefault(b) : null;
+            var inUse = booking is not null && !Application.Promotions.PromotionRules.ReleasedBookingStatuses.Contains(booking.TrangThai);
+            return new
+            {
+                g.Id, Code = g.MaVoucher, CampaignName = p?.DotKhuyenMai?.TenDot ?? p?.TenChinhSach ?? "",
+                Discount = p is null ? "" : Application.Promotions.PromotionMailer.DiscountText(p),
+                Reason = g.LyDo, IssuedAt = DateTime.SpecifyKind(g.NgayTang, DateTimeKind.Utc), ExpiresOn = g.HanDung,
+                UsedBookingCode = inUse ? booking!.MaDatPhong : null,
+                Status = g.TrangThai == "DA_THU_HOI" ? "DA_THU_HOI" : inUse ? "DA_DUNG" : g.HanDung < today ? "HET_HAN" : "CHUA_DUNG"
+            };
+        }).ToList());
+    }
+
     [HttpGet("me/bookings")]
     public async Task<IActionResult> Bookings([FromQuery] ListQuery q, CancellationToken ct) => Ok(await db.DatPhongs.AsNoTracking().Where(x => x.KhachHang.TaiKhoanId == actor.AccountId && (q.Status == null || x.TrangThai == q.Status))
         .OrderByDescending(x => x.Id).Select(x => new { x.Id, Code = x.MaDatPhong, Status = x.TrangThai, CheckIn = x.DuKienNhan, CheckOut = x.DuKienTra, Total = x.TongTienDuKien }).PageAsync(q, ct));

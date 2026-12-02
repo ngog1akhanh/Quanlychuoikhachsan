@@ -1,0 +1,36 @@
+@* Thanh thông báo đợt khuyến mãi đang chạy (lấy từ /v1/public/hotel-info). Khách đóng thì ẩn tới khi tải lại trang. *@
+@inject HotelInfoService InfoSvc
+
+@if (!_closed && _items.Count > 0)
+{
+    var c = _items[_index % _items.Count];
+    <div class="promo-banner" role="status">
+        <div class="container promo-banner-inner">
+            <span class="promo-banner-icon" aria-hidden="true">🎉</span>
+            <div class="promo-banner-text">
+                <b>@c.Name</b>
+                @if (!string.IsNullOrWhiteSpace(c.Text)) { <span> – @c.Text</span> }
+                <small> · đến hết @c.To.ToString("dd/MM/yyyy")</small>
+            </div>
+            @if (_items.Count > 1)
+            {
+                <button type="button" class="promo-banner-next" @onclick="() => _index++" aria-label="Đợt khuyến mãi tiếp theo">@(_index % _items.Count + 1)/@_items.Count ›</button>
+            }
+            <a class="promo-banner-link" href="thong-tin-chinh-sach#uu-dai">Xem ưu đãi</a>
+            <a class="promo-banner-link" href="rooms">Đặt ngay</a>
+            <button type="button" class="promo-banner-close" @onclick="() => _closed = true" aria-label="Đóng thông báo">×</button>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<CampaignNotice> _items = [];
+    private bool _closed;
+    private int _index;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _items = await InfoSvc.GetRunningCampaignsAsync(); }
+        catch { _items = []; }
+    }
+}

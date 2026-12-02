@@ -104,11 +104,7 @@
 
                     <div class="summary-row qty-row">
                         <span>Số phòng</span>
-                        <div class="qty-stepper" role="group" aria-label="Số phòng">
-                            <button type="button" class="qty-btn" disabled="@(_qty <= 1 || _quoting)" @onclick="() => ChangeQtyAsync(-1)" aria-label="Bớt một phòng">−</button>
-                            <span class="qty-value">@_qty</span>
-                            <button type="button" class="qty-btn" disabled="@(_qty >= MaxQty || _quoting)" @onclick="() => ChangeQtyAsync(1)" aria-label="Thêm một phòng">+</button>
-                        </div>
+                        <QtyStepper Value="_qty" Min="1" Max="MaxQty" Disabled="_quoting" ValueChanged="SetQtyAsync" />
                     </div>
                     <p class="muted small mb-0 text-right">Còn trống @MaxQty phòng loại này</p>
 
@@ -146,7 +142,7 @@
                     </button>
 
                     <button type="button" class="btn btn-outline btn-block mt-1" @onclick="TogglePromotionsAsync">
-                        @(_showPromos ? "Ẩn ưu đãi" : HasPromo ? "Đổi ưu đãi" : "Áp dụng ưu đãi")
+                        @(_showPromos ? "Ẩn ưu đãi / voucher" : HasPromo ? "Đổi ưu đãi / voucher" : "Áp dụng ưu đãi / voucher")
                     </button>
 
                     @if (_showPromos)
@@ -162,27 +158,66 @@
                             }
                             else
                             {
-                                @foreach (var p in _promos)
+                                var recommended = Recommended;
+                                @foreach (var campaign in _promos.GroupBy(x => x.CampaignId ?? -x.Id))
                                 {
-                                    var promo = p;
-                                    var active = State.PromotionId == promo.Id;
-                                    <div class="promo-item @(active ? "active" : "")">
-                                        <div>
-                                            <b>@promo.Name</b>
-                                            <div class="small">@promo.Summary</div>
-                                            <div class="small muted">@promo.Period</div>
+                                    var head = campaign.First();
+                                    <div class="promo-campaign">
+                                        <div class="promo-campaign-head">
+                                            <b>@head.Name</b>
+                                            <small class="muted">@head.Period</small>
                                         </div>
-                                        <button type="button" class="btn btn-sm @(active ? "btn-outline" : "btn-primary")"
-                                                disabled="@(active || _quoting)" @onclick="() => ApplyPromotionAsync(promo)">
-                                            @(active ? "Đang dùng" : "Áp dụng")
-                                        </button>
+                                        @foreach (var p in campaign)
+                                        {
+                                            var promo = p;
+                                            var active = State.PromotionId == promo.Id;
+                                            var missing = Missing(promo);
+                                            <div class="promo-item @(active ? "active" : "") @(missing > 0 ? "locked" : "")">
+                                                <div>
+                                                    <span class="promo-type @(promo.IsGroup ? "group" : "")">@promo.TypeName@(promo.IsGroup ? $" · từ {promo.MinRooms ?? 2} phòng" : "")</span>
+                                                    @if (recommended?.Id == promo.Id) { <span class="promo-best">Đề xuất</span> }
+                                                    <div class="small">@promo.Summary</div>
+                                                    @if (promo.Gifts is { Count: > 0 } gifts)
+                                                    {
+                                                        <ul class="promo-gifts">
+                                                            @foreach (var g in gifts) { <li>🎁 @g</li> }
+                                                        </ul>
+                                                    }
+                                                    @if (missing > 0)
+                                                    {
+                                                        <div class="small promo-missing">Còn thiếu @missing phòng – tăng số phòng để chọn đơn nhóm.</div>
+                                                    }
+                                                </div>
+                                                <button type="button" class="btn btn-sm @(active ? "btn-outline" : "btn-primary")"
+                                                        disabled="@(active || _quoting || missing > 0)" @onclick="() => ApplyPromotionAsync(promo)">
+                                                    @(active ? "Đang dùng" : "Chọn")
+                                                </button>
+                                            </div>
+                                        }
+                                        @if (head.HasVoucher)
+                                        {
+                                            <div class="small muted">Đợt này có voucher – nhập mã bên dưới nếu bạn có.</div>
+                                        }
                                     </div>
                                 }
-                                <p class="muted small mb-0">Mỗi lần đặt chỉ dùng được 1 ưu đãi.</p>
+                                <p class="muted small mb-0">Mỗi lần đặt chỉ chọn 1 trong: ưu đãi, đơn nhóm hoặc voucher.</p>
                             }
-                            @if (State.PromotionId is not null)
+                            <div class="promo-item mt-1">
+                                <div style="flex:1">
+                                    <b>Có mã voucher?</b>
+                                    <input class="form-control mt-1" maxlength="40" placeholder="Nhập mã voucher" @bind="_voucherInput" @bind:event="oninput" />
+                                    @if (State.VoucherCode is not null)
+                                    {
+                                        <div class="small muted">Đang dùng voucher @State.VoucherCode</div>
+                                    }
+                                </div>
+                                <button type="button" class="btn btn-sm btn-primary" disabled="@(_quoting || string.IsNullOrWhiteSpace(_voucherInput))" @onclick="ApplyVoucherAsync">
+                                    Dùng mã
+                                </button>
+                            </div>
+                            @if (State.HasDiscountChoice)
                             {
-                                <button type="button" class="btn btn-outline btn-block btn-sm mt-1" disabled="@_quoting" @onclick="RemovePromotion">Bỏ ưu đãi</button>
+                                <button type="button" class="btn btn-outline btn-block btn-sm mt-1" disabled="@_quoting" @onclick="RemovePromotion">Bỏ ưu đãi / voucher</button>
                             }
                         </div>
                     }
@@ -232,9 +267,10 @@
     private string? _promoError;
     private IReadOnlyList<RoomPromotion>? _promos;
     private RoomQuote? _promoQuote; // báo giá ưu đãi của phòng đang xem (bảng giá từng đêm)
+    private string? _voucherInput;
 
     private decimal BaseTotal => ChosenRooms.Sum(x => x.UnitPrice) * State.Query.Nights;
-    private bool HasPromo => State.PromotionId is not null && ChosenRooms.Count > 0 && ChosenRooms.All(x => State.PromoTotal(x.Id) is not null)
+    private bool HasPromo => State.HasDiscountChoice && ChosenRooms.Count > 0 && ChosenRooms.All(x => State.PromoTotal(x.Id) is not null)
                              && Total < BaseTotal;
     private decimal Total => ChosenRooms.Sum(x => State.PromoTotal(x.Id) ?? x.UnitPrice * State.Query.Nights);
     private decimal PromoNightly => _room is null || State.Query.Nights == 0 ? 0
@@ -266,7 +302,8 @@
                 _bed = State.BedPreference ?? BookingState.DoubleBed;
                 _promos = null;
                 _showPromos = false;
-                if (State.PromotionId is { } promoId) await QuoteChosenAsync(promoId, State.PromotionName ?? "");
+                _voucherInput = State.VoucherCode;
+                await RequoteAsync();
             }
         }
         catch (ApiException ex)
@@ -280,12 +317,26 @@
         }
     }
 
-    private async Task ChangeQtyAsync(int delta)
+    private async Task SetQtyAsync(int value)
     {
-        _qty = Math.Clamp(_qty + delta, 1, MaxQty);
+        _qty = Math.Clamp(value, 1, MaxQty);
+        // Đang chọn đơn nhóm mà số phòng không còn đủ → bỏ đơn nhóm (giá về như thường) và báo khách.
+        if (State.PromotionId is { } id && _promos?.FirstOrDefault(x => x.Id == id) is { IsGroup: true } group && Missing(group) > 0)
+        {
+            RemovePromotion();
+            _promoError = $"Đơn nhóm cần từ {group.MinRooms ?? 2} phòng – đã bỏ khuyến mãi đơn nhóm.";
+            return;
+        }
         // Phòng mới thêm cũng cần giá ưu đãi do API báo
-        if (State.PromotionId is { } promoId) await QuoteChosenAsync(promoId, State.PromotionName ?? "");
+        await RequoteAsync();
     }
+
+    /// <summary>Số phòng còn thiếu để chọn được hình thức này (0 = chọn được).</summary>
+    private int Missing(RoomPromotion p) => p.IsGroup ? Math.Max(0, (p.MinRooms ?? 2) - _qty) : 0;
+
+    /// <summary>Hình thức được đề xuất: đợt ưu tiên cao nhất mà khách chọn được ngay.</summary>
+    private RoomPromotion? Recommended => _promos?.Where(x => Missing(x) == 0)
+        .OrderByDescending(x => x.Priority).ThenByDescending(x => x.IsGroup).FirstOrDefault();
 
     private async Task TogglePromotionsAsync()
     {
@@ -295,10 +346,25 @@
             _promos = await InfoSvc.GetRoomPromotionsAsync(_room.RoomTypeCode, State.Query.CheckIn, State.Query.CheckOut);
     }
 
-    private Task ApplyPromotionAsync(RoomPromotion promo) => QuoteChosenAsync(promo.Id, promo.Name);
+    private Task ApplyPromotionAsync(RoomPromotion promo) => QuoteChosenAsync(promo.Id, $"{promo.Name} ({promo.TypeName})");
 
-    /// <summary>Hỏi API giá sau ưu đãi cho từng phòng đang chọn; chỉ 1 ưu đãi – áp dụng cái mới thì thay cái cũ.</summary>
-    private async Task QuoteChosenAsync(long promoId, string name)
+    private Task ApplyVoucherAsync()
+        => string.IsNullOrWhiteSpace(_voucherInput) ? Task.CompletedTask : QuoteChosenAsync(null, "", _voucherInput.Trim().ToUpperInvariant());
+
+    /// <summary>Báo giá lại theo ưu đãi / voucher đang chọn (khi đổi số phòng hoặc mở lại trang).</summary>
+    private async Task RequoteAsync()
+    {
+        if (State.VoucherCode is { } code) await QuoteChosenAsync(null, "", code);
+        else if (State.PromotionId is { } promoId) await QuoteChosenAsync(promoId, State.PromotionName ?? "");
+        if (State.PromotionId is not null && _promos is null && _room is not null)
+            _promos = await InfoSvc.GetRoomPromotionsAsync(_room.RoomTypeCode, State.Query.CheckIn, State.Query.CheckOut);
+    }
+
+    /// <summary>
+    /// Hỏi API giá sau ưu đãi (promoId) hoặc voucher (voucherCode) cho từng phòng đang chọn; chỉ 1 lựa chọn – chọn cái mới thì thay cái cũ.
+    /// Gửi kèm số phòng để API tính luôn giảm giá đơn nhóm (nếu có).
+    /// </summary>
+    private async Task QuoteChosenAsync(long? promoId, string name, string? voucherCode = null)
     {
         if (_room is null) return;
         _quoting = true;
@@ -307,9 +373,10 @@
         {
             var quotes = new List<RoomQuote>();
             foreach (var room in ChosenRooms)
-                if (await RoomSvc.QuoteAsync(room.Id, State.Query, promoId) is { } quote) quotes.Add(quote);
+                if (await RoomSvc.QuoteAsync(room.Id, State.Query, promoId, default, voucherCode, ChosenRooms.Count) is { } quote) quotes.Add(quote);
             if (quotes.Count == 0) { _promoError = "Chế độ dữ liệu mẫu không hỗ trợ ưu đãi."; return; }
-            State.SetPromotion(promoId, name, quotes);
+            if (voucherCode is not null) State.SetVoucher(voucherCode, quotes);
+            else if (promoId is { } id) State.SetPromotion(id, name, quotes);
             _promoQuote = quotes.FirstOrDefault(x => x.RoomId == _room.Id);
         }
         catch (ApiException ex)
@@ -327,6 +394,7 @@
     private void RemovePromotion()
     {
         State.ClearPromotion();
+        _voucherInput = null;
         _promoQuote = null;
         _promoError = null;
     }

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Quanlychuoikhachsan.Application.Common;
+using Quanlychuoikhachsan.Application.Promotions;
 using Quanlychuoikhachsan.Domain.Entities;
 using Quanlychuoikhachsan.Infrastructure.Persistence;
 
@@ -40,6 +41,8 @@ public sealed class ServiceOperations(HotelDbContext db, CurrentActor actor, Not
             GhiChu = r.Note,
             TrangThai = "CHO_XU_LY"
         };
+        // Quà tặng khuyến mãi của booking (ăn sáng, spa, giặt ủi...): phần còn trong hạn mức tính 0đ, phần vượt tính giá thường.
+        await PromotionGifts.ApplyAsync(db, row, ct);
         db.Add(row); await db.SaveChangesAsync(ct);
         await NotifyNewRequestAsync(booking, service, r, ct);
         return row;

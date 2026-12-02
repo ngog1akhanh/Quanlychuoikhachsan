@@ -69,7 +69,8 @@ public sealed class HotelCatalogController(HotelDbContext db, IBookingService bo
         });
     }
     [AllowAnonymous, HttpGet("public/rooms/{id:long}/price")]
-    public async Task<IActionResult> Price(long id, DateOnly checkInDate, DateOnly checkOutDate, long? promotionId, CancellationToken ct) => Ok(await bookings.PreviewPriceAsync(id, checkInDate, checkOutDate, promotionId, ct));
+    public async Task<IActionResult> Price(long id, DateOnly checkInDate, DateOnly checkOutDate, long? promotionId, string? voucherCode, int roomCount = 1, CancellationToken ct = default)
+        => Ok(await bookings.PreviewPriceAsync(id, checkInDate, checkOutDate, promotionId, voucherCode, roomCount, ct));
     [AllowAnonymous, HttpGet("public/room-types")]
     public async Task<IActionResult> Types(CancellationToken ct) => Ok(await db.LoaiPhongs.AsNoTracking().Where(x => x.TrangThai == "HOAT_DONG").Select(x => new { x.Id, x.MaLoaiPhong, x.TenLoaiPhong, x.SoNguoiLonToiDa, x.SoTreEmToiDa, x.DienTichM2, x.GiaCoBanDem, x.MoTa }).ToListAsync(ct));
     [HttpPut("rooms/{id:long}"), RequirePermission("ROOM_WRITE")]

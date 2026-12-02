@@ -10,7 +10,8 @@ namespace HotelAdmin.Pages;
 
 /// <summary>
 /// Module Báo cáo (mục 18): doanh thu, đặt phòng & công suất, dịch vụ, khách hàng, nhập–xuất–tồn, vận hành trong ngày.
-/// Chọn khoảng ngày trên thanh công cụ rồi bấm "Xem"; "Xuất CSV" lưu các bảng của tab đang mở (mở được bằng Excel).
+/// Các tab Doanh thu / HĐ theo thời gian / HĐ theo nhân viên / Sản phẩm theo năm có bộ lọc kỳ riêng trong tab;
+/// các tab còn lại chọn khoảng ngày trên thanh công cụ rồi bấm "Xem". "Xuất CSV" lưu các bảng của tab đang mở (mở được bằng Excel).
 /// </summary>
 public sealed partial class ReportsPage : ModulePage
 {
@@ -30,7 +31,7 @@ public sealed partial class ReportsPage : ModulePage
             Inputs.Caption("đến", AppTheme.SmallBold, AppTheme.TextSoft), toDate, view, export]);
         foreach (Control c in Toolbar.Controls) c.Margin = new Padding(0, c is Label ? 12 : 4, 8, 0);
 
-        AddTab("Doanh thu", Revenue());
+        AddTab("Doanh thu", Revenue());                    // Doanh thu – chi theo kỳ: ReportsPage.InvoiceStats.cs
         AddTab("HĐ theo thời gian", InvoicesByPeriod());   // Thống kê hóa đơn: ReportsPage.InvoiceStats.cs
         AddTab("HĐ theo nhân viên", InvoicesByStaff());
         AddTab("Sản phẩm theo năm", ProductsByYear());
@@ -56,52 +57,6 @@ public sealed partial class ReportsPage : ModulePage
         if (To < From) { Ui.Error(FindForm(), "Ngày kết thúc phải sau ngày bắt đầu."); return false; }
         if (To.DayNumber - From.DayNumber > 366) { Ui.Error(FindForm(), "Khoảng báo cáo tối đa 366 ngày."); return false; }
         return true;
-    }
-
-    // =====================================================================
-    private ReportView Revenue()
-    {
-        var r = new ReportView(2);
-        var rooms = r.Kpi("Doanh thu phòng", Glyph.Bed, true);
-        var services = r.Kpi("Doanh thu dịch vụ", Glyph.Shop);
-        var total = r.Kpi("Tổng doanh thu", Glyph.Money);
-        var collected = r.Kpi("Tiền đã thu", Glyph.Card);
-        var chart = new BarChart { Dock = DockStyle.Fill, Format = v => AppTheme.Money((decimal)v) };
-        r.Card("Doanh thu theo thời gian (hóa đơn đã phát hành)", chart, 0, 0, 2);
-        var methods = r.Grid("Tiền thu theo phương thức", 0, 1, ("Phương thức", 120, false), ("Số tiền", 100, true));
-        var types = r.Grid("Tiền phòng theo loại phòng", 1, 1, ("Loại phòng", 120, false), ("Doanh thu", 100, true));
-        r.Loader = async () =>
-        {
-            if (!ValidRange()) return;
-            var data = await Report("revenue-breakdown");
-            var daily = J.Items(data, "daily").Select(e => (Day: J.Day(e, "date") ?? DateTime.Today, Rooms: J.Dec(e, "rooms"), Services: J.Dec(e, "services"))).ToList();
-            var roomSum = daily.Sum(d => d.Rooms);
-            var serviceSum = daily.Sum(d => d.Services);
-            rooms.Value = AppTheme.Money(roomSum);
-            services.Value = AppTheme.Money(serviceSum);
-            total.Value = AppTheme.Money(roomSum + serviceSum);
-            rooms.Note = $"{J.DateText(From.ToDateTime(TimeOnly.MinValue))} – {J.DateText(To.ToDateTime(TimeOnly.MinValue))}";
-
-            // > 45 ngày: gộp theo tháng cho dễ đọc
-            var groups = daily.Count > 45
-                ? daily.GroupBy(d => d.Day.ToString("MM/yyyy")).Select(g => (Label: g.Key, Rooms: g.Sum(x => x.Rooms), Services: g.Sum(x => x.Services))).ToList()
-                : daily.Select(d => (Label: d.Day.ToString("dd/MM"), d.Rooms, d.Services)).ToList();
-            chart.SetData(groups.Select(g => g.Label).ToArray(),
-                new BarSeries("Phòng", AppTheme.LimeDark, groups.Select(g => (double)g.Rooms).ToArray()),
-                new BarSeries("Dịch vụ", AppTheme.MintDark, groups.Select(g => (double)g.Services).ToArray()));
-
-            var methodNames = await lookups.NamesAsync(Lookups.PaymentMethodsUrl, "ten_phuong_thuc");
-            var paid = J.Items(data, "payment_methods");
-            collected.Value = AppTheme.Money(paid.Sum(e => J.Dec(e, "collected")));
-            collected.Note = "theo thời điểm thu tiền";
-            ReportView.Fill(methods, paid.Select(e => new object?[] { methodNames.GetValueOrDefault(J.Long(e, "payment_method_id"), "#" + J.Long(e, "payment_method_id")), J.Money(J.Dec(e, "collected")) }));
-
-            Dictionary<long, string> typeNames;
-            try { typeNames = await lookups.NamesAsync(Lookups.RoomTypesUrl, "name"); }
-            catch (ApiException) { typeNames = []; }
-            ReportView.Fill(types, J.Items(data, "room_types").Select(e => new object?[] { typeNames.GetValueOrDefault(J.Long(e, "room_type_id"), "#" + J.Long(e, "room_type_id")), J.Money(J.Dec(e, "revenue")) }));
-        };
-        return r;
     }
 
     // =====================================================================

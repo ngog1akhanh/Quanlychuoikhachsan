@@ -26,8 +26,11 @@ public sealed class HotelInfoService
     private sealed record ApiCancellation(string Name, string? Description, List<ApiCancelRule>? Rules);
     private sealed record ApiSurcharge(string Type, string Name, int FromMinute, int? ToMinute, string Calculation, decimal Value);
     private sealed record ApiPromotionLine(string RoomTypeCode, string RoomTypeName, string AdjustmentType, decimal Value);
+    // Một hình thức của đợt khuyến mãi mà khách CHỌN khi đặt: UU_DAI, hoặc DON_NHOM (chọn được khi đặt từ MinRooms phòng).
+    // Name = tên đợt; Gifts = quà tặng dịch vụ; Priority = mức ưu tiên đề xuất; HasVoucher = đợt có thêm voucher.
     private sealed record ApiPromotion(long Id, string Code, string Name, string? Description, DateOnly From, DateOnly To,
-        List<int>? Weekdays, List<ApiPromotionLine>? Lines);
+        List<int>? Weekdays, List<ApiPromotionLine>? Lines, string? Type = "UU_DAI", int? MinRooms = null,
+        long? CampaignId = null, string? CampaignCode = null, int Priority = 0, List<string>? Gifts = null, bool HasVoucher = false);
     private sealed record ApiContent(long Id, string Type, string Title, string Body, string? Tag, string? PeriodText, DateOnly? EventDate);
     private sealed record ApiHotelInfo(ApiHotel? Hotel, int HoldMinutes, ApiDeposit? DepositPolicy, ApiCancellation? CancellationPolicy,
         List<ApiSurcharge>? Surcharges, List<ApiPromotion>? Promotions, List<ApiContent>? Contents);
@@ -78,7 +81,7 @@ public sealed class HotelInfoService
             policies.Add(new("Phụ thu nhận sớm / trả trễ", string.Join(" ", new[] { early, late }.Where(x => x is not null))));
         policies.AddRange(contents.Where(c => c.Type == "CHINH_SACH").Select(c => new PolicyItem(c.Title, c.Body)));
 
-        var promotions = (info.Promotions ?? []).Select(PromotionFromPricing).ToList();
+        var promotions = (info.Promotions ?? []).OrderByDescending(p => p.Priority).Select(PromotionFromPricing).ToList();
         promotions.AddRange(contents.Where(c => c.Type == "UU_DAI")
             .Select(c => new PromotionItem(c.Tag ?? "ƯU ĐÃI", c.Title, c.Body, c.PeriodText ?? "")));
 
@@ -143,8 +146,8 @@ public sealed class HotelInfoService
     private static readonly string[] DayNames = ["", "T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
     /// <summary>
-    /// Ưu đãi khách chọn được cho một loại phòng trong kỳ lưu trú: chính sách giá đang hoạt động có dòng giảm giá
-    /// cho loại phòng đó và có ít nhất một đêm (theo ngày + thứ) nằm trong khoảng nhận – trả phòng.
+    /// Các hình thức khuyến mãi (Ưu đãi / Đơn nhóm) khách chọn được cho một loại phòng trong kỳ lưu trú: có dòng giảm giá
+    /// cho loại phòng đó và có ít nhất một đêm (theo ngày + thứ) nằm trong khoảng nhận – trả phòng. Sắp theo mức ưu tiên đợt.
     /// </summary>
     public async Task<IReadOnlyList<RoomPromotion>> GetRoomPromotionsAsync(string roomTypeCode, DateOnly checkIn, DateOnly checkOut, CancellationToken ct = default)
     {
@@ -157,7 +160,7 @@ public sealed class HotelInfoService
             return [];
         }
         var result = new List<RoomPromotion>();
-        foreach (var p in info?.Promotions ?? [])
+        foreach (var p in (info?.Promotions ?? []).Where(x => x.Type is null or "UU_DAI" or "DON_NHOM"))
         {
             var line = p.Lines?.FirstOrDefault(l => string.Equals(l.RoomTypeCode, roomTypeCode, StringComparison.OrdinalIgnoreCase));
             var days = p.Weekdays ?? [];
@@ -173,9 +176,35 @@ public sealed class HotelInfoService
             var dayText = days.Count is 0 or 7 ? "mọi đêm" : "đêm " + string.Join(", ", days.Where(x => x is >= 1 and <= 7).Select(x => DayNames[x]));
             var total = checkOut.DayNumber - checkIn.DayNumber;
             var summary = $"Giảm {amount} · {dayText}" + (nights < total ? $" · áp dụng {nights}/{total} đêm của bạn" : "");
-            result.Add(new RoomPromotion(p.Id, p.Name, summary, $"Đến hết {p.To:dd/MM/yyyy}"));
+            result.Add(new RoomPromotion(p.Id, p.Name, summary, $"Đến hết {p.To:dd/MM/yyyy}",
+                p.Type ?? "UU_DAI", p.MinRooms, p.CampaignId, p.Priority, p.Gifts ?? [], p.HasVoucher));
         }
-        return result;
+        return result.OrderByDescending(x => x.Priority).ThenBy(x => x.CampaignId).ThenBy(x => x.IsGroup).ToList();
+    }
+
+    /// <summary>Các đợt khuyến mãi đang chạy hôm nay – dùng cho thanh thông báo trên web (ưu tiên cao trước).</summary>
+    public async Task<IReadOnlyList<CampaignNotice>> GetRunningCampaignsAsync(CancellationToken ct = default)
+    {
+        if (_api.UseMock) return [];
+        ApiHotelInfo? info;
+        try { info = await _api.GetAsync<ApiHotelInfo>("v1/public/hotel-info", ct); }
+        catch (ApiException) { return []; }
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return (info?.Promotions ?? [])
+            .Where(p => p.From <= today && p.To >= today)
+            .GroupBy(p => p.CampaignId ?? -p.Id)
+            .Select(g =>
+            {
+                var first = g.OrderByDescending(p => p.Priority).First();
+                var best = g.SelectMany(p => p.Lines ?? []).Where(l => l.AdjustmentType == "GIAM_%").Select(l => l.Value).DefaultIfEmpty(0).Max();
+                var parts = new List<string>();
+                if (best > 0) parts.Add($"giảm đến {Percent(best)}");
+                if (g.Any(p => (p.Gifts?.Count ?? 0) > 0)) parts.Add("tặng kèm dịch vụ");
+                if (g.Any(p => p.Type == "DON_NHOM")) parts.Add($"ưu đãi đặt từ {g.Where(p => p.Type == "DON_NHOM").Min(p => p.MinRooms ?? 2)} phòng");
+                if (g.Any(p => p.HasVoucher)) parts.Add("có voucher");
+                return (first.Priority, Notice: new CampaignNotice(g.Key, first.Name, string.Join(" · ", parts), g.Max(p => p.To)));
+            })
+            .OrderByDescending(x => x.Priority).Select(x => x.Notice).ToList();
     }
 
     private static PromotionItem PromotionFromPricing(ApiPromotion p)
@@ -192,9 +221,14 @@ public sealed class HotelInfoService
         var text = string.IsNullOrWhiteSpace(p.Description)
             ? string.Join(". ", discounts) + $" – áp dụng {dayText}."
             : $"{p.Description!.Trim().TrimEnd('.')}. Áp dụng cho {roomTypes}.";
-        text += " Chọn ưu đãi ở trang chi tiết phòng khi đặt.";
+        var isGroup = p.Type == "DON_NHOM";
+        if (p.Gifts is { Count: > 0 } gifts) text += " Tặng kèm: " + string.Join("; ", gifts) + ".";
+        text += isGroup
+            ? $" Chọn ở trang chi tiết phòng khi đặt từ {p.MinRooms ?? 2} phòng trở lên trong một lần đặt."
+            : " Chọn ưu đãi ở trang chi tiết phòng khi đặt.";
+        if (p.HasVoucher) text += " Đợt này còn có voucher – nhập mã khi đặt phòng.";
         var today = DateOnly.FromDateTime(DateTime.Today);
         var period = p.From <= today ? $"Đến hết {p.To:dd/MM/yyyy}" : $"{p.From:dd/MM/yyyy} – {p.To:dd/MM/yyyy}";
-        return new PromotionItem("ƯU ĐÃI", p.Name, text, period);
+        return new PromotionItem(isGroup ? "ĐẶT THEO ĐOÀN" : "ƯU ĐÃI", p.Name, text, period);
     }
 }

@@ -339,6 +339,7 @@ public sealed class FrmMain : Form
             "customers" => new CustomersPage(api, session),
             "reports" => new ReportsPage(api, session),
             "pricing" => new PricingPage(api, session),
+            "promotions" => new PromotionsPage(api, session),
             "staff" => new StaffPage(api, session),
             "inventory" => new InventoryPage(api, session),
             _ => new ModulePlaceholderPage(api, session, module)

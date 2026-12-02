@@ -41,6 +41,8 @@ public static class BookingActions
                     }
                     catch (ApiException ex) { Ui.Error(owner, ex.Message); return false; }
                 }
+            case "cancelroom":
+                return await CancelRoomAsync(owner, api, d);
             case "noshow":
                 {
                     if (!Ui.Confirm(owner, $"Đánh dấu booking {d.Summary.BookingCode} là khách không đến?\nCác đêm từ hôm nay sẽ được giải phóng.\nTiền cọc đã thu ({Ui.Money(d.Summary.DepositPaid)}) được GIỮ LẠI toàn bộ, không hoàn (ghi rõ trên lịch sử booking).")) return false;
@@ -55,6 +57,34 @@ public static class BookingActions
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Hủy bớt một phòng (booking nhiều phòng, trước khi nhận phòng). Booking đang dùng khuyến mãi đơn nhóm mà còn dưới
+    /// số phòng tối thiểu thì cảnh báo: mất khuyến mãi, các phòng còn lại tính giá thường, không còn quà tặng.
+    /// </summary>
+    private static async Task<bool> CancelRoomAsync(IWin32Window owner, ApiClient api, FrontDeskBookingDetail d)
+    {
+        var lose = d.Promotion is { MinRooms: { } min } && d.Rooms.Count - 1 < min;
+        var dlg = new FormDialog($"Hủy bớt phòng · {d.Summary.BookingCode}", 560,
+            "Phòng được xóa khỏi booking cùng các đêm đã giữ; tổng tiền tính lại. Tiền cọc thừa (nếu có) hoàn qua phiếu hoàn tiền.");
+        dlg.Combo("detail_id", "Phòng cần hủy", d.Rooms.Select(r => ($"Phòng {r.RoomNumber} · {r.RoomTypeName} · {r.Amount:#,0} đ", r.DetailId)),
+            d.Rooms.Last().DetailId, span: 2);
+        if (lose)
+        {
+            var warn = dlg.Note($"⚠ Booking đang dùng \"{d.Promotion!.CampaignName} · {d.Promotion.TypeName}\" (từ {d.Promotion.MinRooms} phòng). " +
+                                $"Hủy bớt còn {d.Rooms.Count - 1} phòng nên KHÔNG còn đủ điều kiện: các phòng còn lại tính giá thường và không còn quà tặng.");
+            warn.ForeColor = AppTheme.DangerFg;
+            warn.Height = 56;
+        }
+        dlg.TextField("reason", "Lý do", null, required: true, span: 2, multiline: true);
+        ChangeResult? result = null;
+        dlg.Validator = _ => lose && !Ui.Confirm(owner, "Khách vẫn muốn hủy bớt phòng dù mất khuyến mãi đơn nhóm?")
+            ? "Chưa hủy phòng. Bấm Lưu lại nếu khách đồng ý mất khuyến mãi đơn nhóm." : null;
+        dlg.OnSubmit = async v => result = await api.CancelRoomAsync(d.Summary.Id, (long)v["detail_id"]!, ((string)v["reason"]!).Trim());
+        if (!dlg.ShowFor(owner)) return false;
+        if (result is not null) Ui.Info(owner, $"{result.Message}\nTổng tiền phòng: {result.OldTotal:#,0} đ → {result.NewTotal:#,0} đ.");
+        return true;
     }
 }
 

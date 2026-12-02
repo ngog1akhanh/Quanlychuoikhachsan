@@ -2005,3 +2005,60 @@ body {
 .text-right {
     text-align: right;
 }
+
+/* ---- Ô số lượng gõ tay được [− số +] (thẻ phòng + trang chi tiết) ---- */
+.qty-wrap { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.room-actions .qty-wrap { align-items: stretch; }
+.room-actions .qty-stepper { justify-content: space-between; }
+.qty-input {
+    width: 46px;
+    height: 32px;
+    border: 0;
+    border-left: 1px solid #ece8de;
+    border-right: 1px solid #ece8de;
+    text-align: center;
+    font-weight: 700;
+    font-size: 15px;
+    background: #fff;
+    color: inherit;
+    -moz-appearance: textfield;
+}
+    .qty-input::-webkit-outer-spin-button,
+    .qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .qty-input:focus { outline: 2px solid #244f3d33; outline-offset: -2px; }
+.qty-sm .qty-btn { width: 30px; height: 30px; }
+.qty-sm .qty-input { height: 30px; flex: 1; min-width: 40px; }
+.qty-note { color: #b4442f; font-size: 12px; }
+
+/* ---- Chọn khuyến mãi theo đợt ---- */
+.promo-campaign { border: 1px solid #ece8de; border-radius: 10px; padding: 8px; margin-bottom: 8px; }
+.promo-campaign-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.promo-campaign .promo-item { margin-bottom: 6px; }
+.promo-item.locked { opacity: .65; }
+.promo-type { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #e7f0ea; color: #244f3d; }
+    .promo-type.group { background: #eef0fb; color: #33408a; }
+.promo-best { display: inline-block; margin-left: 4px; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #f6e7b8; color: #7a5a00; }
+.promo-gifts { list-style: none; padding: 0; margin: 4px 0 0; font-size: 12px; }
+.promo-missing { color: #b4442f; }
+
+/* ---- Thanh thông báo đợt khuyến mãi ---- */
+.promo-banner { background: #244f3d; color: #fff; font-size: 14px; }
+.promo-banner-inner { display: flex; align-items: center; gap: 12px; padding-top: 8px; padding-bottom: 8px; flex-wrap: wrap; }
+.promo-banner-text { flex: 1; min-width: 200px; }
+    .promo-banner-text small { opacity: .8; }
+.promo-banner-link { color: #e3f19b; font-weight: 600; text-decoration: underline; }
+.promo-banner-next, .promo-banner-close { background: transparent; border: 1px solid #ffffff55; color: #fff; border-radius: 999px; padding: 0 10px; cursor: pointer; line-height: 24px; }
+.promo-banner-close { border: 0; font-size: 20px; }
+
+/* ---- Voucher của tôi ---- */
+.voucher-list { display: grid; gap: 12px; }
+.voucher-card { display: flex; border: 1px solid #e1dccf; border-radius: 12px; overflow: hidden; background: #fff; }
+    .voucher-card.off { opacity: .6; }
+.voucher-left { background: #244f3d; color: #fff; padding: 14px; min-width: 150px; display: flex; flex-direction: column; justify-content: center; border-right: 2px dashed #fff; }
+.voucher-discount { font-size: 18px; font-weight: 800; }
+.voucher-right { padding: 12px 14px; flex: 1; display: grid; gap: 4px; }
+.voucher-code { display: flex; align-items: center; gap: 10px; }
+    .voucher-code code { font-size: 16px; font-weight: 700; letter-spacing: 1px; background: #f4f1e8; padding: 2px 8px; border-radius: 6px; }
+.voucher-chua_dung { background: #e7f0ea; color: #244f3d; }
+.voucher-da_dung { background: #eef0fb; color: #33408a; }
+.voucher-het_han, .voucher-da_thu_hoi { background: #f3e3df; color: #8a3a2a; }

@@ -70,6 +70,12 @@ public sealed class FrontDeskController(IFrontDeskService frontDesk) : ApiContro
     public async Task<ActionResult<ChangeResult>> ChangeRoom(long id, ChangeRoomRequest request, CancellationToken ct)
         => OkResponse(await frontDesk.ChangeRoomAsync(GetAccountId(), id, request, ct));
 
+    /// <summary>Hủy bớt một phòng của booking nhiều phòng (trước khi nhận phòng); mất điều kiện đơn nhóm thì tính lại giá thường.</summary>
+    [HttpPost("bookings/{id:long}:cancel-room")]
+    [RequirePermission("BOOKING_WRITE")]
+    public async Task<ActionResult<ChangeResult>> CancelRoom(long id, CancelRoomRequest request, CancellationToken ct)
+        => OkResponse(await frontDesk.CancelRoomAsync(GetAccountId(), id, request, ct));
+
     [HttpPost("bookings/{id:long}:cancel")]
     [RequirePermission("BOOKING_WRITE")]
     public async Task<ActionResult<ChangeResult>> Cancel(long id, DeskCancelRequest request, CancellationToken ct)

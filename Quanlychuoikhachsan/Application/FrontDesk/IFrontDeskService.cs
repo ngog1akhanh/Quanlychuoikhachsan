@@ -12,6 +12,7 @@ public interface IFrontDeskService
     Task<ChangeResult> ChangeDatesAsync(long accountId, long bookingId, ChangeDatesRequest request, CancellationToken ct);
     Task<ChangeResult> ChangeRoomAsync(long accountId, long bookingId, ChangeRoomRequest request, CancellationToken ct);
     Task<ChangeResult> CancelAsync(long accountId, long bookingId, DeskCancelRequest request, CancellationToken ct);
+    Task<ChangeResult> CancelRoomAsync(long accountId, long bookingId, CancelRoomRequest request, CancellationToken ct);
     Task<FrontDeskBookingDetail> MarkNoShowAsync(long accountId, long bookingId, DeskNoteRequest request, CancellationToken ct);
     Task<IReadOnlyList<CancellationRequestItem>> ListCancellationsAsync(string? status, CancellationToken ct);
     Task<CancellationRequestItem> ApproveCancellationAsync(long accountId, long requestId, DecideCancellationRequest request, CancellationToken ct);

@@ -153,6 +153,7 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 | GET | `/v1/front-desk/bookings/{id}/checkout-preview` | BILLING_READ |
 | PUT | `/v1/front-desk/bookings/{id}/guests` | BOOKING_WRITE |
 | POST | `/v1/front-desk/bookings/{id}:cancel` | BOOKING_WRITE |
+| POST | `/v1/front-desk/bookings/{id}:cancel-room` | BOOKING_WRITE |
 | POST | `/v1/front-desk/bookings/{id}:change-dates` | BOOKING_WRITE |
 | POST | `/v1/front-desk/bookings/{id}:change-room` | BOOKING_WRITE |
 | POST | `/v1/front-desk/bookings/{id}:check-in` | BOOKING_WRITE |
@@ -261,7 +262,24 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 |---|---|---|
 | GET | `/v1/reports/invoice-stats/periods` | REPORT_READ |
 | GET | `/v1/reports/invoice-stats/products` | REPORT_READ |
+| GET | `/v1/reports/invoice-stats/revenue` | REPORT_READ |
 | GET | `/v1/reports/invoice-stats/staff` | REPORT_READ |
+
+## Promotions
+
+| Method | Endpoint | Quyền truy cập |
+|---|---|---|
+| GET | `/v1/promotions/campaigns` | PRICING_WRITE |
+| GET | `/v1/promotions/campaigns/{id}` | PRICING_WRITE |
+| POST | `/v1/promotions/campaigns` | PRICING_WRITE |
+| PUT | `/v1/promotions/campaigns/{id}` | PRICING_WRITE |
+| PATCH | `/v1/promotions/campaigns/{id}/status` | PRICING_WRITE |
+| PATCH | `/v1/promotions/offers/{id}/status` | PRICING_WRITE |
+| GET | `/v1/promotions/gift-vouchers` | PRICING_WRITE |
+| POST | `/v1/promotions/gift-vouchers` | PRICING_WRITE |
+| POST | `/v1/promotions/gift-vouchers/{id}/revoke` | PRICING_WRITE |
+| GET | `/v1/promotions/usages` | PRICING_WRITE |
+| GET | `/v1/promotions/usages/{bookingId}` | PRICING_WRITE |
 
 ## MyAccount
 
@@ -273,6 +291,7 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 | GET | `/v1/me` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 | PUT | `/v1/me` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 | GET | `/v1/me/bookings` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
+| GET | `/v1/me/vouchers` | JWT; voucher được tặng của khách đang đăng nhập |
 | POST | `/v1/me/change-password` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 
 ## Notifications

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Quanlychuoikhachsan.Application.Promotions;
 
 namespace Quanlychuoikhachsan.Application.FrontDesk;
 
@@ -93,7 +94,16 @@ public sealed record FrontDeskBookingDetail(
     decimal RequiredDeposit = 0,
     // A1: API có nhận "Xác nhận cọc" lúc này không (HOLD còn hạn giữ chỗ) + lý do nếu không.
     bool CanConfirmDeposit = false,
-    string? DepositBlockedReason = null);
+    string? DepositBlockedReason = null,
+    // Khuyến mãi khách đã chọn cho booking (đợt, hình thức, mức giảm, quà tặng đã dùng / còn lại).
+    BookingPromotionInfo? Promotion = null);
+
+/// <summary>Khuyến mãi của booking. MinRooms: đơn nhóm – app cảnh báo khi hủy bớt phòng làm booking không còn đủ số phòng.</summary>
+public sealed record BookingPromotionInfo(long PolicyId, string Type, string TypeName, string CampaignCode, string CampaignName,
+    int? MinRooms, string? VoucherCode, string Discount, IReadOnlyList<GiftStatus> Gifts);
+
+/// <summary>Hủy bớt một phòng (chi tiết đặt phòng) của booking nhiều phòng, trước khi nhận phòng.</summary>
+public sealed record CancelRoomRequest(long DetailId, [param: Required, StringLength(1000)] string Reason);
 
 // ---------------- Tạo booking tại quầy ----------------
 public sealed record NewCustomerRequest(
@@ -115,7 +125,11 @@ public sealed record CreateDeskBookingRequest(
     int Children = 0,
     string Channel = "QUAY",
     string? SpecialRequest = null,
-    DeskDepositRequest? Deposit = null);
+    DeskDepositRequest? Deposit = null,
+    // Mã voucher khách đưa tại quầy (mục Khuyến mãi). Giảm giá đơn nhóm tự áp dụng.
+    [param: StringLength(60)] string? VoucherCode = null,
+    // Hình thức Ưu đãi / Đơn nhóm khách chọn tại quầy (không dùng cùng VoucherCode).
+    long? PromotionId = null);
 
 // ---------------- Thay đổi booking ----------------
 /// <summary>ExtensionRoomId (D2): phòng trống cho các đêm gia hạn khi phòng hiện tại đã có người đặt.</summary>

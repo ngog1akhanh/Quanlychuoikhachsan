@@ -20,7 +20,7 @@ public sealed partial class FrontDeskService
         var customerId = await ResolveCustomerAsync(request, DateTime.UtcNow, ct);
         var booking = await bookings.CreateCounterBookingAsync(customerId, request.Channel,
             new CreateBookingRequest(request.RoomIds, HotelTime.ToUtc(request.CheckIn), HotelTime.ToUtc(request.CheckOut),
-                request.Adults, request.Children, request.SpecialRequest), ct);
+                request.Adults, request.Children, request.SpecialRequest, PromotionId: request.PromotionId, VoucherCode: request.VoucherCode), ct);
         if (request.Deposit is not null)
             await ConfirmDepositAsync(accountId, booking.Id, request.Deposit, ct);
         await tx.CommitAsync(ct);
@@ -57,6 +57,16 @@ public sealed partial class FrontDeskService
         var before = await GetDetailAsync(bookingId, ct);
         await bookings.CancelAsync(accountId, bookingId, new CancelBookingRequest(request.Reason), ct);
         return await ChangedAsync(bookingId, before.Summary.Total, "Yêu cầu hủy đang chờ duyệt.", ct);
+    }
+
+    public async Task<ChangeResult> CancelRoomAsync(long accountId, long bookingId, CancelRoomRequest request, CancellationToken ct)
+    {
+        var before = await GetDetailAsync(bookingId, ct);
+        var result = await bookings.CancelRoomAsync(bookingId, request.DetailId, request.Reason, ct);
+        var message = $"Đã hủy phòng {result.RoomNumber} khỏi booking."
+            + (result.LostPromotion is null ? "" : $" Booking không còn đủ điều kiện \"{result.LostPromotion}\": các phòng còn lại tính giá thường, không còn quà tặng.")
+            + (result.NewTotal < before.Summary.DepositPaid ? " Tiền cọc đang nhiều hơn tổng tiền phòng mới: lập phiếu hoàn tiền phần chênh nếu cần." : "");
+        return await ChangedAsync(bookingId, before.Summary.Total, message, ct);
     }
 
     private async Task<ChangeResult> ChangedAsync(long id, decimal oldTotal, string message, CancellationToken ct)

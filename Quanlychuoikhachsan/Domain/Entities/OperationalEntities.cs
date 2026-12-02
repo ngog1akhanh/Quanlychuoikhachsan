@@ -305,6 +305,16 @@ public sealed class SuDungDichVu : EntityBase
     public string TrangThai { get; set; } = "CHO_XU_LY";
     [Column("ghi_chu") , MaxLength(500)]
     public string? GhiChu { get; set; }
+    /// <summary>Quà tặng khuyến mãi đã dùng cho lần sử dụng này (phần miễn phí).</summary>
+    [Column("qua_tang_khuyen_mai_id")]
+    public long? QuaTangKhuyenMaiId { get; set; }
+    /// <summary>Số lượng được miễn phí nhờ quà tặng; ThanhTien đã trừ phần này.</summary>
+    [Column("so_luong_mien_phi")]
+    [Precision(12,2)]
+    public decimal SoLuongMienPhi { get; set; }
+    [Column("tien_mien_phi")]
+    [Precision(15,2)]
+    public decimal TienMienPhi { get; set; }
 }
 
 [Index(nameof(MaHoaDon), IsUnique = true)]

@@ -13,7 +13,9 @@ public sealed record CreateBookingRequest(
     [param: System.ComponentModel.DataAnnotations.StringLength(120)] string? ContactName = null,
     [param: System.ComponentModel.DataAnnotations.Phone, System.ComponentModel.DataAnnotations.StringLength(20)] string? ContactPhone = null,
     [param: System.ComponentModel.DataAnnotations.EmailAddress, System.ComponentModel.DataAnnotations.StringLength(150)] string? ContactEmail = null,
-    long? PromotionId = null);
+    long? PromotionId = null,
+    // Mã voucher khách nhập (mục Khuyến mãi). Không gửi cùng PromotionId.
+    string? VoucherCode = null);
 
 public sealed record NightPrice(
     DateOnly StayDate,

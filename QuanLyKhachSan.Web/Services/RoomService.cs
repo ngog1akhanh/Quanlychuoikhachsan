@@ -33,11 +33,15 @@ public sealed class RoomService
     /// Báo giá một phòng khi khách chọn ưu đãi: GET /v1/public/rooms/{id}/price?...&amp;promotionId=.
     /// Giá do API tính (cùng công thức khi giữ phòng), web không tự trừ tiền. Trả null khi chạy mock.
     /// </summary>
-    public async Task<RoomQuote?> QuoteAsync(long roomId, RoomSearchQuery q, long? promotionId, CancellationToken ct = default)
+    /// <param name="voucherCode">Mã voucher (thay cho promotionId).</param>
+    /// <param name="roomCount">Số phòng khách đặt cùng lúc – API tự tính giảm giá đơn nhóm nếu đủ.</param>
+    public async Task<RoomQuote?> QuoteAsync(long roomId, RoomSearchQuery q, long? promotionId, CancellationToken ct = default,
+        string? voucherCode = null, int roomCount = 1)
     {
         if (_api.UseMock) return null;
-        var url = $"v1/public/rooms/{roomId}/price?checkInDate={q.CheckIn:yyyy-MM-dd}&checkOutDate={q.CheckOut:yyyy-MM-dd}"
-                  + (promotionId is { } id ? $"&promotionId={id}" : "");
+        var url = $"v1/public/rooms/{roomId}/price?checkInDate={q.CheckIn:yyyy-MM-dd}&checkOutDate={q.CheckOut:yyyy-MM-dd}&roomCount={Math.Max(1, roomCount)}"
+                  + (promotionId is { } id ? $"&promotionId={id}" : "")
+                  + (string.IsNullOrWhiteSpace(voucherCode) ? "" : $"&voucherCode={Uri.EscapeDataString(voucherCode.Trim())}");
         var quote = await _api.GetAsync<PriceQuote>(url, ct);
         return new RoomQuote(roomId, quote.Total,
             quote.Nights?.Select(n => new QuotedNight(n.StayDate, n.FinalPrice)).ToList() ?? []);

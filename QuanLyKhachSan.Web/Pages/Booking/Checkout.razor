@@ -197,7 +197,7 @@
                                 Booking="State.CurrentBooking"
                                 PromotionName="@State.PromotionName"
                                 BedPreference="@State.BedPreference"
-                                DiscountedTotal="@(State.PromotionId is null ? null : State.EstimatedTotal)"
+                                DiscountedTotal="@(State.HasDiscountChoice ? State.EstimatedTotal : null)"
                                 ShowRemove="@(!InPaymentStep)"
                                 OnRemove="OnRemoveRoom">
                     @if (!InPaymentStep)
@@ -266,7 +266,8 @@
                 State.Query.Children,
                 specialRequest, // gồm "Loại giường mong muốn: ..." nếu khách đã chọn
                 State.Guest.FullName.Trim(), State.Guest.PhoneNumber.Trim(), State.Guest.Email.Trim(),
-                State.PromotionId);
+                State.PromotionId,
+                State.VoucherCode);
 
             State.CurrentBooking = await BookingSvc.CreateAsync(request);
             await EnterPaymentStepAsync();

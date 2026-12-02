@@ -9,8 +9,9 @@ using HotelAdmin.Theme;
 namespace HotelAdmin.Pages;
 
 /// <summary>
-/// Module Giá phòng & chính sách (mục 10): chính sách giá theo loại phòng/khoảng ngày/thứ (khuyến mãi nằm trong mức giảm),
+/// Module Giá phòng & chính sách (mục 10): giá theo mùa / ngày lễ theo loại phòng/khoảng ngày/thứ (tự áp dụng),
 /// chính sách cọc, chính sách hủy, phụ thu nhận sớm/trả trễ. Giá đã chốt của booking cũ không bị đổi.
+/// Ưu đãi giảm giá, voucher, giảm giá đơn nhóm đã chuyển sang mục Khuyến mãi (PromotionsPage).
 /// </summary>
 public sealed class PricingPage : ModulePage
 {
@@ -21,7 +22,7 @@ public sealed class PricingPage : ModulePage
     public PricingPage(ApiClient api, UserSession session) : base(api, session)
     {
         lookups = new Lookups(api);
-        AddTab("Chính sách giá", Pricing());
+        AddTab("Giá theo mùa / ngày lễ", Pricing());
         AddTab("Chính sách cọc", Deposits());
         AddTab("Chính sách hủy", Cancellations());
         AddTab("Phụ thu sớm / trễ", Surcharges());
@@ -40,7 +41,7 @@ public sealed class PricingPage : ModulePage
     private DataView Pricing()
     {
         Dictionary<long, string> typeNames = [];
-        var view = new DataView(Session, "Chính sách giá theo mùa / ngày trong tuần")
+        var view = new DataView(Session, "Giá theo mùa / ngày lễ (tự áp dụng; khuyến mãi xem mục Khuyến mãi)")
         {
             Loader = async q =>
             {
@@ -77,8 +78,9 @@ public sealed class PricingPage : ModulePage
     private async Task<bool> EditPricingAsync(JsonElement? row)
     {
         var types = await lookups.RoomTypesAsync();
-        var dlg = new FormDialog(row is null ? "Thêm chính sách giá" : "Sửa chính sách giá", 720,
-            "Khi nhiều chính sách cùng áp dụng một đêm, chính sách có mức ưu tiên cao hơn được dùng.");
+        var dlg = new FormDialog(row is null ? "Thêm giá theo mùa / ngày lễ" : "Sửa giá theo mùa / ngày lễ", 720,
+            "Áp dụng tự động cho mọi booking. Khi nhiều chính sách cùng áp dụng một đêm, mức ưu tiên cao hơn được dùng. " +
+            "Ưu đãi khách chọn, voucher, giảm giá đơn nhóm: tạo ở mục Khuyến mãi.");
         dlg.TextField("code", "Mã chính sách", FormDialog.S(row, "ma_chinh_sach"), required: true);
         dlg.TextField("name", "Tên chính sách", FormDialog.S(row, "ten_chinh_sach"), required: true);
         dlg.Date("from", "Từ ngày", FormDialog.Day(row, "tu_ngay") ?? DateTime.Today);
@@ -305,7 +307,7 @@ public sealed class PricingPage : ModulePage
     private Task<bool> EditWebContentAsync(JsonElement? row)
     {
         var dlg = new FormDialog(row is null ? "Thêm nội dung web" : "Sửa nội dung web", 620,
-            "Chính sách cọc / hủy / phụ thu và ưu đãi giảm giá được web lấy tự động từ các tab bên cạnh. Ở đây chỉ nhập chính sách bổ sung, ưu đãi dạng thông báo và sự kiện.");
+            "Chính sách cọc / hủy / phụ thu (các tab bên cạnh) và ưu đãi, giảm giá đoàn (mục Khuyến mãi) được web lấy tự động. Ở đây chỉ nhập chính sách bổ sung, ưu đãi dạng thông báo và sự kiện.");
         dlg.Codes("type", "Loại", FormDialog.S(row, "type") ?? "UU_DAI", "CHINH_SACH", "UU_DAI", "SU_KIEN");
         dlg.TextField("tag", "Nhãn trên thẻ (vd ƯU ĐÃI, THÀNH VIÊN)", FormDialog.S(row, "tag"));
         dlg.TextField("title", "Tiêu đề", FormDialog.S(row, "title"), required: true, span: 2);

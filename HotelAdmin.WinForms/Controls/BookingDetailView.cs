@@ -152,6 +152,28 @@ public sealed class BookingDetailView : Panel
             Margin = new Padding(0, 0, 0, 6)
         });
 
+        // ---- Khuyến mãi khách chọn + quà tặng dịch vụ (lễ tân ghi nhận dịch vụ như thường, hệ thống tự tính 0đ phần được tặng) ----
+        if (d.Promotion is { } promo)
+        {
+            flow.Controls.Add(SectionTitle($"Khuyến mãi: {promo.CampaignName} · {promo.TypeName}"));
+            flow.Controls.Add(Hint($"{promo.Discount}"
+                + (promo.VoucherCode is { } code ? $" · mã {code}" : "")
+                + (promo.MinRooms is { } min ? $" · điều kiện từ {min} phòng (hủy bớt phòng dưới mức này sẽ mất khuyến mãi)" : "")));
+            if (promo.Gifts.Count > 0)
+            {
+                var gifts = SmallGrid();
+                gifts.AddText("service", "Quà tặng", 90);
+                gifts.AddText("rule", "Hạn mức", 150);
+                gifts.AddText("today", "Hôm nay", 60);
+                gifts.AddText("total", "Cả kỳ ở", 60);
+                foreach (var g in promo.Gifts)
+                    gifts.Rows.Add(g.ServiceName, g.Rule,
+                        g.Daily ? $"{g.UsedToday:0.##}/{g.PerDay:0.##}" : "—",
+                        $"{g.UsedTotal:0.##}/{g.Total:0.##} {g.Unit}");
+                flow.Controls.Add(Fit(gifts));
+            }
+        }
+
         // ---- Khách lưu trú ----
         flow.Controls.Add(SectionTitle($"Khách lưu trú ({d.Guests.Count})"));
         if (d.Guests.Count == 0)
@@ -272,12 +294,14 @@ public sealed class BookingDetailView : Panel
                 if (canDeposit && d.CanConfirmDeposit) Add("deposit", "Xác nhận cọc", Glyph.Money, true);
                 if (canWrite) Add("dates", "Đổi ngày", Glyph.Calendar);
                 if (canWrite) Add("room", "Đổi phòng", Glyph.Switch);
+                if (canWrite && d.Rooms.Count > 1) Add("cancelroom", "Hủy bớt phòng", Glyph.Warning);
                 if (canWrite) Add("cancel", "Hủy", Glyph.Warning);
                 break;
             case "BOOKED":
                 if (canDesk && arrived) Add("checkin", "Nhận phòng", Glyph.ArrowIn, true);
                 if (canWrite) Add("dates", "Đổi ngày", Glyph.Calendar);
                 if (canWrite) Add("room", "Đổi phòng", Glyph.Switch);
+                if (canWrite && d.Rooms.Count > 1) Add("cancelroom", "Hủy bớt phòng", Glyph.Warning);
                 if (canWrite) Add("cancel", "Yêu cầu hủy", Glyph.Warning);
                 if (canWrite && arrived) Add("noshow", "Không đến", Glyph.Clock);
                 break;
