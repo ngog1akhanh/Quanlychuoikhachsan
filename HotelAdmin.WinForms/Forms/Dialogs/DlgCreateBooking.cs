@@ -154,6 +154,9 @@ public sealed class DlgCreateBooking : DialogBase
         newPanel.Controls.Add(newGrid);
         grid.Add("Thông tin khách mới", newPanel, 2);
 
+        // Đổi khách: tải lại khuyến mãi (giá hợp đồng riêng của công ty tour / đối tác chỉ hiện khi chọn đúng khách đó)
+        customerList.SelectedIndexChanged += async (_, _) => await ReloadPromotionsAsync();
+        existingCustomer.CheckedChanged += async (_, _) => await ReloadPromotionsAsync();
         existingCustomer.CheckedChanged += (_, _) =>
         {
             existingPanel.Visible = existingCustomer.Checked;
@@ -241,7 +244,7 @@ public sealed class DlgCreateBooking : DialogBase
             decimal before = 0;
             foreach (var r in picked)
             {
-                sum += (await api.PreviewPriceAsync(r.Id, inDate, outDate, default, code, picked.Count, promoId)).Total;
+                sum += (await api.PreviewPriceAsync(r.Id, inDate, outDate, default, code, picked.Count, promoId, SelectedCustomerId)).Total;
                 before += (await api.PreviewPriceAsync(r.Id, inDate, outDate)).Total;
             }
             if (version != priceVersion) return;
@@ -275,16 +278,41 @@ public sealed class DlgCreateBooking : DialogBase
     private string? VoucherCode => string.IsNullOrWhiteSpace(voucher.Text) ? null : voucher.Text.Trim().ToUpperInvariant();
     private long? PromotionId => (promotion.SelectedItem as Choice<long?>)?.Value;
 
-    /// <summary>Ưu đãi / đơn nhóm của các đợt đang chạy (cùng danh sách web khách thấy), ưu tiên cao trước.</summary>
+    /// <summary>Khách đã chọn trong danh sách (null nếu đang nhập khách mới).</summary>
+    private long? SelectedCustomerId => existingCustomer.Checked && customerList.SelectedItem is Choice<FrontDeskCustomer> c ? c.Value.Id : null;
+    private long? loadedFor = -1;
+
+    private async Task ReloadPromotionsAsync()
+    {
+        if (loadedFor == SelectedCustomerId) return;
+        var keep = PromotionId;
+        await LoadPromotionsAsync();
+        var index = 0;
+        for (var i = 0; i < promotion.Items.Count; i++)
+            if (promotion.Items[i] is Choice<long?> c && c.Value == keep) { index = i; break; }
+        promotion.SelectedIndex = index;
+        if (keep is not null) await RecalcAsync();
+    }
+
+    /// <summary>
+    /// Ưu đãi / đơn nhóm lễ tân chọn được: đợt công khai + đợt nội bộ + giá hợp đồng riêng của khách đang chọn
+    /// (hợp đồng lên đầu, rồi theo mức ưu tiên).
+    /// </summary>
     private async Task LoadPromotionsAsync()
     {
+        var customerId = SelectedCustomerId;
+        loadedFor = customerId;
+        promotion.Items.Clear();
+        promotion.Items.Add(new Choice<long?>("Không dùng khuyến mãi", null));
+        promotion.SelectedIndex = 0;
         try
         {
-            var info = await api.GetJsonAsync("v1/public/hotel-info");
-            foreach (var p in J.Items(info, "promotions").OrderByDescending(p => J.Int(p, "priority")))
+            var list = await api.GetJsonAsync("v1/front-desk/promotions" + (customerId is { } id ? $"?customerId={id}" : ""));
+            foreach (var p in J.Items(list))
             {
                 var type = J.Str(p, "type");
-                var label = $"{J.Str(p, "name")} · {(type == "DON_NHOM" ? $"Đơn nhóm từ {J.Int(p, "min_rooms")} phòng" : "Ưu đãi")}";
+                var tag = J.Bool(p, "partner") ? "Hợp đồng riêng · " : J.Str(p, "scope") == "NOI_BO" ? "Nội bộ · " : "";
+                var label = $"{tag}{J.Str(p, "campaign_name")} · {(type == "DON_NHOM" ? $"Đơn nhóm từ {J.Int(p, "min_rooms")} phòng" : "Ưu đãi")} · {J.Str(p, "discount")}";
                 var gifts = J.Items(p, "gifts").Count;
                 if (gifts > 0) label += $" · {gifts} quà tặng";
                 promotion.Items.Add(new Choice<long?>(label, J.Long(p, "id")));

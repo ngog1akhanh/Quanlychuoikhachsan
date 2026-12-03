@@ -37,6 +37,12 @@ public static class Input
         if (to < from || to.DayNumber - from.DayNumber > 366 || to == DateOnly.MaxValue)
             throw new InvalidArgumentException("Date range must be ordered and no longer than 366 days.");
     }
+    /// <summary>Khoảng ngày cho báo cáo: cho phép nhiều năm (tối đa 10 năm) để xem 2–3 năm dữ liệu.</summary>
+    public static void ReportRange(DateOnly from, DateOnly to)
+    {
+        if (to < from || to.DayNumber - from.DayNumber > 3660 || to == DateOnly.MaxValue)
+            throw new InvalidArgumentException("Khoảng ngày báo cáo phải đúng thứ tự và không quá 10 năm.");
+    }
     public static decimal Round(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 }
 

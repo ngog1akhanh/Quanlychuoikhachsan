@@ -35,8 +35,9 @@ public sealed class RoomsController(HotelDbContext dbContext, IBookingService bo
     [HttpGet("{id:long}/price")]
     [RequirePermission("ROOM_READ")]
     public Task<ActionResult<PricePreviewResponse>> PreviewPrice(long id, [FromQuery] DateOnly checkInDate, [FromQuery] DateOnly checkOutDate,
-        [FromQuery] string? voucherCode, CancellationToken cancellationToken, [FromQuery] int roomCount = 1, [FromQuery] long? promotionId = null)
-        => PreviewPriceCoreAsync(id, checkInDate, checkOutDate, promotionId, voucherCode, roomCount, cancellationToken);
+        [FromQuery] string? voucherCode, CancellationToken cancellationToken, [FromQuery] int roomCount = 1, [FromQuery] long? promotionId = null,
+        [FromQuery] long? customerId = null)
+        => PreviewPriceCoreAsync(id, checkInDate, checkOutDate, promotionId, voucherCode, roomCount, cancellationToken, customerId);
 
     [HttpPost]
     [RequirePermission("ROOM_WRITE")]
@@ -64,7 +65,9 @@ public sealed class RoomsController(HotelDbContext dbContext, IBookingService bo
         return Created($"/v1/rooms/{room.Id}", new RoomResponse(room.Id, $"rooms/{room.Id}", room.MaPhong, room.SoPhong, room.LoaiPhongId, roomType.MaLoaiPhong, room.TrangThai));
     }
 
+    // Báo giá cho nhân viên (App quản lý): được dùng đợt khuyến mãi nội bộ và giá hợp đồng của khách customerId.
     private async Task<ActionResult<PricePreviewResponse>> PreviewPriceCoreAsync(long id, DateOnly checkInDate, DateOnly checkOutDate, long? promotionId,
-        string? voucherCode, int roomCount, CancellationToken cancellationToken)
-        => OkResponse(await bookingService.PreviewPriceAsync(id, checkInDate, checkOutDate, promotionId, voucherCode, roomCount, cancellationToken));
+        string? voucherCode, int roomCount, CancellationToken cancellationToken, long? customerId = null)
+        => OkResponse(await bookingService.PreviewPriceAsync(id, checkInDate, checkOutDate, promotionId, voucherCode, roomCount, cancellationToken,
+            customerId, internalAllowed: true));
 }

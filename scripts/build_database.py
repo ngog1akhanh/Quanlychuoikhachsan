@@ -18,6 +18,7 @@ SOURCES = (
     "add_operational_api_support.sql",
     "add_promotions.sql",          # mục Khuyến mãi: loại khuyến mãi, mã voucher, đơn nhóm, giới hạn lượt
     "add_promotion_campaigns.sql", # đợt khuyến mãi, quà tặng dịch vụ, voucher tặng, khuyến mãi của booking
+    "add_promotion_scope.sql",     # phạm vi đợt (công khai / nội bộ / hợp đồng riêng khách hàng), mức giảm riêng voucher tặng
     "seed_api_permissions.sql",
 )
 # Dữ liệu demo (thứ tự bắt buộc: seed_demo trước).
@@ -29,6 +30,7 @@ DEMO_SEEDS = (
     "seed_bo_sung.sql",   # sự cố, dịch vụ gần đây, ca thu ngân, phiếu hoàn, chính sách giá, nội dung web
     "seed_khuyen_mai.sql",  # voucher và giảm giá đoàn mẫu
     "seed_lich_su_3_nam.sql",  # ~3 năm lịch sử cho báo cáo (sinh bởi scripts/gen_seed_lich_su.py)
+    "seed_lich_su_van_hanh.sql",  # nhân viên, ca làm, buồng phòng, lưu trú, kho, thông báo, nhật ký 3 năm
 )
 # Mốc để test MySQL cắt lấy phần cấu trúc (không dữ liệu demo); đừng đổi nội dung dòng này.
 DEMO_MARKER = "-- ===== DEMO DATA BELOW ====="

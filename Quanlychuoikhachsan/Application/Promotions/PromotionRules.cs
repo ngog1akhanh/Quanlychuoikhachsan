@@ -8,7 +8,9 @@ namespace Quanlychuoikhachsan.Application.Promotions;
 
 /// <summary>Khuyến mãi khách đã chọn cho booking: một hình thức (id chinh_sach_gia), kèm voucher tặng nếu dùng mã riêng.</summary>
 /// <param name="GiftUntil">Voucher tặng: các đêm đến hết ngày này được giảm (không phụ thuộc ngày của đợt).</param>
-public sealed record PromotionChoice(long PolicyId, long? GiftVoucherId = null, DateOnly? GiftUntil = null);
+/// <param name="GiftAdjustType">Mức giảm riêng của voucher tặng (GIAM_% / GIAM_TIEN mỗi đêm); null = theo mức của hình thức.</param>
+public sealed record PromotionChoice(long PolicyId, long? GiftVoucherId = null, DateOnly? GiftUntil = null,
+    string? GiftAdjustType = null, decimal? GiftAdjustValue = null);
 
 /// <summary>
 /// Quy tắc mục Khuyến mãi theo đợt (03/12/2026).
@@ -19,6 +21,8 @@ public sealed record PromotionChoice(long PolicyId, long? GiftVoucherId = null, 
 ///  - Mỗi booking tối đa MỘT hình thức (dat_phong.khuyen_mai_id). Không có hình thức nào tự áp dụng.
 ///  - Hình thức áp dụng được khi: hình thức bật, đợt bật, trong ngày/thứ của đợt, còn lượt.
 ///  - Một lượt = một booking chọn hình thức, trừ booking đã hủy / hết hạn giữ chỗ / no-show.
+///  - Phạm vi đợt: CONG_KHAI (web + quầy) hoặc NOI_BO (chỉ tại quầy, không hiện trên web). Đợt gắn khách hàng
+///    (hợp đồng công ty tour) chỉ áp dụng cho booking của khách đó. Voucher tặng riêng dùng được ở mọi kênh.
 ///    Giới hạn lượt của voucher chỉ tính mã chung (voucher tặng có hạn dùng riêng, mỗi mã 1 lần).
 /// Chính sách có loai_khuyen_mai = null là giá theo mùa / ngày lễ (tab Giá phòng), luôn tự áp dụng.
 /// </summary>
@@ -33,7 +37,42 @@ public static class PromotionRules
     /// <summary>Booking ở các trạng thái này không tính là đã dùng khuyến mãi (trả lại lượt / voucher tặng dùng lại được).</summary>
     public static readonly string[] ReleasedBookingStatuses = ["DA_HUY", "HET_HAN", "NO_SHOW"];
 
+    public const string PublicScope = "CONG_KHAI";
+    public const string InternalScope = "NOI_BO";
+    public static readonly string[] Scopes = [PublicScope, InternalScope];
+
     public static string NormalizeVoucher(string code) => code.Trim().ToUpperInvariant();
+
+    /// <summary>Hình thức khách tự chọn được trên web: không thuộc đợt, hoặc đợt công khai và không dành riêng cho khách nào.</summary>
+    public static bool IsPublic(ChinhSachGia policy)
+        => policy.DotKhuyenMai is null || (policy.DotKhuyenMai.PhamVi == PublicScope && policy.DotKhuyenMai.KhachHangId is null);
+
+    /// <summary>
+    /// Kiểm tra phạm vi đợt: đợt nội bộ chỉ áp dụng tại quầy; đợt gắn khách hàng chỉ cho đúng khách đó.
+    /// customerId null (báo giá khi chưa chọn khách) với đợt gắn khách hàng: báo cần chọn khách.
+    /// </summary>
+    public static void EnsureScope(ChinhSachGia policy, long? customerId, bool internalAllowed)
+    {
+        var campaign = policy.DotKhuyenMai;
+        if (campaign is null) return;
+        if (campaign.PhamVi == InternalScope && !internalAllowed)
+            throw new InvalidArgumentException("Khuyến mãi không tồn tại.");
+        if (campaign.KhachHangId is { } only && only != customerId)
+            throw new InvalidArgumentException(customerId is null
+                ? $"\"{campaign.TenDot}\" là giá hợp đồng riêng: hãy chọn khách hàng (đối tác) trước."
+                : $"\"{campaign.TenDot}\" là giá hợp đồng của khách hàng khác, không áp dụng cho khách này.");
+    }
+
+    /// <summary>Kiểm tra mức giảm riêng của voucher tặng (cả hai null = theo mức của đợt).</summary>
+    public static void ValidateGiftDiscount(string? type, decimal? value)
+    {
+        if (type is null && value is null) return;
+        if (type is null || value is null) throw new InvalidArgumentException("Nhập đủ kiểu giảm và mức giảm riêng của voucher (hoặc để trống cả hai).");
+        Input.OneOf(type, DiscountAdjustments);
+        if (value <= 0) throw new InvalidArgumentException("Mức giảm riêng phải lớn hơn 0.");
+        if (type == "GIAM_%" && value > 100) throw new InvalidArgumentException("Giảm theo % tối đa 100.");
+        if (type == "GIAM_TIEN" && value > 100_000_000) throw new InvalidArgumentException("Mức giảm tiền quá lớn.");
+    }
 
     public static string TypeName(string? type) => type switch { Offer => "Ưu đãi", Voucher => "Voucher", Group => "Đơn nhóm", _ => "Khuyến mãi" };
 
@@ -90,16 +129,20 @@ public static class PromotionRules
     /// Tìm voucher theo mã (không phân biệt hoa thường): mã chung của hình thức Voucher, hoặc mã voucher tặng riêng.
     /// Trả về hình thức Voucher (kèm đợt, thứ, mức giảm) và voucher tặng nếu là mã riêng.
     /// </summary>
-    public static async Task<(ChinhSachGia Policy, VoucherTang? Gift)> FindVoucherAsync(HotelDbContext db, string code, CancellationToken ct)
+    /// <param name="internalAllowed">Đặt tại quầy: được dùng cả mã chung của đợt nội bộ.</param>
+    public static async Task<(ChinhSachGia Policy, VoucherTang? Gift)> FindVoucherAsync(HotelDbContext db, string code, CancellationToken ct,
+        bool internalAllowed = true, long? customerId = null)
     {
         var normalized = NormalizeVoucher(code);
         if (normalized.Length == 0 || normalized.Length > 60) throw new InvalidArgumentException("Mã voucher không hợp lệ.");
         var policy = await LoadPolicyQuery(db).SingleOrDefaultAsync(x => x.MaVoucher == normalized && x.LoaiKhuyenMai == Voucher, ct);
-        if (policy is not null)
+        if (policy is not null && (internalAllowed || IsPublic(policy)))
         {
             if (!IsOpen(policy)) throw new InvalidArgumentException($"Mã voucher \"{normalized}\" đã ngừng áp dụng.");
+            EnsureScope(policy, customerId, internalAllowed);
             return (policy, null);
         }
+        if (policy is not null) throw new InvalidArgumentException($"Mã voucher \"{normalized}\" không tồn tại.");
         var gift = await db.Set<VoucherTang>().AsNoTracking().SingleOrDefaultAsync(x => x.MaVoucher == normalized, ct)
             ?? throw new InvalidArgumentException($"Mã voucher \"{normalized}\" không tồn tại.");
         if (await GiftProblemAsync(db, gift, ct) is { } problem) throw new InvalidArgumentException(problem);
@@ -127,11 +170,13 @@ public static class PromotionRules
     }
 
     /// <summary>Tạo một voucher tặng (chưa SaveChanges). days: hạn dùng tính từ hôm nay.</summary>
+    /// <param name="adjustType">Mức giảm riêng của voucher (GIAM_% / GIAM_TIEN mỗi đêm); null = theo mức của hình thức Voucher.</param>
     public static async Task<VoucherTang> NewGiftAsync(HotelDbContext db, ChinhSachGia voucherPolicy, long? customerId, long? sourceBookingId,
-        string method, string? reason, long? accountId, int days, CancellationToken ct)
+        string method, string? reason, long? accountId, int days, CancellationToken ct, string? adjustType = null, decimal? adjustValue = null)
     {
         if (voucherPolicy.LoaiKhuyenMai != Voucher) throw new InvalidArgumentException("Chỉ tặng được hình thức Voucher của đợt khuyến mãi.");
         if (days is < 1 or > 3650) throw new InvalidArgumentException("Hạn dùng voucher từ 1 đến 3650 ngày.");
+        ValidateGiftDiscount(adjustType, adjustValue);
         var prefix = voucherPolicy.MaVoucher ?? voucherPolicy.DotKhuyenMai?.MaDot ?? voucherPolicy.MaChinhSach;
         var gift = new VoucherTang
         {
@@ -143,6 +188,8 @@ public static class PromotionRules
             LyDo = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
             NgayTang = DateTime.UtcNow,
             HanDung = HotelTime.Today.AddDays(days),
+            KieuGiam = adjustType,
+            GiaTriGiam = adjustValue,
             TaiKhoanTangId = accountId,
             TrangThai = "HOAT_DONG"
         };

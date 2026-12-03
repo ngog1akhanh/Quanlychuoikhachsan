@@ -94,8 +94,8 @@ public sealed class BookingsPage : PageBase
         listLayout.ColumnCount = 2;
         listLayout.RowCount = 1;
         listLayout.BackColor = AppTheme.Background;
-        listLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57));
-        listLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43));
+        listLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
+        listLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
         listLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         // ---- Trái: bộ lọc + lưới + phân trang ----
@@ -104,8 +104,8 @@ public sealed class BookingsPage : PageBase
         // B3: màn hình hẹp thì bộ lọc tự xuống dòng (trước đây không xuống dòng nên nút "Lọc" bị che mất).
         var filters = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = Color.Transparent, Padding = new Padding(0, 0, 0, 6) };
         status.Width = 160;
-        fromDate.Width = 130;
-        toDate.Width = 130;
+        fromDate.Width = 150;
+        toDate.Width = 150;
         var apply = new FlatButton { Text = "Lọc", Size = new Size(70, 36) };
         apply.Click += async (_, _) => { page = 1; await ReloadSafeAsync(); };
         search.Inner.KeyDown += async (_, e) =>
@@ -120,13 +120,14 @@ public sealed class BookingsPage : PageBase
         foreach (Control c in filters.Controls) c.Margin = new Padding(0, c is Label ? 12 : 4, 8, 0);
 
         grid.AutoGenerateColumns = false;
-        grid.AddText("code", "Mã / Đặt lúc", 120).MinimumWidth = 135;
+        // 26/11: giảm bề rộng tối thiểu để không che chữ; hẹp quá thì bảng cuộn ngang (không cắt chữ).
+        grid.AddText("code", "Mã / Đặt lúc", 115).MinimumWidth = 115;
         grid.Columns["code"]!.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         grid.Columns["code"]!.SortMode = DataGridViewColumnSortMode.Programmatic;
         grid.Columns["code"]!.HeaderCell.ToolTipText = "Sắp theo thời điểm khách đặt phòng (bấm để đảo chiều)";
         grid.AddText("guest", "Khách", 120).DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         grid.AddText("rooms", "Phòng", 60);
-        grid.AddText("in", "Nhận", 105, "dd/MM/yyyy\nHH:mm").MinimumWidth = 105;
+        grid.AddText("in", "Nhận", 92, "dd/MM/yyyy\nHH:mm").MinimumWidth = 92;
         grid.Columns["in"]!.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         grid.Columns["in"]!.SortMode = DataGridViewColumnSortMode.Programmatic;
         grid.Columns["in"]!.HeaderCell.ToolTipText = "Sắp theo ngày nhận phòng (bấm để đảo chiều)";
@@ -148,11 +149,12 @@ public sealed class BookingsPage : PageBase
             }
             finally { changingOrder = false; }
         };
-        grid.AddText("out", "Trả", 105, "dd/MM/yyyy\nHH:mm").MinimumWidth = 105;
+        grid.AddText("out", "Trả", 92, "dd/MM/yyyy\nHH:mm").MinimumWidth = 92;
         grid.Columns["out"]!.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-        grid.AddText("total", "Tổng tiền", 80, "#,0", DataGridViewContentAlignment.MiddleRight);
-        grid.AddText("channel", "Kênh", 60);
-        grid.AddStatus("status", "Trạng thái", v => StatusStyles.ForBooking(v as string), 95);
+        grid.AddText("total", "Tổng tiền", 90, "#,0", DataGridViewContentAlignment.MiddleRight).MinimumWidth = 90;
+        grid.AddText("channel", "Kênh", 75).MinimumWidth = 75;
+        grid.AddStatus("status", "Trạng thái", v => StatusStyles.ForBooking(v as string), 110).MinimumWidth = 110;
+        grid.ScrollBars = ScrollBars.Both;
         grid.SelectionChanged += async (_, _) => await OnSelectionChangedAsync();
         // Bấm đúp một dòng: mở trang chi tiết booking (cửa sổ lớn, có đủ nút thao tác).
         grid.CellDoubleClick += async (_, e) => { if (e.RowIndex >= 0) await OpenDetailPageAsync(e.RowIndex); };
@@ -237,6 +239,9 @@ public sealed class BookingsPage : PageBase
         DateOnly? fromD = fromDate.Checked ? DateOnly.FromDateTime(fromDate.Value) : null;
         DateOnly? toD = toDate.Checked ? DateOnly.FromDateTime(toDate.Value) : null;
         var result = await Api.SearchBookingsAsync(search.Text, st, fromD, toD, page, PageSize, sortBy: sortBy, descending: sortDescending);
+        // Trang đã bị đóng (chuyển menu) khi đang chờ API → FrmMain đã Dispose trang, bảng không còn cột:
+        // dừng lại thay vì ném "No row can be added to a DataGridView control that does not have columns".
+        if (Gone(grid)) return;
         rows = result.Items;
         total = result.Total;
         var pages = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
@@ -262,7 +267,7 @@ public sealed class BookingsPage : PageBase
             grid.CurrentCell = grid.Rows[index].Cells[0];
             await ShowDetailAsync(rows[index].Id);
         }
-        else if (rows.Count == 0)
+        else if (rows.Count == 0 && !IsDisposed)
         {
             detail.ShowMessage("Không có booking phù hợp bộ lọc.");
         }
@@ -278,7 +283,15 @@ public sealed class BookingsPage : PageBase
         catch (ApiException ex) { detail.ShowMessage(ex.Message); }
     }
 
-    private async Task ShowDetailAsync(long id) => detail.SetDetail(await Api.GetBookingDetailAsync(id));
+    private async Task ShowDetailAsync(long id)
+    {
+        var d = await Api.GetBookingDetailAsync(id);
+        if (IsDisposed || detail.IsDisposed) return;
+        detail.SetDetail(d);
+    }
+
+    /// <summary>Trang/bảng đã bị hủy hoặc chưa có cột (sau await).</summary>
+    private bool Gone(DataGridView g) => IsDisposed || Disposing || g.IsDisposed || g.ColumnCount == 0;
 
     private async Task OpenDetailPageAsync(int rowIndex)
     {
@@ -327,7 +340,9 @@ public sealed class BookingsPage : PageBase
     // ---------------- Yêu cầu hủy ----------------
     private async Task LoadCancelsAsync()
     {
-        cancels = await Api.GetCancellationRequestsAsync(onlyPending.Checked ? "CHO_DUYET" : null);
+        var list = await Api.GetCancellationRequestsAsync(onlyPending.Checked ? "CHO_DUYET" : null);
+        if (Gone(cancelGrid)) return;
+        cancels = list;
         cancelGrid.Rows.Clear();
         foreach (var c in cancels)
             cancelGrid.Rows.Add(c.RequestedAt.ToString("dd/MM HH:mm"), c.BookingCode, c.CustomerName, c.Reason,
@@ -408,6 +423,7 @@ public sealed class BookingsPage : PageBase
     private async Task ReloadSafeAsync()
     {
         try { await LoadDataAsync(); }
-        catch (ApiException ex) { Ui.Error(FindForm(), ex.Message); }
+        catch (ApiException ex) { if (!IsDisposed) Ui.Error(FindForm(), ex.Message); }
+        catch (Exception) when (IsDisposed || Disposing) { }
     }
 }

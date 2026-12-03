@@ -65,7 +65,8 @@ def q(s: str) -> str:
 def customers(n=180):
     rows, used = [], set()
     for i in range(1, n + 1):
-        if rnd.random() < 0.1:
+        foreign = rnd.random() < 0.1
+        if foreign:
             name = rnd.choice(FOREIGN)
             gender = "NU" if name.split()[0] in ("Sarah", "Emma", "Sophie", "Yuki", "Park", "Olivia", "Mia", "Wang") else "NAM"
         else:
@@ -78,7 +79,8 @@ def customers(n=180):
         slug = ".".join(reversed(name.lower().translate(NO_ACCENT).replace("-", "").split()[-2:]))
         email = f"{slug}{i}@gmail.com" if rnd.random() < 0.75 else None
         birth = f"{rnd.randint(1965, 2003)}-{rnd.randint(1, 12):02d}-{rnd.randint(1, 28):02d}"
-        rows.append((i, name, gender, birth, phone, email, rnd.choice(TINH)))
+        doc = ("B" + "".join(str(rnd.randrange(10)) for _ in range(7))) if foreign else ("0" + str(rnd.randint(1, 96)).zfill(2) + "".join(str(rnd.randrange(10)) for _ in range(9)))
+        rows.append((i, name, gender, birth, phone, email, rnd.choice(TINH), doc))
     return rows
 
 
@@ -160,6 +162,14 @@ def main():
                 n += 1; svc_rows.append(f"({k},{n},'ROOM_SERVICE',{rnd.randint(1, 3)},{rnd.randrange(nights)},20)")
             if rnd.random() < 0.08:
                 n += 1; svc_rows.append(f"({k},{n},'THUE_XE_MAY',{rnd.randint(1, nights)},{rnd.randrange(nights)},9)")
+            if rnd.random() < 0.15:
+                n += 1; svc_rows.append(f"({k},{n},'GYM',{rnd.randint(1, 2 * nights)},{rnd.randrange(nights)},17)")
+            if rnd.random() < 0.22:
+                n += 1; svc_rows.append(f"({k},{n},'MINIBAR',{rnd.randint(1, 4)},{rnd.randrange(nights)},21)")
+            if rnd.random() < 0.12:
+                n += 1; svc_rows.append(f"({k},{n},'AN_TOI',{rnd.randint(1, 4)},{rnd.randrange(nights)},19)")
+            if rnd.random() < 0.06:
+                n += 1; svc_rows.append(f"({k},{n},'TOUR_TP',{rnd.randint(1, 4)},{rnd.randrange(nights)},8)")
 
     def chunks(rows, size=400):
         for i in range(0, len(rows), size):
@@ -170,8 +180,8 @@ def main():
         for score, texts in REVIEWS.items() for i, text in enumerate(texts))
 
     parts = [HEADER]
-    parts.append("INSERT INTO _ls_kh (n, ho_ten, gioi_tinh, ngay_sinh, sdt, email, dia_chi) VALUES\n" + ",\n".join(
-        f"({i},{q(name)},'{g}','{b}','{p}',{q(e) if e else 'NULL'},{q(a)})" for i, name, g, b, p, e, a in cust) + ";")
+    parts.append("INSERT INTO _ls_kh (n, ho_ten, gioi_tinh, ngay_sinh, sdt, email, dia_chi, giay_to) VALUES\n" + ",\n".join(
+        f"({i},{q(name)},'{g}','{b}','{p}',{q(e) if e else 'NULL'},{q(a)},'{d}')" for i, name, g, b, p, e, a, d in cust) + ";")
     for ch in chunks(bk_rows):
         parts.append("INSERT INTO _ls_bk (k, off, nights, r, st, kenh, cust, lead_days, nv, pt, promo, late, rv, rv_room, rv_svc, rv_text, rv_reply) VALUES\n" + ",\n".join(ch) + ";")
     for ch in chunks(room_rows, 800):
@@ -191,8 +201,9 @@ HEADER = r"""-- ============================================================
 -- cũng có đủ 3 năm gần nhất. Mùa cao điểm (Tết, hè, cuối năm) đông khách hơn, năm sau doanh thu cao hơn năm trước.
 -- Booking trùng phòng/ngày với dữ liệu demo sẵn có sẽ được bỏ qua.
 -- Gồm: ~180 khách mới; booking đã trả phòng (giá từng đêm, hóa đơn phòng + VAT, thanh toán), một ít hủy (hoàn cọc) và
--- không đến; hóa đơn dịch vụ; đánh giá + phản hồi; phiếu nhập hàng hằng tháng (chỉ phiếu + chi tiết, KHÔNG đổi tồn kho);
--- các đợt khuyến mãi đã kết thúc (Tết, hè) và booking đã dùng khuyến mãi.
+-- không đến; booking đặt qua web có cọc 30% trừ vào hóa đơn; hóa đơn dịch vụ; đánh giá + phản hồi; tài khoản web của khách;
+-- các đợt khuyến mãi đã kết thúc (Tết, hè: ưu đãi + voucher), voucher tặng (tự động / bồi thường) và lượt dùng.
+-- Nhân viên, ca làm, buồng phòng, kho, thông báo, nhật ký... nằm ở seed_lich_su_van_hanh.sql (chạy ngay sau file này).
 -- ============================================================
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET time_zone = '+00:00';
@@ -201,12 +212,13 @@ SET SQL_BIG_SELECTS = 1;
 SET @ls_today = DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR);
 SET @ls_base = DATE_SUB(DATE_FORMAT(@ls_today, '%Y-%m-01'), INTERVAL 36 MONTH);
 
-DROP TABLE IF EXISTS _ls_kh, _ls_bk, _ls_bkr, _ls_sv, _ls_night, _ls_num, _ls_rv, _ls_km, _ls_trung, _ls_pn, _ls_pn_line;
-CREATE TABLE _ls_kh (n INT PRIMARY KEY, ho_ten VARCHAR(120), gioi_tinh VARCHAR(20), ngay_sinh DATE, sdt VARCHAR(20), email VARCHAR(150), dia_chi VARCHAR(255))
+DROP TABLE IF EXISTS _ls_kh, _ls_bk, _ls_bkr, _ls_sv, _ls_night, _ls_num, _ls_rv, _ls_km, _ls_trung, _ls_gift, _ls_gift_pick, _ls_doan;
+CREATE TABLE _ls_kh (n INT PRIMARY KEY, ho_ten VARCHAR(120), gioi_tinh VARCHAR(20), ngay_sinh DATE, sdt VARCHAR(20), email VARCHAR(150), dia_chi VARCHAR(255), giay_to VARCHAR(40))
     ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 CREATE TABLE _ls_bk (k INT PRIMARY KEY, off INT, nights INT, r DOUBLE, st VARCHAR(20), kenh VARCHAR(20), cust INT, lead_days INT,
     nv VARCHAR(20), pt VARCHAR(30), promo TINYINT, late TINYINT, rv TINYINT, rv_room TINYINT, rv_svc TINYINT, rv_text INT, rv_reply TINYINT,
     ngay_nhan DATE NULL, keep_it TINYINT DEFAULT 0, dp_id BIGINT NULL, km_id BIGINT NULL, km_pct DECIMAL(5,2) DEFAULT 0,
+    km_loai VARCHAR(20) NULL, gift_k INT NULL, tour TINYINT DEFAULT 0,
     KEY (dp_id)) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 CREATE TABLE _ls_bkr (k INT, room_stt INT, adults INT, kids INT, phong_id BIGINT NULL, ct_id BIGINT NULL, PRIMARY KEY (k, room_stt))
     ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
@@ -215,11 +227,30 @@ CREATE TABLE _ls_sv (k INT, n INT, dv VARCHAR(40), qty DECIMAL(12,2), day_idx IN
 """
 
 BODY = r"""
--- 1. Khách hàng mới -------------------------------------------------------------------------------------------
-INSERT IGNORE INTO khach_hang (ma_khach_hang, ho_ten, gioi_tinh, ngay_sinh, so_dien_thoai, email, dia_chi, created_at, updated_at)
-SELECT CONCAT('KHLS', LPAD(n, 3, '0')), ho_ten, gioi_tinh, ngay_sinh, sdt, email, dia_chi,
+-- 1. Dịch vụ bổ sung + khách hàng mới (CCCD / hộ chiếu) + tài khoản web cho 1/3 khách có email (mật khẩu 12345) ------
+INSERT IGNORE INTO dich_vu (ma_dich_vu, ten_dich_vu, nhom_dich_vu, don_vi_tinh, don_gia, mo_ta, trang_thai) VALUES
+('GYM', 'Phòng gym', 'Thể thao', 'lượt', 50000, 'Sử dụng phòng gym 06:00–22:00', 'HOAT_DONG'),
+('MINIBAR', 'Minibar trong phòng', 'Ăn uống', 'món', 35000, 'Đồ uống, snack trong tủ lạnh phòng', 'HOAT_DONG'),
+('AN_TOI', 'Set ăn tối nhà hàng', 'Ăn uống', 'suất', 250000, 'Set menu Á / Âu tại nhà hàng', 'HOAT_DONG'),
+('TOUR_TP', 'Tour tham quan thành phố', 'Du lịch', 'khách', 450000, 'Tour nửa ngày có hướng dẫn viên', 'HOAT_DONG');
+
+INSERT IGNORE INTO khach_hang (ma_khach_hang, ho_ten, gioi_tinh, ngay_sinh, so_dien_thoai, email, cccd_ho_chieu, dia_chi, created_at, updated_at)
+SELECT CONCAT('KHLS', LPAD(n, 3, '0')), ho_ten, gioi_tinh, ngay_sinh, sdt, email, giay_to, dia_chi,
        DATE_ADD(@ls_base, INTERVAL n * 5 DAY), DATE_ADD(@ls_base, INTERVAL n * 5 DAY)
 FROM _ls_kh;
+-- Khách demo cũ chưa có giấy tờ: bổ sung CCCD để màn hình lưu trú có dữ liệu.
+UPDATE khach_hang SET cccd_ho_chieu = CONCAT('0790', LPAD(id * 7919 % 100000000, 8, '0')) WHERE id > 0 AND cccd_ho_chieu IS NULL;
+
+SET @ls_hash = (SELECT tk.mat_khau_hash FROM tai_khoan tk JOIN khach_hang kh ON kh.tai_khoan_id = tk.id ORDER BY tk.id LIMIT 1);
+INSERT IGNORE INTO tai_khoan (email, so_dien_thoai, mat_khau_hash, loai_tai_khoan, trang_thai, email_da_xac_thuc, lan_dang_nhap_cuoi, created_at, updated_at)
+SELECT k.email, k.sdt, @ls_hash, 'KHACH_HANG', 'HOAT_DONG', 1, DATE_SUB(UTC_TIMESTAMP(), INTERVAL k.n % 90 DAY),
+       DATE_ADD(@ls_base, INTERVAL k.n * 5 DAY), DATE_ADD(@ls_base, INTERVAL k.n * 5 DAY)
+FROM _ls_kh k
+WHERE k.email IS NOT NULL AND k.n % 3 = 0 AND @ls_hash IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM tai_khoan t WHERE t.email = k.email);
+UPDATE khach_hang kh JOIN tai_khoan tk ON tk.email = kh.email AND tk.loai_tai_khoan = 'KHACH_HANG'
+SET kh.tai_khoan_id = tk.id
+WHERE kh.id > 0 AND kh.ma_khach_hang LIKE 'KHLS%' AND kh.tai_khoan_id IS NULL;
 
 -- 2. Quy ngày thật, lọc theo mùa + tăng trưởng, bỏ phần chưa tới và booking trùng phòng với dữ liệu sẵn có ---------
 UPDATE _ls_bk SET ngay_nhan = DATE_ADD(@ls_base, INTERVAL off DAY);
@@ -275,12 +306,79 @@ INSERT INTO qua_tang_khuyen_mai (chinh_sach_gia_id, dich_vu_id, cach_tinh, so_lu
 SELECT c.id, s.id, 'MOI_KHACH_MOI_DEM', 1, NULL
 FROM _ls_km k JOIN chinh_sach_gia c ON c.ma_chinh_sach = CONCAT('LS_', k.ma, '_UD') JOIN dich_vu s ON s.ma_dich_vu = 'AN_SANG'
 WHERE NOT EXISTS (SELECT 1 FROM qua_tang_khuyen_mai g WHERE g.chinh_sach_gia_id = c.id);
--- Booking đã trả phòng, có chọn khuyến mãi, nhận phòng trong đợt -> dùng ưu đãi của đợt.
+-- Hình thức Voucher của mỗi đợt: mã chung = mã đợt (vd HE2025), giảm cao hơn ưu đãi 8%, 150 lượt,
+-- ở từ 3 đêm được tặng voucher riêng dùng trong 90 ngày.
+INSERT INTO chinh_sach_gia (ma_chinh_sach, ten_chinh_sach, tu_ngay, den_ngay, muc_uu_tien, mo_ta, trang_thai, loai_khuyen_mai, ma_voucher,
+                            so_luot_toi_da, dot_khuyen_mai_id, voucher_tang_khi_o_tu_dem, han_voucher_tang_ngay)
+SELECT CONCAT('LS_', k.ma, '_VC'), CONCAT(k.ten, ' · Voucher'), k.tu, k.den, 10, CONCAT('Nhập mã ', k.ma, ' giảm ', k.pct + 8, '% tiền phòng.'),
+       'HOAT_DONG', 'VOUCHER', k.ma, 150, d.id, 3, 90
+FROM _ls_km k JOIN dot_khuyen_mai d ON d.ma_dot = CONCAT('LS_', k.ma)
+WHERE NOT EXISTS (SELECT 1 FROM chinh_sach_gia c WHERE c.ma_chinh_sach = CONCAT('LS_', k.ma, '_VC'))
+  AND NOT EXISTS (SELECT 1 FROM chinh_sach_gia c WHERE c.ma_voucher = k.ma);
+INSERT IGNORE INTO chinh_sach_gia_thu (chinh_sach_gia_id, thu)
+SELECT c.id, t.thu FROM chinh_sach_gia c
+JOIN (SELECT 1 AS thu UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7) t
+WHERE c.ma_chinh_sach LIKE 'LS\_%\_VC';
+INSERT INTO chi_tiet_chinh_sach_gia (chinh_sach_gia_id, loai_phong_id, kieu_dieu_chinh, gia_tri)
+SELECT c.id, l.id, 'GIAM_%', k.pct + 8
+FROM _ls_km k JOIN chinh_sach_gia c ON c.ma_chinh_sach = CONCAT('LS_', k.ma, '_VC') JOIN loai_phong l
+WHERE NOT EXISTS (SELECT 1 FROM chi_tiet_chinh_sach_gia d WHERE d.chinh_sach_gia_id = c.id AND d.loai_phong_id = l.id);
+
+-- Đoàn của công ty tour (giá hợp đồng nội bộ trong seed_khuyen_mai.sql): các đoàn từ 3 phòng là khách đối tác,
+-- đặt qua điện thoại / email. Đoàn 4 phòng sau ngày ký hợp đồng Biển Xanh thuộc Biển Xanh, còn lại thuộc Sao Việt.
+CREATE TABLE _ls_doan (k INT PRIMARY KEY, so_phong INT) ENGINE = InnoDB;
+INSERT INTO _ls_doan SELECT k, COUNT(*) FROM _ls_bkr GROUP BY k HAVING COUNT(*) >= 3;
+UPDATE _ls_bk b
+JOIN _ls_doan g ON g.k = b.k
+JOIN dot_khuyen_mai d ON d.ma_dot = IF(g.so_phong >= 4 AND b.ngay_nhan >= (SELECT tu_ngay FROM dot_khuyen_mai WHERE ma_dot = 'HD_BIENXANH'), 'HD_BIENXANH', 'HD_SAOVIET')
+JOIN chinh_sach_gia c ON c.dot_khuyen_mai_id = d.id AND c.loai_khuyen_mai = 'DON_NHOM'
+SET b.km_id = c.id, b.km_pct = (SELECT MAX(x.gia_tri) FROM chi_tiet_chinh_sach_gia x WHERE x.chinh_sach_gia_id = c.id),
+    b.km_loai = 'DON_NHOM', b.tour = IF(d.ma_dot = 'HD_BIENXANH', 2, 1), b.kenh = 'DIEN_THOAI', b.rv = 0
+WHERE b.st = 'DA_TRA' AND b.ngay_nhan BETWEEN d.tu_ngay AND d.den_ngay;
+DROP TABLE _ls_doan;
+
+-- Booking đã trả phòng, có chọn khuyến mãi, nhận phòng trong đợt: 3/4 chọn Ưu đãi (kèm buffet sáng), 1/4 nhập mã Voucher.
 UPDATE _ls_bk b
 JOIN _ls_km k ON b.ngay_nhan BETWEEN k.tu AND k.den
-JOIN chinh_sach_gia c ON c.ma_chinh_sach = CONCAT('LS_', k.ma, '_UD')
-SET b.km_id = c.id, b.km_pct = k.pct
-WHERE b.promo = 1 AND b.st = 'DA_TRA';
+JOIN chinh_sach_gia c ON c.ma_chinh_sach = CONCAT('LS_', k.ma, IF(b.k % 4 = 0, '_VC', '_UD'))
+SET b.km_id = c.id, b.km_pct = k.pct + IF(b.k % 4 = 0, 8, 0), b.km_loai = IF(b.k % 4 = 0, 'VOUCHER', 'UU_DAI')
+WHERE b.promo = 1 AND b.st = 'DA_TRA' AND b.km_id IS NULL;
+
+-- Voucher tặng tự động: booking dùng khuyến mãi của đợt và ở từ 3 đêm -> 1 voucher riêng (giảm như Voucher, hạn 90 ngày).
+CREATE TABLE _ls_gift (k_src INT PRIMARY KEY, cust INT, vc_id BIGINT, pct DECIMAL(5,2), ma VARCHAR(60), ngay_tang DATETIME, han DATE,
+                       cach VARCHAR(20), ly_do VARCHAR(500), kieu VARCHAR(20) NULL, gia_tri DECIMAL(15,2) NULL, k_use INT NULL, gift_id BIGINT NULL)
+    ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+INSERT INTO _ls_gift (k_src, cust, vc_id, pct, ma, ngay_tang, han, cach, ly_do)
+SELECT b.k, b.cust, vc.id, k.pct + 8, CONCAT(k.ma, '-', UPPER(SUBSTRING(MD5(CONCAT('ls', b.k)), 1, 5))),
+       TIMESTAMP(DATE_ADD(b.ngay_nhan, INTERVAL b.nights DAY), '05:10:00'), DATE_ADD(DATE_ADD(b.ngay_nhan, INTERVAL b.nights DAY), INTERVAL 90 DAY),
+       'TU_DONG', CONCAT('Tặng khi lưu trú ', b.nights, ' đêm trong đợt ', k.ten)
+FROM _ls_bk b
+JOIN _ls_km k ON b.ngay_nhan BETWEEN k.tu AND k.den
+JOIN chinh_sach_gia vc ON vc.ma_chinh_sach = CONCAT('LS_', k.ma, '_VC')
+WHERE b.km_loai IN ('UU_DAI', 'VOUCHER') AND b.nights >= 3;
+-- Voucher bồi thường (tặng tay) thuộc đợt nội bộ "Bồi thường": khách đánh giá thấp (≤ 3 điểm), mức giảm riêng từng voucher
+-- (15–30% / đêm, hoặc 200.000–300.000đ / đêm).
+INSERT IGNORE INTO _ls_gift (k_src, cust, vc_id, pct, ma, ngay_tang, han, cach, ly_do, kieu, gia_tri)
+SELECT b.k, b.cust, vc.id, IF(b.k % 5 IN (0, 2), ELT(1 + b.k % 3, 20, 30, 15), 0), CONCAT('BOI_THUONG-', UPPER(SUBSTRING(MD5(CONCAT('bt', b.k)), 1, 5))),
+       TIMESTAMP(DATE_ADD(b.ngay_nhan, INTERVAL b.nights + 2 DAY), '03:00:00'), DATE_ADD(DATE_ADD(b.ngay_nhan, INTERVAL b.nights + 2 DAY), INTERVAL 90 DAY),
+       'THU_CONG', ELT(1 + b.k % 3, 'Bồi thường: phòng chưa sạch khi nhận', 'Bồi thường: nhận phòng phải chờ lâu', 'Bồi thường: điều hòa hỏng trong đêm'),
+       IF(b.k % 5 IN (0, 2), 'GIAM_%', 'GIAM_TIEN'), IF(b.k % 5 IN (0, 2), ELT(1 + b.k % 3, 20, 30, 15), IF(b.k % 3 = 0, 300000, 200000))
+FROM _ls_bk b
+JOIN chinh_sach_gia vc ON vc.ma_chinh_sach = 'BOI_THUONG_VC'
+WHERE b.st = 'DA_TRA' AND b.rv BETWEEN 1 AND 3 AND b.k % 2 = 0;
+-- Lượt dùng voucher tặng: booking kế tiếp của cùng khách, nhận phòng trong hạn, chưa dùng khuyến mãi khác.
+UPDATE _ls_gift g
+SET g.k_use = (SELECT MIN(b.k) FROM _ls_bk b
+               WHERE b.cust = g.cust AND b.st = 'DA_TRA' AND b.km_id IS NULL
+                 AND b.ngay_nhan > DATE(g.ngay_tang) + INTERVAL 1 DAY AND b.ngay_nhan <= g.han)
+WHERE g.k_src > 0 AND g.k_src % 5 IN (0, 2);  -- khoảng 40% voucher được dùng, phần còn lại hết hạn / còn hạn
+CREATE TABLE _ls_gift_pick (k_use INT PRIMARY KEY, k_src INT) ENGINE = InnoDB;
+INSERT INTO _ls_gift_pick SELECT k_use, MIN(k_src) FROM _ls_gift WHERE k_use IS NOT NULL GROUP BY k_use;
+UPDATE _ls_gift g JOIN _ls_gift_pick p ON p.k_use = g.k_use SET g.k_use = NULL WHERE g.k_src > 0 AND p.k_src <> g.k_src;
+DROP TABLE _ls_gift_pick;
+UPDATE _ls_bk b JOIN _ls_gift g ON g.k_use = b.k
+SET b.km_id = g.vc_id, b.km_pct = g.pct, b.km_loai = 'VOUCHER', b.gift_k = g.k_src
+WHERE b.k > 0;
 
 -- 4. Đặt phòng -------------------------------------------------------------------------------------------------
 INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai,
@@ -293,9 +391,31 @@ SELECT CONCAT('LS-', LPAD(b.k, 5, '0')), kh.id,
        TIMESTAMP(DATE_SUB(b.ngay_nhan, INTERVAL b.lead_days DAY), MAKETIME(b.k % 6, (b.k * 7) % 60, 0)),
        TIMESTAMP(DATE_ADD(b.ngay_nhan, INTERVAL b.nights DAY), '05:00:00')
 FROM _ls_bk b
-JOIN (SELECT id, ho_ten, so_dien_thoai, email, ROW_NUMBER() OVER (ORDER BY id) - 1 AS stt FROM khach_hang) kh
-  ON kh.stt = b.cust % (SELECT COUNT(*) FROM khach_hang);
+JOIN (SELECT id, ho_ten, so_dien_thoai, email, ROW_NUMBER() OVER (ORDER BY id) - 1 AS stt FROM khach_hang WHERE ma_khach_hang NOT LIKE 'KHTOUR%') kh
+  ON kh.stt = b.cust % (SELECT COUNT(*) FROM khach_hang WHERE ma_khach_hang NOT LIKE 'KHTOUR%');
 UPDATE _ls_bk b JOIN dat_phong d ON d.ma_dat_phong = CONCAT('LS-', LPAD(b.k, 5, '0')) SET b.dp_id = d.id;
+-- Đoàn của công ty tour: khách đặt là công ty, người liên hệ là hướng dẫn viên
+UPDATE dat_phong d JOIN _ls_bk b ON b.dp_id = d.id
+JOIN khach_hang kh ON kh.ma_khach_hang = IF(b.tour = 2, 'KHTOUR02', 'KHTOUR01')
+SET d.khach_hang_id = kh.id, d.contact_name = CONCAT('HDV ', ELT(1 + b.k % 4, 'Trần Minh Tuấn', 'Lê Ngọc Hân', 'Phạm Quang Huy', 'Đỗ Thùy Linh'), ' – ', kh.ho_ten),
+    d.contact_phone = kh.so_dien_thoai, d.contact_email = kh.email,
+    d.yeu_cau_dac_biet = CONCAT('Đoàn tour ', IF(b.tour = 2, 'Biển Xanh', 'Sao Việt'), ' – giá hợp đồng, xếp phòng gần nhau')
+WHERE d.id > 0 AND b.tour > 0;
+-- Booking đặt qua web của khách có tài khoản: ghi tài khoản tạo
+UPDATE dat_phong d JOIN khach_hang kh ON kh.id = d.khach_hang_id
+SET d.tai_khoan_tao_id = kh.tai_khoan_id
+WHERE d.id > 0 AND d.ma_dat_phong LIKE 'LS-%' AND d.kenh_dat = 'WEB' AND kh.tai_khoan_id IS NOT NULL;
+
+INSERT IGNORE INTO voucher_tang (ma_voucher, chinh_sach_gia_id, khach_hang_id, dat_phong_nguon_id, cach_tang, ly_do, ngay_tang, han_dung,
+                                 kieu_giam, gia_tri_giam, tai_khoan_tang_id, dat_phong_su_dung_id, trang_thai)
+SELECT g.ma, g.vc_id, src.khach_hang_id, src.id, g.cach, g.ly_do, g.ngay_tang, g.han, g.kieu, g.gia_tri,
+       IF(g.cach = 'THU_CONG', (SELECT nv.tai_khoan_id FROM nhan_vien nv WHERE nv.ma_nhan_vien = 'NV003'), NULL),
+       (SELECT u.dp_id FROM _ls_bk u WHERE u.k = g.k_use), 'HOAT_DONG'
+FROM _ls_gift g JOIN _ls_bk sb ON sb.k = g.k_src JOIN dat_phong src ON src.id = sb.dp_id
+WHERE g.ngay_tang < UTC_TIMESTAMP();
+UPDATE dat_phong d JOIN voucher_tang v ON v.dat_phong_su_dung_id = d.id
+SET d.voucher_tang_id = v.id
+WHERE d.id > 0 AND d.ma_dat_phong LIKE 'LS-%';
 
 INSERT INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, nhan_phong_luc, tra_phong_luc, trang_thai)
 SELECT b.dp_id, r.phong_id, LEAST(r.adults, l.so_nguoi_lon_toi_da), LEAST(r.kids, GREATEST(l.so_tre_em_toi_da, 0)), 0,
@@ -341,13 +461,15 @@ INSERT INTO lich_su_trang_thai_dat_phong (dat_phong_id, trang_thai_cu, trang_tha
 SELECT d.id, NULL, 'BOOKED', 'Tạo đặt phòng', d.ngay_dat FROM dat_phong d JOIN _ls_bk b ON b.dp_id = d.id
 WHERE NOT EXISTS (SELECT 1 FROM lich_su_trang_thai_dat_phong h WHERE h.dat_phong_id = d.id);
 INSERT INTO lich_su_trang_thai_dat_phong (dat_phong_id, trang_thai_cu, trang_thai_moi, ly_do, created_at)
-SELECT d.id, 'BOOKED', 'DANG_O', 'Nhận phòng', TIMESTAMP(b.ngay_nhan, '07:30:00') FROM dat_phong d JOIN _ls_bk b ON b.dp_id = d.id WHERE b.st = 'DA_TRA'
+SELECT x.* FROM (
+SELECT d.id, 'BOOKED' AS cu, 'DANG_O' AS moi, 'Nhận phòng' AS ly_do, TIMESTAMP(b.ngay_nhan, '07:30:00') AS luc FROM dat_phong d JOIN _ls_bk b ON b.dp_id = d.id WHERE b.st = 'DA_TRA'
 UNION ALL
 SELECT d.id, 'DANG_O', 'DA_TRA', 'Trả phòng', d.du_kien_tra FROM dat_phong d JOIN _ls_bk b ON b.dp_id = d.id WHERE b.st = 'DA_TRA'
 UNION ALL
 SELECT d.id, 'BOOKED', b.st, IF(b.st = 'DA_HUY', 'Khách hủy đặt phòng', 'Khách không đến nhận phòng'),
        IF(b.st = 'DA_HUY', DATE_SUB(d.du_kien_nhan, INTERVAL 1 + b.k % 5 DAY), DATE_ADD(d.du_kien_nhan, INTERVAL 17 HOUR))
-FROM dat_phong d JOIN _ls_bk b ON b.dp_id = d.id WHERE b.st <> 'DA_TRA';
+FROM dat_phong d JOIN _ls_bk b ON b.dp_id = d.id WHERE b.st <> 'DA_TRA') x
+WHERE NOT EXISTS (SELECT 1 FROM lich_su_trang_thai_dat_phong h WHERE h.dat_phong_id = x.id AND h.trang_thai_moi = x.moi);
 
 -- 6. Hóa đơn phòng + thanh toán (booking đã trả phòng) ------------------------------------------------------------
 INSERT IGNORE INTO hoa_don_phong (ma_hoa_don, dat_phong_id, nhan_vien_lap_id, ngay_lap, tien_phong, tien_phu_thu, tien_boi_thuong, tien_thue, tong_tien, trang_thai)
@@ -381,9 +503,23 @@ SELECT h.id, 'THUE', 'VAT 10%', 1, h.tien_thue, h.tien_thue
 FROM hoa_don_phong h WHERE h.ma_hoa_don LIKE 'HD-LS-%' AND h.tien_thue > 0
   AND NOT EXISTS (SELECT 1 FROM chi_tiet_hoa_don_phong y WHERE y.hoa_don_phong_id = h.id AND y.loai_dong = 'THUE');
 
+-- Đặt qua web: cọc 30% lúc đặt (chuyển khoản / VietQR), cấn trừ vào hóa đơn khi trả phòng.
+INSERT IGNORE INTO phieu_coc (ma_phieu_coc, dat_phong_id, nhan_vien_xac_nhan_id, phuong_thuc_id, so_tien, cong_thanh_toan, ma_giao_dich, thoi_gian_coc, trang_thai, ghi_chu)
+SELECT CONCAT('PC-LS-', LPAD(b.k, 5, '0')), d.id, NULL, pt.id, GREATEST(ROUND(d.tong_tien_du_kien * 0.3, -4), 100000),
+       IF(b.k % 3 = 0, 'VIETQR', 'MANUAL'), CONCAT('COC', LPAD(d.id, 8, '0')), DATE_ADD(d.ngay_dat, INTERVAL 15 MINUTE), 'DA_THANH_TOAN', 'Cọc 30% khi đặt online'
+FROM _ls_bk b JOIN dat_phong d ON d.id = b.dp_id JOIN phuong_thuc_thanh_toan pt ON pt.ma_phuong_thuc = IF(b.k % 3 = 0, 'VIETQR', 'CHUYEN_KHOAN')
+WHERE b.st = 'DA_TRA' AND b.kenh = 'WEB';
+INSERT IGNORE INTO ap_dung_coc_hoa_don (hoa_don_phong_id, phieu_coc_id, so_tien_ap_dung)
+SELECT h.id, c.id, LEAST(c.so_tien, h.tong_tien)
+FROM _ls_bk b
+JOIN hoa_don_phong h ON h.ma_hoa_don = CONCAT('HD-LS-', LPAD(b.k, 5, '0'))
+JOIN phieu_coc c ON c.ma_phieu_coc = CONCAT('PC-LS-', LPAD(b.k, 5, '0'))
+WHERE b.st = 'DA_TRA' AND b.kenh = 'WEB';
+
 INSERT IGNORE INTO thanh_toan_hoa_don_phong (ma_thanh_toan, hoa_don_phong_id, nhan_vien_thu_id, phuong_thuc_id, so_tien, thoi_gian_thanh_toan,
                                              cong_thanh_toan, ma_giao_dich, trang_thai)
-SELECT CONCAT('TT-', h.ma_hoa_don), h.id, h.nhan_vien_lap_id, pt.id, h.tong_tien, DATE_ADD(h.ngay_lap, INTERVAL 3 MINUTE),
+SELECT CONCAT('TT-', h.ma_hoa_don), h.id, h.nhan_vien_lap_id, pt.id,
+       h.tong_tien - IFNULL((SELECT SUM(a.so_tien_ap_dung) FROM ap_dung_coc_hoa_don a WHERE a.hoa_don_phong_id = h.id), 0), DATE_ADD(h.ngay_lap, INTERVAL 3 MINUTE),
        IF(b.pt = 'VIETQR', 'VIETQR', 'MANUAL'), IF(b.pt = 'TIEN_MAT', NULL, CONCAT('GD', LPAD(h.id, 8, '0'))), 'THANH_CONG'
 FROM hoa_don_phong h
 JOIN _ls_bk b ON h.ma_hoa_don = CONCAT('HD-LS-', LPAD(b.k, 5, '0'))
@@ -419,9 +555,14 @@ WHERE b.st = 'DA_HUY' AND y.so_tien_hoan_duyet > 0;
 -- 8. Dịch vụ: lần sử dụng + 1 hóa đơn dịch vụ / booking + thanh toán. Booking dùng khuyến mãi được tặng buffet sáng (0đ).
 INSERT INTO _ls_sv (k, n, dv, qty, day_idx, hour_vn)
 SELECT b.k, 99, 'AN_SANG', (SELECT SUM(LEAST(r.adults, 4)) FROM _ls_bkr r WHERE r.k = b.k) * b.nights, 0, 7
-FROM _ls_bk b WHERE b.km_id IS NOT NULL
+FROM _ls_bk b WHERE (b.km_loai = 'UU_DAI' OR b.tour > 0)
   AND NOT EXISTS (SELECT 1 FROM _ls_sv s WHERE s.k = b.k AND s.n = 99);
-DELETE FROM _ls_sv WHERE dv = 'AN_SANG' AND n <> 99 AND k IN (SELECT k FROM _ls_bk WHERE km_id IS NOT NULL);
+DELETE FROM _ls_sv WHERE dv = 'AN_SANG' AND n <> 99 AND k IN (SELECT k FROM _ls_bk WHERE km_loai = 'UU_DAI' OR tour > 0);
+-- Đoàn tour: 1 chuyến đón + 1 chuyến tiễn miễn phí theo hợp đồng
+INSERT INTO _ls_sv (k, n, dv, qty, day_idx, hour_vn)
+SELECT b.k, 98, 'DUA_DON', 2, 0, 14 FROM _ls_bk b
+WHERE b.tour > 0 AND NOT EXISTS (SELECT 1 FROM _ls_sv s WHERE s.k = b.k AND s.n = 98);
+DELETE FROM _ls_sv WHERE dv = 'DUA_DON' AND n <> 98 AND k IN (SELECT k FROM _ls_bk WHERE tour > 0);
 
 INSERT IGNORE INTO su_dung_dich_vu (ma_su_dung, dat_phong_id, phong_id, dich_vu_id, thoi_gian_yeu_cau, thoi_gian_phuc_vu, so_luong, don_gia, thanh_tien,
                                    trang_thai, ghi_chu, qua_tang_khuyen_mai_id, so_luong_mien_phi, tien_mien_phi)
@@ -429,8 +570,8 @@ SELECT CONCAT('SD-LS-', LPAD(s.k, 5, '0'), '-', s.n), b.dp_id,
        (SELECT MIN(r.phong_id) FROM _ls_bkr r WHERE r.k = s.k), dv.id,
        TIMESTAMP(DATE_ADD(b.ngay_nhan, INTERVAL s.day_idx + IF(s.hour_vn < 14, 1, 0) DAY), MAKETIME(s.hour_vn - 7, 0, 0)),
        TIMESTAMP(DATE_ADD(b.ngay_nhan, INTERVAL s.day_idx + IF(s.hour_vn < 14, 1, 0) DAY), MAKETIME(s.hour_vn - 7, 30, 0)),
-       s.qty, dv.don_gia, IF(s.n = 99, 0, s.qty * dv.don_gia), 'HOAN_THANH',
-       IF(s.n = 99, 'Quà tặng khuyến mãi', NULL), IF(s.n = 99, q.id, NULL), IF(s.n = 99, s.qty, 0), IF(s.n = 99, s.qty * dv.don_gia, 0)
+       s.qty, dv.don_gia, IF(s.n >= 98, 0, s.qty * dv.don_gia), 'HOAN_THANH',
+       IF(s.n >= 98, 'Quà tặng khuyến mãi', NULL), IF(s.n >= 98, q.id, NULL), IF(s.n >= 98, s.qty, 0), IF(s.n >= 98, s.qty * dv.don_gia, 0)
 FROM _ls_sv s
 JOIN _ls_bk b ON b.k = s.k
 JOIN dich_vu dv ON dv.ma_dich_vu = s.dv
@@ -469,61 +610,8 @@ SELECT CONCAT('DG-LS-', LPAD(b.k, 5, '0')), d.id, d.khach_hang_id, b.rv, b.rv_ro
 FROM _ls_bk b JOIN dat_phong d ON d.id = b.dp_id JOIN _ls_rv t ON t.diem = b.rv AND t.stt = b.rv_text
 WHERE b.st = 'DA_TRA' AND b.rv > 0;
 
--- 10. Phiếu nhập hàng hằng tháng (theo số đêm phòng đã bán trong tháng) – chi phí cho báo cáo Doanh thu ----------------
---     Chỉ tạo phiếu + chi tiết (đã xác nhận), không tạo lô / giao dịch kho nên KHÔNG làm thay đổi tồn kho hiện tại.
-DROP TABLE IF EXISTS _ls_num;
-CREATE TABLE _ls_num (n INT PRIMARY KEY) ENGINE = InnoDB;
-INSERT INTO _ls_num VALUES PLACEHOLDER_NUM36;
-DROP TABLE IF EXISTS _ls_pn;
-CREATE TABLE _ls_pn ENGINE = InnoDB AS
-SELECT m.n, DATE_ADD(@ls_base, INTERVAL m.n MONTH) AS thang,
-       (SELECT COUNT(*) FROM gia_dem_dat_phong g
-         WHERE g.ngay_luu_tru >= DATE_ADD(@ls_base, INTERVAL m.n MONTH) AND g.ngay_luu_tru < DATE_ADD(@ls_base, INTERVAL m.n + 1 MONTH)) AS dem
-FROM _ls_num m
-WHERE DATE_ADD(@ls_base, INTERVAL m.n + 1 MONTH) <= DATE_FORMAT(@ls_today, '%Y-%m-01');
-DROP TABLE IF EXISTS _ls_pn_line;
-CREATE TABLE _ls_pn_line ENGINE = InnoDB AS
-SELECT p.n, p.thang, x.ncc, x.hang, GREATEST(1, ROUND(p.dem * x.dinh_muc + x.co_dinh, 0)) AS so_luong, h.id AS hang_id,
-       ROUND(h.gia_von_tham_chieu * (1 - 0.03 * FLOOR(TIMESTAMPDIFF(MONTH, p.thang, @ls_today) / 12)), -2) AS don_gia
-FROM _ls_pn p
-JOIN (SELECT 'NCC_NUOC' AS ncc, 'NUOC_SUOI' AS hang, 2.0 AS dinh_muc, 0 AS co_dinh
-      UNION ALL SELECT 'NCC_NUOC', 'BIA_LON', 0.35, 0
-      UNION ALL SELECT 'NCC_NUOC', 'CA_PHE_GOI', 2.0, 0
-      UNION ALL SELECT 'NCC_VATTU', 'DAU_GOI', 2.0, 0
-      UNION ALL SELECT 'NCC_VATTU', 'BAN_CHAI', 1.6, 0
-      UNION ALL SELECT 'NCC_VATTU', 'GIAY_VS', 0.6, 0
-      UNION ALL SELECT 'NCC_VATTU', 'KHAN_TAM', 0.03, 8) x
-JOIN danh_muc_hang_hoa h ON h.ma_hang = x.hang
-WHERE p.dem > 0
-UNION ALL
--- Đầu mỗi năm mua thêm tài sản thay mới (máy sấy tóc, tivi)
-SELECT p.n, p.thang, 'NCC_VATTU', h.ma_hang, IF(h.ma_hang = 'TV_43', 3, 6), h.id, h.gia_von_tham_chieu
-FROM _ls_pn p JOIN danh_muc_hang_hoa h ON h.ma_hang IN ('MAY_SAY', 'TV_43')
-WHERE MONTH(p.thang) = 3;
-
-INSERT IGNORE INTO phieu_nhap (ma_phieu_nhap, nha_cung_cap_id, kho_id, nhan_vien_tao_id, nhan_vien_xac_nhan_id, ngay_nhap, xac_nhan_luc,
-                               so_hoa_don_ncc, ngay_hoa_don_ncc, tong_tien_hang, chiet_khau, tien_thue, tong_thanh_toan, trang_thai, ghi_chu, created_at, updated_at)
-SELECT CONCAT('LS-PN-', DATE_FORMAT(l.thang, '%Y%m'), '-', ncc.ma_nha_cung_cap), ncc.id,
-       (SELECT id FROM kho WHERE ma_kho = 'KHO_CHINH'), (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV006'),
-       (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV003'),
-       TIMESTAMP(DATE_ADD(l.thang, INTERVAL IF(ncc.ma_nha_cung_cap = 'NCC_NUOC', 2, 5) DAY), '02:00:00'),
-       TIMESTAMP(DATE_ADD(l.thang, INTERVAL IF(ncc.ma_nha_cung_cap = 'NCC_NUOC', 2, 5) DAY), '04:00:00'),
-       CONCAT('HĐ', DATE_FORMAT(l.thang, '%y%m'), LPAD(ncc.id, 3, '0')), DATE_ADD(l.thang, INTERVAL IF(ncc.ma_nha_cung_cap = 'NCC_NUOC', 2, 5) DAY),
-       SUM(l.so_luong * l.don_gia), 0, ROUND(SUM(l.so_luong * l.don_gia) * 0.08, 0), ROUND(SUM(l.so_luong * l.don_gia) * 1.08, 0),
-       'DA_XAC_NHAN', CONCAT('Nhập hàng định kỳ tháng ', DATE_FORMAT(l.thang, '%m/%Y')),
-       TIMESTAMP(DATE_ADD(l.thang, INTERVAL IF(ncc.ma_nha_cung_cap = 'NCC_NUOC', 2, 5) DAY), '02:00:00'),
-       TIMESTAMP(DATE_ADD(l.thang, INTERVAL IF(ncc.ma_nha_cung_cap = 'NCC_NUOC', 2, 5) DAY), '04:00:00')
-FROM _ls_pn_line l JOIN nha_cung_cap ncc ON ncc.ma_nha_cung_cap = l.ncc
-GROUP BY l.thang, ncc.id, ncc.ma_nha_cung_cap;
-
-INSERT INTO chi_tiet_phieu_nhap (phieu_nhap_id, danh_muc_hang_hoa_id, so_luong, don_gia_nhap, thanh_tien)
-SELECT pn.id, l.hang_id, l.so_luong, l.don_gia, l.so_luong * l.don_gia
-FROM _ls_pn_line l
-JOIN phieu_nhap pn ON pn.ma_phieu_nhap = CONCAT('LS-PN-', DATE_FORMAT(l.thang, '%Y%m'), '-', l.ncc)
-WHERE NOT EXISTS (SELECT 1 FROM chi_tiet_phieu_nhap c WHERE c.phieu_nhap_id = pn.id AND c.danh_muc_hang_hoa_id = l.hang_id);
-
 -- Dọn bảng tạm -------------------------------------------------------------------------------------------------------
-DROP TABLE IF EXISTS _ls_kh, _ls_bk, _ls_bkr, _ls_sv, _ls_night, _ls_num, _ls_rv, _ls_km, _ls_trung, _ls_pn, _ls_pn_line;
+DROP TABLE IF EXISTS _ls_kh, _ls_bk, _ls_bkr, _ls_sv, _ls_night, _ls_num, _ls_rv, _ls_km, _ls_trung, _ls_gift, _ls_gift_pick, _ls_doan;
 SET SQL_SAFE_UPDATES = 1;
 
 -- ------------------------------------------------------------
@@ -538,7 +626,7 @@ SET SQL_SAFE_UPDATES = 1;
 -- DELETE FROM yeu_cau_huy_dat_phong WHERE ma_yeu_cau LIKE 'YCH-LS-%';
 -- DELETE FROM phieu_coc WHERE ma_phieu_coc LIKE 'PC-LS-%';
 -- DELETE FROM dat_phong WHERE ma_dat_phong LIKE 'LS-%';
--- DELETE FROM phieu_nhap WHERE ma_phieu_nhap LIKE 'LS-PN-%';
+-- DELETE FROM voucher_tang WHERE dat_phong_nguon_id IN (SELECT id FROM dat_phong WHERE ma_dat_phong LIKE 'LS-%');
 -- DELETE FROM khach_hang WHERE ma_khach_hang LIKE 'KHLS%' AND NOT EXISTS (SELECT 1 FROM dat_phong d WHERE d.khach_hang_id = khach_hang.id);
 """
 

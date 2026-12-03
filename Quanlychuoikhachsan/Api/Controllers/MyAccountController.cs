@@ -108,7 +108,7 @@ public sealed class MyAccountController(HotelDbContext db, CurrentActor actor, I
             return new
             {
                 g.Id, Code = g.MaVoucher, CampaignName = p?.DotKhuyenMai?.TenDot ?? p?.TenChinhSach ?? "",
-                Discount = p is null ? "" : Application.Promotions.PromotionMailer.DiscountText(p),
+                Discount = p is null ? "" : Application.Promotions.PromotionMailer.DiscountText(p, g),
                 Reason = g.LyDo, IssuedAt = DateTime.SpecifyKind(g.NgayTang, DateTimeKind.Utc), ExpiresOn = g.HanDung,
                 UsedBookingCode = inUse ? booking!.MaDatPhong : null,
                 Status = g.TrangThai == "DA_THU_HOI" ? "DA_THU_HOI" : inUse ? "DA_DUNG" : g.HanDung < today ? "HET_HAN" : "CHUA_DUNG"

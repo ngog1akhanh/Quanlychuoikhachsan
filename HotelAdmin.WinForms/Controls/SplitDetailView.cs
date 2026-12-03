@@ -68,11 +68,11 @@ public sealed class SplitDetailView : UserControl, IReloadable
         if (list.Selected is not { } row) { ShowEmpty(); return; }
         // Đợi một chút để lướt nhanh qua nhiều dòng không gọi API liên tục.
         await Task.Delay(150);
-        if (current != version) return;
+        if (current != version || IsDisposed) return;
         try
         {
             var controls = (await build(row)).ToList();
-            if (current != version) return;
+            if (current != version || IsDisposed || flow.IsDisposed) return; // đã chọn dòng khác hoặc trang đã đóng
             flow.SuspendLayout();
             flow.Controls.Clear();
             title.Text = titleOf(row);
@@ -82,7 +82,7 @@ public sealed class SplitDetailView : UserControl, IReloadable
         }
         catch (ApiException ex)
         {
-            if (current != version) return;
+            if (current != version || IsDisposed) return;
             flow.Controls.Clear();
             flow.Controls.Add(new Label { Text = ex.Message, AutoSize = true, MaximumSize = new Size(Math.Max(200, flow.ClientSize.Width - 10), 0), ForeColor = AppTheme.DangerFg, Font = AppTheme.Body });
         }

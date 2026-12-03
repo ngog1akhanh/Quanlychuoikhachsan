@@ -22,7 +22,7 @@ public sealed class PromotionMailer(IConfiguration config, ILogger<PromotionMail
         var customer = await db.KhachHangs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == customerId, ct);
         if (customer is null) return;
         var policy = await PromotionRules.LoadPolicyQuery(db).SingleAsync(x => x.Id == gift.ChinhSachGiaId, ct);
-        var level = DiscountText(policy);
+        var level = DiscountText(policy, gift);
         var title = $"Bạn được tặng voucher {gift.MaVoucher}";
         var content = $"{level} khi đặt phòng · hạn dùng đến {gift.HanDung:dd/MM/yyyy}"
             + (string.IsNullOrWhiteSpace(gift.LyDo) ? "" : $" · {gift.LyDo}") + ". Có thể tặng lại mã cho người thân.";
@@ -32,6 +32,12 @@ public sealed class PromotionMailer(IConfiguration config, ILogger<PromotionMail
     }
 
     /// <summary>"Giảm 20%" / "Giảm 200.000đ" – mức đầu tiên của hình thức (các loại phòng thường cùng mức).</summary>
+    /// <summary>Mức giảm của voucher tặng: mức riêng nếu có, không thì theo hình thức Voucher của đợt.</summary>
+    public static string DiscountText(ChinhSachGia policy, VoucherTang? gift)
+        => gift?.KieuGiam is { } type && gift.GiaTriGiam is { } value
+            ? (type == "GIAM_%" ? $"Giảm {value:0.##}%" : $"Giảm {value.ToString("#,0", CultureInfo.GetCultureInfo("vi-VN"))}đ") + " mỗi đêm"
+            : DiscountText(policy);
+
     public static string DiscountText(ChinhSachGia policy)
     {
         var levels = policy.ChiTiet.Select(d => d.KieuDieuChinh == "GIAM_%" ? $"Giảm {d.GiaTri:0.##}%"

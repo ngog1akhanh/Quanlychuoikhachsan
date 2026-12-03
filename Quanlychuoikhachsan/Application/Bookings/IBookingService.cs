@@ -7,7 +7,9 @@ public interface IBookingService
     /// <summary>Báo giá khi khách chọn một ưu đãi (chính sách giá giảm). promotionId = null → giá không ưu đãi.</summary>
     Task<PricePreviewResponse> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, long? promotionId, CancellationToken cancellationToken);
     /// <summary>Báo giá có ưu đãi (promotionId) hoặc voucher (voucherCode), và số phòng định đặt (giảm giá đơn nhóm).</summary>
-    Task<PricePreviewResponse> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, long? promotionId, string? voucherCode, int roomCount, CancellationToken cancellationToken);
+    /// <param name="customerId">Báo giá tại quầy: khách của booking (đợt hợp đồng riêng). internalAllowed: nhân viên được dùng đợt nội bộ.</param>
+    Task<PricePreviewResponse> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, long? promotionId, string? voucherCode, int roomCount, CancellationToken cancellationToken,
+        long? customerId = null, bool internalAllowed = false);
     Task<BookingResponse> CreateBookingAsync(long accountId, CreateBookingRequest request, CancellationToken cancellationToken);
     Task<BookingResponse> UpdateBookingAsync(long accountId, long bookingId, PatchBookingRequest request, CancellationToken cancellationToken);
     Task<BookingResponse> ConfirmDepositAsync(long accountId, long bookingId, ConfirmDepositRequest request, CancellationToken cancellationToken);

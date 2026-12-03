@@ -40,11 +40,13 @@ public sealed partial class ApiClient
     /// <param name="voucherCode">Mã voucher khách đưa (mục Khuyến mãi); null = không dùng.</param>
     /// <param name="roomCount">Số phòng trong booking – để tính giảm giá đơn nhóm.</param>
     /// <param name="promotionId">Hình thức Ưu đãi / Đơn nhóm khách chọn (không dùng cùng voucherCode).</param>
+    /// <param name="customerId">Khách của booking: để báo đúng giá hợp đồng riêng (công ty tour / đối tác).</param>
     public Task<PricePreview> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, CancellationToken ct = default, string? voucherCode = null, int roomCount = 1,
-        long? promotionId = null)
+        long? promotionId = null, long? customerId = null)
         => SendJsonAsync<PricePreview>(HttpMethod.Get, $"v1/rooms/{roomId}/price?checkInDate={D(checkIn)}&checkOutDate={D(checkOut)}&roomCount={roomCount}"
             + (string.IsNullOrWhiteSpace(voucherCode) ? "" : $"&voucherCode={Uri.EscapeDataString(voucherCode.Trim())}")
-            + (promotionId is { } p ? $"&promotionId={p}" : ""), null, ct);
+            + (promotionId is { } p ? $"&promotionId={p}" : "")
+            + (customerId is { } c ? $"&customerId={c}" : ""), null, ct);
 
     // ---------------- Đặt phòng (FrontDeskController) ----------------
     /// <param name="sortBy">"booked" = theo thời điểm đặt (mặc định, mới đặt lên trước); "arrival" = theo ngày nhận phòng.</param>

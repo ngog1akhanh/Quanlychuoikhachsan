@@ -27,6 +27,12 @@ public sealed class DotKhuyenMai : EntityBase
     public string? MoTa { get; set; }
     [Column("trang_thai"), MaxLength(20)]
     public string TrangThai { get; set; } = "HOAT_DONG";
+    /// <summary>CONG_KHAI: hiện trên web, khách tự chọn / nhập mã. NOI_BO: chỉ lễ tân / quản lý áp dụng tại quầy (bồi thường, hợp đồng tour...).</summary>
+    [Column("pham_vi"), MaxLength(20)]
+    public string PhamVi { get; set; } = "CONG_KHAI";
+    /// <summary>Có giá trị: đợt chỉ áp dụng cho booking của đúng khách hàng này (công ty tour / đối tác ký hợp đồng giá).</summary>
+    [Column("khach_hang_id")]
+    public long? KhachHangId { get; set; }
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     [Column("updated_at")]
@@ -75,6 +81,11 @@ public sealed class VoucherTang : EntityBase
     public DateTime NgayTang { get; set; } = DateTime.UtcNow;
     [Column("han_dung")]
     public DateOnly HanDung { get; set; }
+    /// <summary>Mức giảm riêng của voucher này: GIAM_% hoặc GIAM_TIEN (mỗi đêm). Null = theo mức của hình thức Voucher trong đợt.</summary>
+    [Column("kieu_giam"), MaxLength(20)]
+    public string? KieuGiam { get; set; }
+    [Column("gia_tri_giam"), Precision(15, 2)]
+    public decimal? GiaTriGiam { get; set; }
     [Column("tai_khoan_tang_id")]
     public long? TaiKhoanTangId { get; set; }
     /// <summary>Booking đã dùng voucher (booking hủy / hết hạn / no-show thì voucher dùng lại được).</summary>

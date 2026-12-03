@@ -140,12 +140,13 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         if (policyId is not { } id) return null;
         var policy = await Promotions.PromotionRules.LoadPolicyQuery(db).SingleOrDefaultAsync(x => x.Id == id, ct);
         if (policy is null) return null;
-        var code = giftId is { } g ? await db.Set<VoucherTang>().Where(x => x.Id == g).Select(x => x.MaVoucher).SingleOrDefaultAsync(ct) : policy.MaVoucher;
+        var gift = giftId is { } g ? await db.Set<VoucherTang>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == g, ct) : null;
+        var code = gift?.MaVoucher ?? policy.MaVoucher;
         return new BookingPromotionInfo(policy.Id, policy.LoaiKhuyenMai ?? "", Promotions.PromotionRules.TypeName(policy.LoaiKhuyenMai),
             policy.DotKhuyenMai?.MaDot ?? policy.MaChinhSach, policy.DotKhuyenMai?.TenDot ?? policy.TenChinhSach,
             policy.LoaiKhuyenMai == Promotions.PromotionRules.Group ? policy.SoPhongToiThieu : null,
             policy.LoaiKhuyenMai == Promotions.PromotionRules.Voucher ? code : null,
-            Promotions.PromotionMailer.DiscountText(policy), await Promotions.PromotionGifts.StatusAsync(db, bookingId, ct));
+            Promotions.PromotionMailer.DiscountText(policy, gift), await Promotions.PromotionGifts.StatusAsync(db, bookingId, ct));
     }
 
     public async Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct)

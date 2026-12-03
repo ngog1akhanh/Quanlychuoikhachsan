@@ -32,11 +32,15 @@ public sealed record CampaignRequest(
     [param: Required, MinLength(1), MaxLength(7)] IReadOnlyList<byte> Weekdays,
     CampaignOfferRequest? Offer = null, CampaignOfferRequest? Voucher = null, CampaignOfferRequest? Group = null,
     [param: StringLength(1000)] string? Description = null,
-    string Status = "HOAT_DONG");
+    string Status = "HOAT_DONG",
+    string Scope = "CONG_KHAI", long? CustomerId = null);
 
-/// <summary>Tặng voucher tay. OfferId: hình thức Voucher của đợt. CustomerId hoặc BookingId (lấy khách của booking).</summary>
+/// <summary>
+/// Tặng voucher tay. OfferId: hình thức Voucher của đợt (vd đợt nội bộ "Bồi thường"). CustomerId hoặc BookingId (lấy khách của booking).
+/// DiscountType / DiscountValue: mức giảm riêng của voucher này (GIAM_% hoặc GIAM_TIEN mỗi đêm); để trống = theo mức của đợt.
+/// </summary>
 public sealed record GiftVoucherRequest(long OfferId, long? CustomerId, long? BookingId,
-    [param: Required, StringLength(500)] string Reason, int? ValidDays = null);
+    [param: Required, StringLength(500)] string Reason, int? ValidDays = null, string? DiscountType = null, decimal? DiscountValue = null);
 
 /// <summary>
 /// Mục Khuyến mãi (App quản lý): đợt khuyến mãi với 3 hình thức (ưu đãi, voucher, đơn nhóm), quà tặng dịch vụ,
@@ -143,7 +147,7 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
         if (customerId is null) throw new InvalidArgumentException("Chọn khách hàng hoặc booking để tặng voucher.");
         if (!await db.KhachHangs.AnyAsync(x => x.Id == customerId, ct)) throw new ResourceNotFoundException("Không tìm thấy khách hàng.");
         var gift = await PromotionRules.NewGiftAsync(db, policy, customerId, r.BookingId, "THU_CONG", r.Reason, actor.AccountId,
-            r.ValidDays ?? policy.HanVoucherTangNgay ?? 90, ct);
+            r.ValidDays ?? policy.HanVoucherTangNgay ?? 90, ct, string.IsNullOrWhiteSpace(r.DiscountType) ? null : r.DiscountType, r.DiscountValue);
         await db.SaveChangesAsync(ct);
         await mailer.NotifyGiftAsync(db, notifications, gift, actor.AccountId, ct);
         return Created($"/v1/promotions/gift-vouchers/{gift.Id}", new { gift.Id, Code = gift.MaVoucher, ExpiresOn = gift.HanDung });
@@ -267,6 +271,11 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
         if (r.Priority is < 0 or > 1000) throw new InvalidArgumentException("Mức ưu tiên phải từ 0 đến 1000.");
         if (r.Weekdays.Any(x => x is < 1 or > 7) || r.Weekdays.Distinct().Count() != r.Weekdays.Count) throw new InvalidArgumentException("Thứ áp dụng không hợp lệ.");
         if (await db.Set<DotKhuyenMai>().AnyAsync(x => x.MaDot == code && x.Id != id, ct)) throw new AlreadyExistsException($"Mã đợt {code} đã tồn tại.");
+        Input.OneOf(r.Scope, PromotionRules.Scopes);
+        // Đợt dành riêng cho một khách hàng (hợp đồng tour) luôn là nội bộ: không hiện trên web.
+        var scope = r.CustomerId.HasValue ? PromotionRules.InternalScope : r.Scope;
+        if (r.CustomerId is { } partner && !await db.KhachHangs.AnyAsync(x => x.Id == partner, ct))
+            throw new ResourceNotFoundException("Không tìm thấy khách hàng (đối tác) của đợt.");
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         DotKhuyenMai campaign;
@@ -280,6 +289,7 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
         campaign.MaDot = code; campaign.TenDot = r.Name.Trim(); campaign.TuNgay = r.From; campaign.DenNgay = r.To;
         campaign.ThuApDung = string.Join(",", r.Weekdays.Order()); campaign.MucUuTien = r.Priority;
         campaign.MoTa = string.IsNullOrWhiteSpace(r.Description) ? null : r.Description.Trim(); campaign.TrangThai = r.Status; campaign.UpdatedAt = DateTime.UtcNow;
+        campaign.PhamVi = scope; campaign.KhachHangId = r.CustomerId;
         await db.SaveChangesAsync(ct);
 
         var existing = await db.ChinhSachGias.Include(x => x.ChiTiet).Include(x => x.CacThuApDung).Include(x => x.QuaTang)
@@ -295,7 +305,7 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
                 continue;
             }
             any = true;
-            await ValidateOfferAsync(type, req, offer?.Id, ct);
+            await ValidateOfferAsync(type, req, offer?.Id, scope == PromotionRules.InternalScope, ct);
             if (offer is null)
             {
                 offer = new ChinhSachGia { LoaiKhuyenMai = type, DotKhuyenMaiId = campaign.Id };
@@ -316,7 +326,7 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
             offer.TuNgay = campaign.TuNgay; offer.DenNgay = campaign.DenNgay; offer.MucUuTien = campaign.MucUuTien; offer.MoTa = campaign.MoTa;
             offer.TrangThai = req.Enabled ? "HOAT_DONG" : "NGUNG_HOAT_DONG";
             offer.SoLuotToiDa = req.MaxUses is > 0 ? req.MaxUses : null;
-            offer.MaVoucher = type == PromotionRules.Voucher ? PromotionRules.NormalizeVoucher(req.VoucherCode ?? "") : null;
+            offer.MaVoucher = type == PromotionRules.Voucher && !string.IsNullOrWhiteSpace(req.VoucherCode) ? PromotionRules.NormalizeVoucher(req.VoucherCode) : null;
             offer.VoucherTangKhiOTuDem = type == PromotionRules.Voucher && req.GiftAfterNights is > 0 ? req.GiftAfterNights : null;
             offer.HanVoucherTangNgay = type == PromotionRules.Voucher ? req.GiftValidDays ?? 90 : null;
             offer.SoPhongToiThieu = type == PromotionRules.Group ? req.MinRooms : null;
@@ -346,7 +356,8 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
         return campaign.Id;
     }
 
-    private async Task ValidateOfferAsync(string type, CampaignOfferRequest req, long? offerId, CancellationToken ct)
+    /// <param name="internalScope">Đợt nội bộ: hình thức Voucher được phép không có mã chung (chỉ dùng để tặng voucher riêng).</param>
+    private async Task ValidateOfferAsync(string type, CampaignOfferRequest req, long? offerId, bool internalScope, CancellationToken ct)
     {
         var name = PromotionRules.TypeName(type);
         if (req.Lines is null || req.Lines.Count == 0) throw new InvalidArgumentException($"{name}: thêm ít nhất một loại phòng áp dụng.");
@@ -363,8 +374,10 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
         if (type == PromotionRules.Voucher)
         {
             var voucher = PromotionRules.NormalizeVoucher(req.VoucherCode ?? "");
-            if (!VoucherPattern.IsMatch(voucher)) throw new InvalidArgumentException("Mã voucher 3–40 ký tự, chỉ gồm chữ không dấu, số, dấu - hoặc _.");
-            if (await db.ChinhSachGias.AnyAsync(x => x.MaVoucher == voucher && x.Id != offerId, ct) || await db.Set<VoucherTang>().AnyAsync(x => x.MaVoucher == voucher, ct))
+            if (voucher.Length == 0 && !internalScope)
+                throw new InvalidArgumentException("Voucher của đợt công khai cần mã chung (đợt nội bộ có thể để trống, chỉ dùng để tặng voucher riêng).");
+            if (voucher.Length > 0 && !VoucherPattern.IsMatch(voucher)) throw new InvalidArgumentException("Mã voucher 3–40 ký tự, chỉ gồm chữ không dấu, số, dấu - hoặc _.");
+            if (voucher.Length > 0 && (await db.ChinhSachGias.AnyAsync(x => x.MaVoucher == voucher && x.Id != offerId, ct) || await db.Set<VoucherTang>().AnyAsync(x => x.MaVoucher == voucher, ct)))
                 throw new AlreadyExistsException($"Mã voucher {voucher} đã được dùng.");
             if (req.GiftAfterNights is < 0 or > 365) throw new InvalidArgumentException("Số đêm để tự tặng voucher từ 1 đến 365 (0 = không tặng).");
             if (req.GiftValidDays is < 1 or > 3650) throw new InvalidArgumentException("Hạn voucher tặng từ 1 đến 3650 ngày.");
@@ -405,6 +418,9 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
             .GroupBy(x => x.ChinhSachGiaId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
         var types = await db.LoaiPhongs.AsNoTracking().Select(x => new { x.Id, x.TenLoaiPhong }).ToDictionaryAsync(x => x.Id, x => x.TenLoaiPhong, ct);
         var services = await db.Set<DichVu>().AsNoTracking().Select(x => new { x.Id, x.TenDichVu, x.DonViTinh }).ToDictionaryAsync(x => x.Id, ct);
+        var partnerIds = campaigns.Where(x => x.KhachHangId != null).Select(x => x.KhachHangId!.Value).Distinct().ToList();
+        var partners = await db.KhachHangs.AsNoTracking().Where(x => partnerIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.HoTen, x.SoDienThoai }).ToDictionaryAsync(x => x.Id, ct);
         var today = HotelTime.Today;
         return campaigns.Select(c =>
         {
@@ -413,6 +429,11 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
             return (object)new
             {
                 c.Id, Code = c.MaDot, Name = c.TenDot, From = c.TuNgay, To = c.DenNgay, Priority = c.MucUuTien, Description = c.MoTa, Status = c.TrangThai,
+                // CONG_KHAI / NOI_BO; CustomerId: đợt dành riêng cho khách hàng (đối tác, công ty tour)
+                Scope = c.PhamVi, ScopeName = c.PhamVi == PromotionRules.InternalScope ? "Nội bộ (chỉ tại quầy)" : "Công khai (web + quầy)",
+                CustomerId = c.KhachHangId,
+                CustomerName = c.KhachHangId is { } pid && partners.TryGetValue(pid, out var partner) ? partner.HoTen : null,
+                CustomerPhone = c.KhachHangId is { } pid2 && partners.TryGetValue(pid2, out var partner2) ? partner2.SoDienThoai : null,
                 Weekdays = c.ThuApDung.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToList(),
                 // Tình trạng hôm nay: CHUA_BAT_DAU / DANG_CHAY / DA_KET_THUC / NGUNG_HOAT_DONG
                 Phase = c.TrangThai != "HOAT_DONG" ? "NGUNG_HOAT_DONG" : c.TuNgay > today ? "CHUA_BAT_DAU" : c.DenNgay < today ? "DA_KET_THUC" : "DANG_CHAY",
@@ -469,7 +490,7 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
             var status = g.TrangThai == "DA_THU_HOI" ? "DA_THU_HOI" : inUse ? "DA_DUNG" : g.HanDung < today ? "HET_HAN" : "CHUA_DUNG";
             var customer = g.KhachHangId is { } cid ? customers.GetValueOrDefault(cid) : null;
             return new GiftView(g.Id, g.MaVoucher, g.ChinhSachGiaId, p?.DotKhuyenMaiId, p?.DotKhuyenMai?.MaDot ?? "", p?.DotKhuyenMai?.TenDot ?? p?.TenChinhSach ?? "",
-                p is null ? "" : PromotionMailer.DiscountText(p), g.KhachHangId, customer?.HoTen, customer?.SoDienThoai,
+                p is null ? "" : PromotionMailer.DiscountText(p, g), g.KhachHangId, customer?.HoTen, customer?.SoDienThoai,
                 g.DatPhongNguonId, g.DatPhongNguonId is { } sb ? bookings.GetValueOrDefault(sb)?.MaDatPhong : null, g.CachTang, g.LyDo,
                 DateTime.SpecifyKind(g.NgayTang, DateTimeKind.Utc), g.HanDung, g.TaiKhoanTangId is { } a ? accounts.GetValueOrDefault(a) : null,
                 inUse ? g.DatPhongSuDungId : null, inUse ? usedBooking!.MaDatPhong : null, status);

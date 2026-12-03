@@ -282,14 +282,18 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
 
     /// <param name="voucherCode">Mã voucher khách nhập (không dùng cùng promotionId).</param>
     /// <param name="roomCount">Số phòng khách định đặt trong cùng booking – để báo giá giảm giá đơn nhóm.</param>
-    public async Task<PricePreviewResponse> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, long? promotionId, string? voucherCode, int roomCount, CancellationToken cancellationToken)
+    /// <param name="customerId">Báo giá tại quầy: khách của booking (để áp đợt hợp đồng riêng của khách đó).</param>
+    /// <param name="internalAllowed">Báo giá tại quầy (nhân viên): được dùng đợt khuyến mãi nội bộ.</param>
+    public async Task<PricePreviewResponse> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, long? promotionId, string? voucherCode, int roomCount, CancellationToken cancellationToken,
+        long? customerId = null, bool internalAllowed = false)
     {
         ValidateDates(checkIn, checkOut);
         if (roomCount < 1 || roomCount > 100) throw new InvalidArgumentException("room_count phải từ 1 đến 100.");
         var room = await dbContext.Phongs.AsNoTracking().Include(x => x.LoaiPhong)
             .SingleOrDefaultAsync(x => x.Id == roomId, cancellationToken)
             ?? throw new ResourceNotFoundException($"Room rooms/{roomId} was not found.");
-        var chosen = await ResolvePromotionAsync(promotionId, voucherCode, [room.LoaiPhongId], checkIn, checkOut, roomCount, cancellationToken);
+        var chosen = await ResolvePromotionAsync(promotionId, voucherCode, [room.LoaiPhongId], checkIn, checkOut, roomCount, cancellationToken,
+            customerId, internalAllowed);
         var prices = await CalculateNightsAsync(room, checkIn, checkOut, cancellationToken, chosen);
         return new PricePreviewResponse(roomId, checkIn, checkOut, prices, prices.Sum(x => x.FinalPrice));
     }
@@ -327,7 +331,8 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
             throw new InvalidArgumentException("Selected rooms cannot accommodate all guests.");
         // Khuyến mãi khách chọn (tối đa một): ưu đãi / đơn nhóm theo promotion_id, hoặc voucher theo mã.
         var choice = await ResolvePromotionAsync(request.PromotionId, request.VoucherCode,
-            rooms.Select(x => x.LoaiPhongId).Distinct().ToList(), checkIn, checkOut, rooms.Count, cancellationToken);
+            rooms.Select(x => x.LoaiPhongId).Distinct().ToList(), checkIn, checkOut, rooms.Count, cancellationToken,
+            customer.Id, internalAllowed: channel != "WEB");
 
         var now = DateTime.UtcNow;
         var holdExpiresAt = now.Add(HoldDuration);
@@ -529,26 +534,28 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
     /// Mỗi booking tối đa một. Hình thức phải đang mở (hình thức + đợt bật), giảm cho ít nhất một loại phòng đã chọn,
     /// có ít nhất một đêm trong ngày/thứ áp dụng và còn lượt; đơn nhóm cần đủ số phòng.
     /// </summary>
+    /// <param name="internalAllowed">Tại quầy (nhân viên): được chọn đợt nội bộ; web: chỉ đợt công khai.</param>
     private async Task<PromotionChoice?> ResolvePromotionAsync(long? promotionId, string? voucherCode, IReadOnlyCollection<long> roomTypeIds,
-        DateOnly checkIn, DateOnly checkOut, int roomCount, CancellationToken ct)
+        DateOnly checkIn, DateOnly checkOut, int roomCount, CancellationToken ct, long? customerId = null, bool internalAllowed = false)
     {
         var hasVoucher = !string.IsNullOrWhiteSpace(voucherCode);
         if (hasVoucher && promotionId.HasValue) throw new InvalidArgumentException("Mỗi booking chỉ dùng một khuyến mãi: chọn ưu đãi / đơn nhóm hoặc nhập voucher.");
         ChinhSachGia promo;
         VoucherTang? gift = null;
-        if (hasVoucher) (promo, gift) = await PromotionRules.FindVoucherAsync(dbContext, voucherCode!, ct);
+        if (hasVoucher) (promo, gift) = await PromotionRules.FindVoucherAsync(dbContext, voucherCode!, ct, internalAllowed, customerId);
         else if (promotionId.HasValue)
         {
             promo = await PromotionRules.LoadPolicyQuery(dbContext)
                 .SingleOrDefaultAsync(x => x.Id == promotionId && (x.LoaiKhuyenMai == PromotionRules.Offer || x.LoaiKhuyenMai == PromotionRules.Group), ct)
                 ?? throw new InvalidArgumentException("Khuyến mãi không tồn tại.");
+            PromotionRules.EnsureScope(promo, customerId, internalAllowed);
             if (!PromotionRules.IsOpen(promo)) throw new InvalidArgumentException($"Khuyến mãi \"{promo.TenChinhSach}\" đã ngừng áp dụng.");
             if (promo.LoaiKhuyenMai == PromotionRules.Group && roomCount < (promo.SoPhongToiThieu ?? 2))
                 throw new InvalidArgumentException($"Giảm giá đơn nhóm cần đặt từ {promo.SoPhongToiThieu} phòng trở lên trong một booking.");
         }
         else return null;
         var label = PromotionRules.TypeName(promo.LoaiKhuyenMai);
-        if (!promo.ChiTiet.Any(d => roomTypeIds.Contains(d.LoaiPhongId)))
+        if (gift?.KieuGiam is null && !promo.ChiTiet.Any(d => roomTypeIds.Contains(d.LoaiPhongId)))
             throw new InvalidArgumentException($"{label} này không áp dụng cho loại phòng đã chọn.");
         var anyNight = false;
         for (var date = checkIn; date < checkOut && !anyNight; date = date.AddDays(1))
@@ -560,7 +567,7 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
             throw new InvalidArgumentException(gift is null ? $"{label} này không áp dụng cho ngày lưu trú đã chọn."
                 : $"Voucher {gift.MaVoucher} chỉ dùng cho các đêm đến hết {gift.HanDung:dd/MM/yyyy}.");
         if (gift is null) await PromotionRules.EnsureQuotaAsync(dbContext, promo, ct);
-        return new PromotionChoice(promo.Id, gift?.Id, gift?.HanDung);
+        return new PromotionChoice(promo.Id, gift?.Id, gift?.HanDung, gift?.KieuGiam, gift?.GiaTriGiam);
     }
 
     /// <summary>Khuyến mãi booking đã chọn – giữ nguyên khi đổi ngày / đổi phòng (kể cả khi đã hết lượt).</summary>
@@ -569,10 +576,10 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         var booking = await dbContext.DatPhongs.AsNoTracking().Where(x => x.Id == bookingId)
             .Select(x => new { x.KhuyenMaiId, x.VoucherTangId }).SingleOrDefaultAsync(ct);
         if (booking?.KhuyenMaiId is not { } policyId) return null;
-        DateOnly? until = booking.VoucherTangId is { } giftId
-            ? await dbContext.Set<VoucherTang>().Where(x => x.Id == giftId).Select(x => (DateOnly?)x.HanDung).SingleOrDefaultAsync(ct)
+        var gift = booking.VoucherTangId is { } giftId
+            ? await dbContext.Set<VoucherTang>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == giftId, ct)
             : null;
-        return new PromotionChoice(policyId, booking.VoucherTangId, until);
+        return new PromotionChoice(policyId, booking.VoucherTangId, gift?.HanDung, gift?.KieuGiam, gift?.GiaTriGiam);
     }
 
     /// <summary>
@@ -597,6 +604,14 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
             if (gift is not null)
             {
                 gift.TuNgay = DateOnly.MinValue; gift.DenNgay = until;
+                if (choice.GiftAdjustType is { } adjust && choice.GiftAdjustValue is { } value)
+                {
+                    // Mức giảm riêng của voucher (vd bồi thường 30% hoặc 200.000đ / đêm) áp cho mọi loại phòng.
+                    gift.ChiTiet.Clear();
+                    gift.ChiTiet.Add(new ChiTietChinhSachGia { ChinhSachGiaId = gift.Id, LoaiPhongId = room.LoaiPhongId, KieuDieuChinh = adjust, GiaTri = value });
+                    // Ưu tiên cao để không bị giá mùa / ngày lễ cùng đêm che mất.
+                    gift.MucUuTien = Math.Max(gift.MucUuTien, 1000);
+                }
                 policies.Add(gift);
             }
         }

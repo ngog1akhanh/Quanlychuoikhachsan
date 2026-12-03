@@ -1,0 +1,46 @@
+@* Ô số lượng [− số +]: bấm − / + hoặc gõ số trực tiếp. Gõ vượt Max thì tự đưa về Max và báo; gõ nhỏ hơn Min thì đưa về Min. *@
+<div class="qty-wrap">
+    <div class="qty-stepper @(Small ? "qty-sm" : "")" role="group" aria-label="@Label">
+        <button type="button" class="qty-btn" disabled="@(Disabled || Value <= Min)" @onclick="() => SetAsync(Value - 1)" aria-label="Bớt một">−</button>
+        <input @key="_ver" class="qty-input" type="number" inputmode="numeric" min="@Min" max="@Max" value="@Value" disabled="@Disabled"
+               aria-label="@Label" @onchange="OnTyped" />
+        <button type="button" class="qty-btn" disabled="@(Disabled || Value >= Max)" @onclick="() => SetAsync(Value + 1)" aria-label="Thêm một">+</button>
+    </div>
+    @if (_note is not null)
+    {
+        <div class="qty-note">@_note</div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Value { get; set; }
+    [Parameter] public EventCallback<int> ValueChanged { get; set; }
+    [Parameter] public int Min { get; set; } = 1;
+    [Parameter] public int Max { get; set; } = 99;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Small { get; set; }
+    [Parameter] public string Label { get; set; } = "Số phòng";
+    [Parameter] public string Unit { get; set; } = "phòng";
+
+    private string? _note;
+    private int _ver; // đổi key để ô nhập vẽ lại đúng số sau khi bị đưa về Min/Max
+
+    private async Task OnTyped(ChangeEventArgs e)
+    {
+        _note = null;
+        var text = e.Value?.ToString()?.Trim();
+        if (!int.TryParse(text, out var n)) n = Value;
+        if (n > Max) _note = $"Chỉ còn {Max} {Unit} trống.";
+        _ver++;
+        await SetAsync(n, keepNote: true);
+    }
+
+    private async Task SetAsync(int n, bool keepNote = false)
+    {
+        if (!keepNote) _note = null;
+        n = Math.Clamp(n, Min, Math.Max(Min, Max));
+        if (n == Value) { StateHasChanged(); return; }
+        Value = n;
+        await ValueChanged.InvokeAsync(n);
+    }
+}

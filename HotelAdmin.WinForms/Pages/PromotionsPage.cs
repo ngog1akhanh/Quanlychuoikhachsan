@@ -73,6 +73,7 @@ public sealed class PromotionsPage : ModulePage
                 Col.Text("Mã đợt", "code", 80),
                 Col.Text("Tên đợt", "name", 150),
                 Col.Custom("Hình thức", e => string.Join(" · ", J.Items(e, "types").Select(t => TypeName(t.GetString() ?? ""))), 130),
+                Col.Custom("Phạm vi", e => J.Has(e, "customer_id") ? "Hợp đồng" : J.Str(e, "scope") == "NOI_BO" ? "Nội bộ" : "Công khai", 65),
                 Col.Custom("Ngày khuyến mãi", e => $"{J.Day(e, "from"):dd/MM/yy} – {J.Day(e, "to"):dd/MM/yy}", 105),
                 Col.Custom("Đã dùng", e => J.Int(e, "used_count").ToString(), 50),
                 Col.Status("Tình trạng", "phase", 85))
@@ -89,6 +90,10 @@ public sealed class PromotionsPage : ModulePage
         var controls = new List<Control>
         {
             SplitDetailView.Info(
+                ("Phạm vi", J.Str(e, "scope_name")),
+                ("Dành riêng cho", J.StrOrNull(e, "customer_name") is { } partner
+                    ? $"{partner}{(J.StrOrNull(e, "customer_phone") is { } pp ? " · " + pp : "")} (giá hợp đồng, chỉ áp dụng cho booking của khách này)"
+                    : null),
                 ("Ngày khuyến mãi", $"{J.DateText(J.Day(e, "from"))} – {J.DateText(J.Day(e, "to"))}"),
                 ("Thứ áp dụng", DaysText(e)),
                 ("Mức ưu tiên", $"{J.Int(e, "priority")} (web đề xuất đợt ưu tiên cao trước)"),
@@ -103,7 +108,7 @@ public sealed class PromotionsPage : ModulePage
             var on = J.Str(o, "status") == "HOAT_DONG";
             var condition = type switch
             {
-                "VOUCHER" => $"mã {J.Str(o, "voucher_code")}",
+                "VOUCHER" => J.StrOrNull(o, "voucher_code") is { } vc ? $"mã {vc}" : "không có mã chung, chỉ tặng voucher riêng",
                 "DON_NHOM" => $"khách chọn khi đặt từ {J.Int(o, "min_rooms")} phòng",
                 _ => "khách chọn khi đặt"
             };
@@ -164,7 +169,38 @@ public sealed class PromotionsPage : ModulePage
     // ---------------------------------------------------------------------
     // Hộp thoại thêm / sửa đợt khuyến mãi
     // ---------------------------------------------------------------------
-    private sealed record OfferEditor(string Type, Control Panel, CheckBox Enabled, Func<object> Read, Func<string?> Validate);
+    private sealed record OfferEditor(string Type, Control Panel, CheckBox Enabled, Func<object> Read, Func<string?> Validate, Func<string?> Code);
+
+    /// <summary>Ô tìm khách (tên / SĐT / email) + danh sách chọn; trả về panel và hàm đọc id khách đã chọn.</summary>
+    private (FlowLayoutPanel Panel, Func<long?> Selected) CustomerPicker(long? currentId, string? currentName, string emptyText)
+    {
+        var panel = new FlowLayoutPanel { Height = 40, WrapContents = false, BackColor = Color.Transparent };
+        var search = Inputs.Text(); search.Width = 200; search.PlaceholderText = "Tên, SĐT, email…"; search.Margin = new Padding(0, 4, 8, 0);
+        var find = new FlatButton { Text = "Tìm", Size = new Size(70, 32), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Margin = new Padding(0, 4, 8, 0) };
+        var list = Inputs.Combo([new Choice<long?>(emptyText, null)]); list.Width = 320; list.Margin = new Padding(0, 4, 0, 0);
+        if (currentId is { } id)
+        {
+            list.Items.Add(new Choice<long?>(currentName ?? $"Khách #{id}", id));
+            list.SelectedIndex = 1;
+        }
+        panel.Controls.AddRange([search, find, list]);
+        async Task FindAsync()
+        {
+            try
+            {
+                var found = await Api.FindCustomersAsync(search.Text.Trim());
+                list.Items.Clear();
+                list.Items.Add(new Choice<long?>(found.Count == 0 ? "Không tìm thấy khách" : emptyText, null));
+                foreach (var c in found) list.Items.Add(new Choice<long?>($"{c.FullName} · {c.Phone ?? c.Email ?? "—"}", c.Id));
+                list.SelectedIndex = found.Count == 1 ? 1 : 0;
+                if (found.Count > 1) list.DroppedDown = true;
+            }
+            catch (ApiException ex) { Ui.Error(Owner, ex.Message); }
+        }
+        find.Click += async (_, _) => await FindAsync();
+        search.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await FindAsync(); } };
+        return (panel, () => (list.SelectedItem as Choice<long?>)?.Value);
+    }
 
     private async Task<bool> EditCampaignAsync(JsonElement? row)
     {
@@ -180,6 +216,12 @@ public sealed class PromotionsPage : ModulePage
         dlg.Date("from", "Từ ngày", FormDialog.Day(row, "from") ?? DateTime.Today);
         dlg.Date("to", "Đến ngày", FormDialog.Day(row, "to") ?? DateTime.Today.AddMonths(1));
         dlg.Codes("status", "Trạng thái đợt", FormDialog.S(row, "status") ?? "HOAT_DONG", "HOAT_DONG", "NGUNG_HOAT_DONG");
+        dlg.Combo("scope", "Phạm vi",
+            new (string Text, string Value)[] { ("Công khai – hiện trên web và tại quầy", "CONG_KHAI"), ("Nội bộ – chỉ lễ tân / quản lý áp dụng tại quầy", "NOI_BO") },
+            FormDialog.S(row, "scope") ?? "CONG_KHAI", span: 2);
+        var (partnerPanel, partnerId) = CustomerPicker(FormDialog.L(row, "customer_id"), FormDialog.S(row, "customer_name"),
+            "— Không, áp dụng cho mọi khách —");
+        dlg.Custom("customer_id", "Dành riêng cho khách hàng / đối tác (vd công ty tour ký hợp đồng giá) – chọn thì đợt tự thành Nội bộ", partnerPanel, () => partnerId());
 
         var selected = row is { } r0 ? J.Items(r0, "weekdays").Select(d => d.GetInt32()).ToList() : new List<int> { 1, 2, 3, 4, 5, 6, 7 };
         var dayBoxes = new FlowLayoutPanel { Height = 34, WrapContents = false, BackColor = Color.Transparent };
@@ -195,13 +237,16 @@ public sealed class PromotionsPage : ModulePage
             OfferSection("DON_NHOM", offers.TryGetValue("DON_NHOM", out var c) ? c : null, false, 15, types, services)
         };
         foreach (var ed in editors) dlg.Custom(ed.Type, "", ed.Panel, ed.Read);
-        dlg.TextField("description", "Mô tả (hiện cho khách trên web)", FormDialog.S(row, "description"), span: 4, multiline: true);
+        dlg.TextField("description", "Mô tả (đợt công khai: hiện cho khách trên web)", FormDialog.S(row, "description"), span: 4, multiline: true);
 
         dlg.Validator = v =>
         {
             if (((List<int>)v["weekdays"]!).Count == 0) return "Chọn ít nhất một thứ áp dụng.";
             if (string.CompareOrdinal((string)v["from"]!, (string)v["to"]!) > 0) return "Ngày kết thúc phải sau ngày bắt đầu.";
             if (!editors.Any(x => x.Enabled.Checked) && !offers.Any()) return "Bật ít nhất một hình thức (ưu đãi, voucher hoặc đơn nhóm).";
+            var isInternal = v["customer_id"] is not null || (string?)v["scope"] == "NOI_BO";
+            if (!isInternal && editors.FirstOrDefault(x => x.Type == "VOUCHER") is { } vEd && vEd.Enabled.Checked && vEd.Code() is null)
+                return "Voucher của đợt công khai cần mã chung. Đợt nội bộ (vd bồi thường) có thể để trống mã, chỉ dùng để tặng voucher riêng.";
             return editors.Where(x => x.Enabled.Checked).Select(x => x.Validate()).FirstOrDefault(x => x is not null);
         };
         dlg.OnSubmit = v =>
@@ -215,7 +260,9 @@ public sealed class PromotionsPage : ModulePage
                 weekdays = v["weekdays"],
                 offer = v["UU_DAI"], voucher = v["VOUCHER"], group = v["DON_NHOM"],
                 description = string.IsNullOrWhiteSpace(v["description"] as string) ? null : ((string)v["description"]!).Trim(),
-                status = v["status"]
+                status = v["status"],
+                scope = v["customer_id"] is null ? v["scope"] : "NOI_BO",
+                customer_id = v["customer_id"]
             };
             return row is { } r ? Api.PutJsonAsync($"v1/promotions/campaigns/{J.Long(r, "id")}", body) : Api.PostJsonAsync("v1/promotions/campaigns", body);
         };
@@ -255,7 +302,7 @@ public sealed class PromotionsPage : ModulePage
         NumericUpDown? giftAfter = null, giftDays = null, minRooms = null;
         if (type == "VOUCHER")
         {
-            fields.Controls.Add(new Label { Text = "Mã voucher chung", AutoSize = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Margin = new Padding(0, 8, 6, 0) });
+            fields.Controls.Add(new Label { Text = "Mã voucher chung (đợt nội bộ được để trống)", AutoSize = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Margin = new Padding(0, 8, 6, 0) });
             voucherCode = Inputs.Text(offer is { } o2 ? J.StrOrNull(o2, "voucher_code") : null);
             voucherCode.Width = 120; voucherCode.CharacterCasing = CharacterCasing.Upper; voucherCode.Margin = new Padding(0, 2, 16, 0);
             fields.Controls.Add(voucherCode);
@@ -327,7 +374,7 @@ public sealed class PromotionsPage : ModulePage
                 value = Convert.ToDecimal(x["value"])
             }).ToList(),
             max_uses = maxUses.Value > 0 ? (int?)maxUses.Value : null,
-            voucher_code = voucherCode?.Text.Trim().ToUpperInvariant(),
+            voucher_code = string.IsNullOrWhiteSpace(voucherCode?.Text) ? null : voucherCode.Text.Trim().ToUpperInvariant(),
             gift_after_nights = giftAfter is { Value: > 0 } ga ? (int?)ga.Value : null,
             gift_valid_days = giftDays is null ? null : (int?)giftDays.Value,
             min_rooms = minRooms is null ? null : (int?)minRooms.Value,
@@ -349,7 +396,7 @@ public sealed class PromotionsPage : ModulePage
             if (l.Select(x => x["room_type_id"]).Distinct().Count() != l.Count) return $"{name}: mỗi loại phòng chỉ một dòng.";
             if (l.Any(x => Convert.ToDecimal(x["value"]) <= 0)) return $"{name}: mức giảm phải lớn hơn 0.";
             if (l.Any(x => (string?)x["adjustment_type"] == "GIAM_%" && Convert.ToDecimal(x["value"]) > 100)) return $"{name}: giảm theo % tối đa 100.";
-            if (voucherCode is not null && voucherCode.Text.Trim().Length < 3) return "Voucher: nhập mã voucher chung (ít nhất 3 ký tự).";
+            if (voucherCode is not null && voucherCode.Text.Trim().Length is > 0 and < 3) return "Voucher: mã voucher chung ít nhất 3 ký tự.";
             if (gifts is not null)
             {
                 var g = gifts.Lines();
@@ -360,7 +407,8 @@ public sealed class PromotionsPage : ModulePage
             return null;
         }
 
-        return new OfferEditor(type, panel, enabled, Read, Validate);
+        return new OfferEditor(type, panel, enabled, Read, Validate,
+            () => string.IsNullOrWhiteSpace(voucherCode?.Text) ? null : voucherCode.Text.Trim());
     }
 
     // =====================================================================
@@ -411,8 +459,10 @@ public sealed class PromotionsPage : ModulePage
     private async Task<bool> GiveVoucherAsync()
     {
         var campaigns = J.Items(await Api.GetJsonAsync("v1/promotions/campaigns"));
-        var offers = campaigns.SelectMany(c => J.Items(c, "offers").Where(o => J.Str(o, "type") == "VOUCHER")
-                .Select(o => ($"{J.Str(c, "name")} · {J.Str(o, "voucher_code")} · {string.Join(", ", J.Items(o, "lines").Select(LevelText).Distinct().Take(1))}",
+        // Đợt "Bồi thường" (nội bộ, không mã chung) lên đầu để tặng voucher đền bù nhanh
+        var offers = campaigns.OrderByDescending(c => J.Str(c, "code") == "BOI_THUONG").ThenByDescending(c => J.Str(c, "phase") == "DANG_CHAY")
+            .SelectMany(c => J.Items(c, "offers").Where(o => J.Str(o, "type") == "VOUCHER")
+                .Select(o => ($"{J.Str(c, "name")} · {J.StrOrNull(o, "voucher_code") ?? "chỉ voucher riêng"} · {string.Join(", ", J.Items(o, "lines").Select(LevelText).Distinct().Take(1))}",
                     (object)J.Long(o, "id"), J.Has(o, "gift_valid_days") ? J.Int(o, "gift_valid_days") : 90)))
             .ToList();
         if (offers.Count == 0)
@@ -420,32 +470,13 @@ public sealed class PromotionsPage : ModulePage
             Ui.Info(Owner, "Chưa có đợt khuyến mãi nào có hình thức Voucher. Thêm hoặc sửa một đợt, bật hình thức Voucher trước.");
             return false;
         }
-        var dlg = new FormDialog("Tặng voucher", 620,
-            "Hệ thống sinh một mã voucher riêng, gửi vào tài khoản web và email của khách. Voucher chỉ giảm giá, dùng một lần, khách có thể tặng lại người khác.");
+        var dlg = new FormDialog("Tặng voucher", 660,
+            "Hệ thống sinh một mã voucher riêng, gửi vào tài khoản web và email của khách. Voucher chỉ giảm giá, dùng một lần, khách có thể tặng lại người khác. " +
+            "Bồi thường: chọn đợt \"Bồi thường / chăm sóc khách hàng\" và nhập mức giảm riêng nếu cần.");
         var offerBox = dlg.Combo("offer_id", "Voucher của đợt", offers.Select(o => (o.Item1, o.Item2)), offers[0].Item2, span: 2);
 
-        // Tìm khách theo tên / SĐT / email
-        var customerPanel = new FlowLayoutPanel { Height = 40, WrapContents = false, BackColor = Color.Transparent };
-        var search = Inputs.Text(); search.Width = 200; search.PlaceholderText = "Tên, SĐT, email…"; search.Margin = new Padding(0, 4, 8, 0);
-        var find = new FlatButton { Text = "Tìm", Size = new Size(70, 32), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Margin = new Padding(0, 4, 8, 0) };
-        var customers = Inputs.Combo([new Choice<long?>("— Chọn khách —", null)]); customers.Width = 300; customers.Margin = new Padding(0, 4, 0, 0);
-        customerPanel.Controls.AddRange([search, find, customers]);
-        async Task FindAsync()
-        {
-            try
-            {
-                var found = await Api.FindCustomersAsync(search.Text.Trim());
-                customers.Items.Clear();
-                customers.Items.Add(new Choice<long?>(found.Count == 0 ? "Không tìm thấy khách" : "— Chọn khách —", null));
-                foreach (var c in found) customers.Items.Add(new Choice<long?>($"{c.FullName} · {c.Phone ?? c.Email ?? "—"}", c.Id));
-                customers.SelectedIndex = found.Count == 1 ? 1 : 0;
-                if (found.Count > 1) customers.DroppedDown = true;
-            }
-            catch (ApiException ex) { Ui.Error(Owner, ex.Message); }
-        }
-        find.Click += async (_, _) => await FindAsync();
-        search.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await FindAsync(); } };
-        dlg.Custom("customer_id", "Tặng cho khách", customerPanel, () => (customers.SelectedItem as Choice<long?>)?.Value);
+        var (customerPanel, customerId) = CustomerPicker(null, null, "— Chọn khách —");
+        dlg.Custom("customer_id", "Tặng cho khách", customerPanel, () => customerId());
 
         var days = dlg.Number("valid_days", "Hạn dùng (ngày)", offers[0].Item3, 1, 3650);
         offerBox.SelectedIndexChanged += (_, _) =>
@@ -453,8 +484,19 @@ public sealed class PromotionsPage : ModulePage
             var id = (offerBox.SelectedItem as Choice<object?>)?.Value;
             if (offers.FirstOrDefault(o => Equals(o.Item2, id)) is { Item1: not null } match) days.Value = match.Item3;
         };
+        dlg.Combo("discount_type", "Mức giảm của voucher này",
+            new (string Text, string Value)[] { ("Theo mức của đợt", ""), ("Giảm % mỗi đêm", "GIAM_%"), ("Giảm tiền mỗi đêm", "GIAM_TIEN") }, "", span: 1);
+        dlg.Number("discount_value", "Mức giảm riêng (% hoặc đ/đêm)", 0, 0, 100_000_000);
         dlg.TextField("reason", "Lý do tặng", null, required: true, span: 2, multiline: true);
-        dlg.Validator = v => v["customer_id"] is null ? "Tìm và chọn khách được tặng voucher." : null;
+        dlg.Validator = v =>
+        {
+            if (v["customer_id"] is null) return "Tìm và chọn khách được tặng voucher.";
+            var type = v["discount_type"] as string;
+            var value = Convert.ToDecimal(v["discount_value"]);
+            if (!string.IsNullOrEmpty(type) && value <= 0) return "Nhập mức giảm riêng lớn hơn 0 (hoặc chọn \"Theo mức của đợt\").";
+            if (type == "GIAM_%" && value > 100) return "Giảm theo % tối đa 100.";
+            return null;
+        };
         dlg.OnSubmit = async v =>
         {
             var result = await Api.PostJsonAsync("v1/promotions/gift-vouchers", new
@@ -462,7 +504,9 @@ public sealed class PromotionsPage : ModulePage
                 offer_id = (long)v["offer_id"]!,
                 customer_id = (long)v["customer_id"]!,
                 reason = ((string)v["reason"]!).Trim(),
-                valid_days = Convert.ToInt32(v["valid_days"])
+                valid_days = Convert.ToInt32(v["valid_days"]),
+                discount_type = string.IsNullOrEmpty(v["discount_type"] as string) ? null : v["discount_type"],
+                discount_value = string.IsNullOrEmpty(v["discount_type"] as string) ? null : (decimal?)Convert.ToDecimal(v["discount_value"])
             });
             Ui.Info(Owner, $"Đã tặng voucher {J.Str(result, "code")}, hạn dùng đến {J.Day(result, "expires_on"):dd/MM/yyyy}. Khách nhận được thông báo trong tài khoản web.");
         };

@@ -284,21 +284,23 @@ public sealed class DataView : UserControl, IReloadable
         try
         {
             var data = await Loader(new DataQuery(page, PageSize, SearchText, StatusFilter));
+            if (IsDisposed || Disposing || grid.IsDisposed) return; // trang đã bị đóng khi đang chờ API
             all = J.Items(data);
             total = J.Total(data);
             rows = Paged || SearchText is null ? all : all.Where(MatchesSearch).ToList();
             Fill(keepId);
         }
-        catch (ApiException ex)
+        catch (ApiException ex) when (!IsDisposed)
         {
             all = rows = [];
             Fill(null);
             info.Text = ex.Message.Length > 90 ? ex.Message[..90] + "…" : ex.Message;
             if (!ex.IsUnauthorized) Ui.Error(FindForm(), ex.Message);
         }
+        catch (Exception) when (IsDisposed || Disposing) { }
         finally
         {
-            UseWaitCursor = false;
+            if (!IsDisposed) UseWaitCursor = false;
             loading = false;
         }
     }
@@ -311,6 +313,7 @@ public sealed class DataView : UserControl, IReloadable
 
     private void Fill(string? keepId)
     {
+        if (grid.IsDisposed || grid.ColumnCount == 0) return;
         grid.Rows.Clear();
         grid.ShowCellToolTips = true;
         foreach (var row in rows)

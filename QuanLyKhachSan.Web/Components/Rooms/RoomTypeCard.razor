@@ -4,7 +4,7 @@
     <RoomCard Room="room" Nights="Query.Nights" AvailableCount="Rooms.Count" SelectionLimit="CurrentRooms.Count"
               SelectedCount="CurrentRooms.Count(r => State.IsSelected(r.Id))"
               DetailHref="@($"rooms/{room.Id}?{Query.ToQueryString()}")"
-              OnAdd="AddRoom" OnRemove="RemoveRoom">
+              OnAdd="AddRoom" OnRemove="RemoveRoom" OnSetCount="SetCount">
         <BedOptions>
             <div class="bed-options" role="group" aria-label="Loại giường @room.RoomTypeName">
                 @foreach (var variant in Variants)
@@ -39,6 +39,14 @@
     {
         var room = CurrentRooms.FirstOrDefault(r => !State.IsSelected(r.Id));
         if (room is not null) State.Toggle(room);
+    }
+    /// <summary>Chọn đúng <paramref name="count"/> phòng của biến thể giường đang xem (rẻ nhất trước).</summary>
+    private void SetCount(int count)
+    {
+        var rooms = CurrentRooms;
+        var keep = rooms.Where(r => State.IsSelected(r.Id)).ToList();
+        var target = keep.Concat(rooms.Where(r => !State.IsSelected(r.Id))).Take(Math.Clamp(count, 0, rooms.Count)).ToList();
+        State.SetRooms(rooms, target);
     }
     private void RemoveRoom()
     {

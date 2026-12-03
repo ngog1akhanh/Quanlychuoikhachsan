@@ -25,7 +25,7 @@ public sealed class ReportsController(IReportService reports) : ApiControllerBas
 
     private static ReportRange Validate(DateOnly from, DateOnly to)
     {
-        Application.Common.Input.Range(from, to);
+        Application.Common.Input.ReportRange(from, to);
         return new(from, to);
     }
 }

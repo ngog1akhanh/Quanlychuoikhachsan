@@ -264,7 +264,8 @@ public sealed class BookingDetailView : Panel
     private Control BuildActions(FrontDeskBookingDetail d)
     {
         var s = d.Summary;
-        var panel = new FlowLayoutPanel { AutoSize = true, WrapContents = true, BackColor = AppTheme.Surface, Margin = new Padding(0, 4, 0, 4) };
+        // Nút thao tác tự xuống dòng khi khung chi tiết hẹp (26/11): co giãn theo MaximumSize do FitWidths() đặt.
+        var panel = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = AppTheme.Surface, Margin = new Padding(0, 4, 0, 4) };
         var today = DateOnly.FromDateTime(DateTime.Today);
         var arrived = DateOnly.FromDateTime(s.CheckIn) <= today;
         var canWrite = session.HasPermission("BOOKING_WRITE");

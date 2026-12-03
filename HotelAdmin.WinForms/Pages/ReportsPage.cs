@@ -10,27 +10,17 @@ namespace HotelAdmin.Pages;
 
 /// <summary>
 /// Module Báo cáo (mục 18): doanh thu, đặt phòng & công suất, dịch vụ, khách hàng, nhập–xuất–tồn, vận hành trong ngày.
-/// Các tab Doanh thu / HĐ theo thời gian / HĐ theo nhân viên / Sản phẩm theo năm có bộ lọc kỳ riêng trong tab;
-/// các tab còn lại chọn khoảng ngày trên thanh công cụ rồi bấm "Xem". "Xuất CSV" lưu các bảng của tab đang mở (mở được bằng Excel).
+/// 26/11 (cách A): MỌI tab có hàng bộ lọc riêng "Xem · Từ năm/đến năm (hoặc Từ ngày/đến ngày) · Xem · Xuất CSV";
+/// bỏ ô Từ/đến ngày trên thanh công cụ. Báo cáo theo ngày cho phép xem nhiều năm (API không còn giới hạn 366 ngày).
+/// "Xuất CSV" lưu các bảng của tab đang mở (mở được bằng Excel).
 /// </summary>
 public sealed partial class ReportsPage : ModulePage
 {
-    private readonly DateTimePicker fromDate = Inputs.Date(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1));
-    private readonly DateTimePicker toDate = Inputs.Date(DateTime.Today);
     private readonly Lookups lookups;
 
     public ReportsPage(ApiClient api, UserSession session) : base(api, session)
     {
         lookups = new Lookups(api);
-        fromDate.Width = toDate.Width = 155;
-        var view = new FlatButton { Text = "Xem", Size = new Size(70, 36) };
-        view.Click += async (_, _) => await ReloadCurrentAsync();
-        var export = new FlatButton { Text = "Xuất CSV", Size = new Size(100, 36), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border };
-        export.Click += (_, _) => ExportCsv();
-        Toolbar.Controls.AddRange([Inputs.Caption("Từ", AppTheme.SmallBold, AppTheme.TextSoft), fromDate,
-            Inputs.Caption("đến", AppTheme.SmallBold, AppTheme.TextSoft), toDate, view, export]);
-        foreach (Control c in Toolbar.Controls) c.Margin = new Padding(0, c is Label ? 12 : 4, 8, 0);
-
         AddTab("Doanh thu", Revenue());                    // Doanh thu – chi theo kỳ: ReportsPage.InvoiceStats.cs
         AddTab("HĐ theo thời gian", InvoicesByPeriod());   // Thống kê hóa đơn: ReportsPage.InvoiceStats.cs
         AddTab("HĐ theo nhân viên", InvoicesByStaff());
@@ -41,52 +31,67 @@ public sealed partial class ReportsPage : ModulePage
         AddTab("Nhập – xuất – tồn", Inventory());
         AddTab("Vận hành hôm nay", Operations());
         BuildTabs();
-        Toolbar.SetFlowBreak(Toolbar.Controls.OfType<SegmentedTabs>().Single(), true);
+        Toolbar.Height = 56;
     }
 
     public override string Title => "Báo cáo";
 
-    private DateOnly From => DateOnly.FromDateTime(fromDate.Value);
-    private DateOnly To => DateOnly.FromDateTime(toDate.Value);
-
-    private Task<JsonElement> Report(string name, params (string, object?)[] extra)
-        => Api.GetJsonAsync(ApiClient.Url($"v1/reports/{name}", [("from", From), ("to", To), .. extra]));
-
-    private bool ValidRange()
+    private Task<JsonElement> Report(PeriodFilter f, string name, params (string, object?)[] extra)
     {
-        if (To < From) { Ui.Error(FindForm(), "Ngày kết thúc phải sau ngày bắt đầu."); return false; }
-        if (To.DayNumber - From.DayNumber > 366) { Ui.Error(FindForm(), "Khoảng báo cáo tối đa 366 ngày."); return false; }
+        var (from, to) = f.Dates;
+        return Api.GetJsonAsync(ApiClient.Url($"v1/reports/{name}", [("from", from), ("to", to), .. extra]));
+    }
+
+    private bool ValidRange(PeriodFilter f)
+    {
+        if (!Valid(f)) return false;
+        var (from, to) = f.Dates;
+        if (to < from) { Ui.Error(FindForm(), "Ngày kết thúc phải sau ngày bắt đầu."); return false; }
         return true;
     }
 
+    /// <summary>Gộp biểu đồ công suất: ≤ 62 ngày theo ngày, ≤ 3 năm theo tháng, dài hơn theo quý.</summary>
+    private static string OccupancyGroup(DateOnly from, DateOnly to)
+        => to.DayNumber - from.DayNumber <= 62 ? "day" : to.DayNumber - from.DayNumber <= 1100 ? "month" : "quarter";
+
     // =====================================================================
+    // Đặt phòng & công suất: trái = donut trạng thái + cột công suất theo kỳ; phải = bảng trạng thái, công suất, yêu cầu hủy.
     private ReportView Bookings()
     {
         var r = new ReportView(2);
+        var f = AddPeriodFilter(r, 0);
         var occupancy = r.Kpi("Công suất phòng", Glyph.Rooms, true);
         var adr = r.Kpi("ADR (giá TB/đêm)", Glyph.Money);
         var revpar = r.Kpi("RevPAR", Glyph.Chart);
         var deposits = r.Kpi("Cọc thu / hoàn", Glyph.Card);
         var donut = new DonutChart { Dock = DockStyle.Fill, CenterTitle = "Booking" };
         r.Card("Booking tạo trong kỳ theo trạng thái", donut, 0, 0);
+        var occChart = new BarChart { Dock = DockStyle.Fill, FixedMax = 100, Format = v => $"{v:0.#}%" };
+        var occCard = r.Card("Công suất phòng theo kỳ", occChart, 0, 1, rowSpan: 2);
         var statuses = r.Grid("Chi tiết theo trạng thái", 1, 0, ("Trạng thái", 110, false), ("Số booking", 60, true), ("Giá trị", 90, true));
-        var cancels = r.Grid("Yêu cầu hủy trong kỳ", 0, 1, ("Trạng thái", 110, false), ("Số yêu cầu", 60, true), ("Hoàn đã duyệt", 90, true));
         var occ = r.Grid("Công suất", 1, 1, ("Chỉ tiêu", 120, false), ("Giá trị", 90, true));
+        var cancels = r.Grid("Yêu cầu hủy trong kỳ", 1, 2, ("Trạng thái", 110, false), ("Số yêu cầu", 60, true), ("Hoàn đã duyệt", 90, true));
         r.Loader = async () =>
         {
-            if (!ValidRange()) return;
-            var data = await Report("bookings");
+            if (!ValidRange(f)) return;
+            var (from, to) = f.Dates;
+            var data = await Report(f, "bookings");
+            var o = await Api.GetOccupancyAsync(from, to);
+            var group = OccupancyGroup(from, to);
+            var periods = await Api.GetJsonAsync(ApiClient.Url("v1/reports/occupancy-periods", ("from", from), ("to", to), ("groupBy", group)));
+            if (r.IsDisposed) return;
+
             var rows = J.Items(data, "bookings");
             var palette = new[] { AppTheme.LimeDark, AppTheme.MintDark, ColorTranslator.FromHtml("#9DB8F2"), ColorTranslator.FromHtml("#F5D86B"),
                 ColorTranslator.FromHtml("#F2A3A3"), AppTheme.Sage, ColorTranslator.FromHtml("#D9DDD6") };
             donut.SetData(rows.Select((e, i) => new ChartSegment(Labels.Of(J.Str(e, "status")), J.Int(e, "count"), palette[i % palette.Length])));
             donut.CenterValue = rows.Sum(e => J.Int(e, "count")).ToString();
-            ReportView.Fill(statuses, rows.Select(e => new object?[] { Labels.Of(J.Str(e, "status")), J.Int(e, "count"), J.Money(J.Dec(e, "total")) }));
+            ReportView.Fill(statuses, rows.Select(e => new object?[] { Labels.Of(J.Str(e, "status")), J.Int(e, "count"), J.Money(J.Dec(e, "total")) })
+                .Append(new object?[] { "Tổng cộng", rows.Sum(e => J.Int(e, "count")), J.Money(rows.Sum(e => J.Dec(e, "total"))) }));
             ReportView.Fill(cancels, J.Items(data, "cancellations").Select(e => new object?[] { Labels.Of(J.Str(e, "status")), J.Int(e, "count"), J.Money(J.Dec(e, "approved_refund")) }));
             deposits.Value = AppTheme.Money(J.Dec(data, "deposits"));
             deposits.Note = "hoàn: " + AppTheme.Money(J.Dec(data, "refunds"));
 
-            var o = await Api.GetOccupancyAsync(From, To);
             occupancy.Value = $"{o.Occupancy:0.#}%";
             occupancy.Note = $"{o.OccupiedRoomNights}/{o.AvailableRoomNights} đêm phòng";
             adr.Value = AppTheme.Money(o.Adr);
@@ -97,52 +102,69 @@ public sealed partial class ReportsPage : ModulePage
                 ["Công suất", $"{o.Occupancy:0.##}%"],
                 ["ADR", J.MoneyVnd(o.Adr)],
                 ["RevPAR", J.MoneyVnd(o.RevPar)]]);
+
+            var ps = J.Items(periods, "periods");
+            occChart.SetData(ps.Select(e => J.Str(e, "label")).ToArray(),
+                new BarSeries("Công suất", AppTheme.LimeDark, ps.Select(e => (double)J.Dec(e, "occupancy")).ToArray()));
+            ReportView.SetTitle(occCard, "Công suất phòng theo " + (group == "day" ? "ngày" : group == "month" ? "tháng" : "quý") + " · " + f.DateScope);
+            r.ExportTitle = "Đặt phòng & công suất, " + f.DateScope;
         };
         return r;
     }
 
     // =====================================================================
+    // Dịch vụ: trái = cột ngang top dịch vụ; phải = bảng chi tiết có dòng "Tổng cộng".
     private ReportView Services()
     {
         var r = new ReportView(2);
+        var f = AddPeriodFilter(r, 0);
         var amount = r.Kpi("Doanh thu dịch vụ", Glyph.Shop, true);
         var requests = r.Kpi("Lượt phục vụ", Glyph.Check);
         var top = r.Kpi("Dịch vụ dẫn đầu", Glyph.Chart);
-        var chart = new BarChart { Dock = DockStyle.Fill, Format = v => AppTheme.Money((decimal)v) };
-        r.Card("Top dịch vụ theo doanh thu", chart, 0, 0, 2);
-        var grid = r.Grid("Chi tiết dịch vụ đã phục vụ", 0, 1, ("Dịch vụ", 140, false), ("Lượt", 50, true), ("Số lượng", 60, true), ("Doanh thu", 90, true));
-        r.SpanLast(2);
+        var chart = new HBarChart { Dock = DockStyle.Fill, Format = v => AppTheme.Money((decimal)v) };
+        r.Card("Top 10 dịch vụ theo doanh thu", chart, 0, 0);
+        var grid = r.Grid("Chi tiết dịch vụ đã phục vụ", 1, 0, ("Dịch vụ", 140, false), ("Lượt", 50, true), ("Số lượng", 60, true), ("Doanh thu", 90, true));
         r.Loader = async () =>
         {
-            if (!ValidRange()) return;
-            var rows = J.Items(await Report("services"));
+            if (!ValidRange(f)) return;
+            var rows = J.Items(await Report(f, "services"));
+            if (r.IsDisposed) return;
             amount.Value = AppTheme.Money(rows.Sum(e => J.Dec(e, "amount")));
+            amount.Note = f.DateScope;
             requests.Value = rows.Sum(e => J.Int(e, "requests")).ToString("#,0");
             top.Value = rows.Count == 0 ? "—" : J.Str(rows[0], "name");
-            var best = rows.Take(10).ToList();
-            chart.SetData(best.Select(e => J.Str(e, "name")).ToArray(),
-                new BarSeries("Doanh thu", AppTheme.LimeDark, best.Select(e => (double)J.Dec(e, "amount")).ToArray()));
-            ReportView.Fill(grid, rows.Select(e => new object?[] { J.Str(e, "name"), J.Int(e, "requests"), J.Qty(J.Dec(e, "quantity")), J.Money(J.Dec(e, "amount")) }));
+            top.Note = rows.Count == 0 ? "" : AppTheme.Money(J.Dec(rows[0], "amount"));
+            chart.SetData(rows.Take(10).Select(e => (J.Str(e, "name"), (double)J.Dec(e, "amount"))));
+            ReportView.Fill(grid, rows.Select(e => new object?[] { J.Str(e, "name"), J.Int(e, "requests"), J.Qty(J.Dec(e, "quantity")), J.Money(J.Dec(e, "amount")) })
+                .Append(new object?[] { "Tổng cộng", rows.Sum(e => J.Int(e, "requests")), "", J.Money(rows.Sum(e => J.Dec(e, "amount"))) }));
+            r.ExportTitle = "Dịch vụ đã phục vụ, " + f.DateScope;
         };
         return r;
     }
 
     // =====================================================================
+    // Khách hàng: trái = donut khách mới / quay lại + cột ngang top 5 khách chi tiêu; phải = bảng chỉ tiêu.
     private ReportView Customers()
     {
         var r = new ReportView(2);
+        var f = AddPeriodFilter(r, 0);
         var guests = r.Kpi("Khách lưu trú", Glyph.People, true);
         var returning = r.Kpi("Khách quay lại", Glyph.Refresh);
         var profiles = r.Kpi("Hồ sơ mới", Glyph.User);
         var rating = r.Kpi("Điểm đánh giá TB", Glyph.Check);
         var donut = new DonutChart { Dock = DockStyle.Fill, CenterTitle = "Khách" };
         r.Card("Khách mới và khách quay lại", donut, 0, 0);
+        var spenders = new HBarChart { Dock = DockStyle.Fill, BarColor = AppTheme.MintDark, Format = v => AppTheme.Money((decimal)v) };
+        r.Card("Top 5 khách chi tiêu (hóa đơn đã lập trong kỳ)", spenders, 0, 1);
         var grid = r.Grid("Chỉ tiêu khách hàng", 1, 0, ("Chỉ tiêu", 140, false), ("Giá trị", 80, true));
+        r.SpanLastRows(2);
         r.Loader = async () =>
         {
-            if (!ValidRange()) return;
-            var d = await Report("customers");
+            if (!ValidRange(f)) return;
+            var d = await Report(f, "customers");
+            if (r.IsDisposed) return;
             guests.Value = J.Int(d, "guests").ToString("#,0");
+            guests.Note = f.DateScope;
             returning.Value = J.Int(d, "returning").ToString("#,0");
             returning.Note = J.Int(d, "guests") == 0 ? "" : $"{J.Int(d, "returning") * 100.0 / J.Int(d, "guests"):0.#}% số khách";
             profiles.Value = J.Int(d, "new_profiles").ToString("#,0");
@@ -150,25 +172,33 @@ public sealed partial class ReportsPage : ModulePage
             rating.Note = $"{J.Int(d, "reviews")} đánh giá";
             donut.SetData([new ChartSegment("Lần đầu", J.Int(d, "first_time"), AppTheme.LimeDark), new ChartSegment("Quay lại", J.Int(d, "returning"), AppTheme.MintDark)]);
             donut.CenterValue = J.Int(d, "guests").ToString();
+            spenders.SetData(J.Items(d, "top_spenders").Select(e => (J.Str(e, "name"), (double)J.Dec(e, "amount"))));
             ReportView.Fill(grid, [
                 ["Khách có lưu trú trong kỳ", J.Int(d, "guests")],
                 ["Khách lần đầu", J.Int(d, "first_time")],
                 ["Khách quay lại", J.Int(d, "returning")],
+                ["Khách nước ngoài", J.Int(d, "foreign")],
                 ["Hồ sơ khách tạo mới", J.Int(d, "new_profiles")],
                 ["Số đánh giá", J.Int(d, "reviews")],
-                ["Điểm trung bình", $"{J.Dec(d, "average_rating"):0.00}"]]);
+                ["Điểm trung bình", $"{J.Dec(d, "average_rating"):0.00}"],
+                ["Đánh giá ≤ 3 sao", J.Int(d, "low_ratings")],
+                ["Voucher bồi thường đã tặng", J.Int(d, "compensation_vouchers")]]);
+            r.ExportTitle = "Khách hàng, " + f.DateScope;
         };
         return r;
     }
 
     // =====================================================================
+    // Nhập – xuất – tồn: trái = bảng mặt hàng + chi phí nhập theo NCC; phải = chi tiết mặt hàng đang chọn.
     private ReportView Inventory()
     {
-        var r = new ReportView(1);
+        var r = new ReportView(2);
+        var f = AddPeriodFilter(r, 0);
         var warehouse = Inputs.Combo([]);
         warehouse.Width = 220;
         r.AddFilter(Inputs.Caption("Kho", AppTheme.SmallBold, AppTheme.TextSoft));
         r.AddFilter(warehouse);
+        r.MoveActionsToEnd();
         warehouse.SelectionChangeCommitted += async (_, _) => await r.ReloadAsync();
         var items = r.Kpi("Mặt hàng", Glyph.Package, true);
         var below = r.Kpi("Dưới mức tối thiểu", Glyph.Warning);
@@ -176,33 +206,82 @@ public sealed partial class ReportsPage : ModulePage
         var issued = r.Kpi("Tổng xuất trong kỳ", Glyph.ArrowOut);
         // Tiền khách sạn chi ra để nhập hàng – tách khỏi doanh thu, không đi qua ca thu ngân.
         var cost = r.Kpi("Chi phí nhập hàng", Glyph.Card);
-        var grid = r.Grid("Nhập – xuất – tồn theo mặt hàng · giá trị nhập = SL × đơn giá (chưa trừ chiết khấu, chưa cộng thuế)", 0, 0,
-            ("Mã hàng", 70, false), ("Tên hàng", 150, false), ("Tồn đầu", 60, true),
-            ("Nhập", 60, true), ("Xuất", 60, true), ("Tồn cuối", 60, true), ("Tối thiểu", 60, true), ("Giá trị nhập", 80, true), ("Cảnh báo", 70, false));
-        var suppliers = r.Grid("Chi phí nhập theo nhà cung cấp (phiếu đã xác nhận trong kỳ)", 0, 1,
-            ("Nhà cung cấp", 160, false), ("Số phiếu", 50, true), ("Tiền hàng", 80, true), ("Chiết khấu", 70, true), ("Thuế", 70, true), ("Tổng thanh toán", 90, true));
+        var grid = r.Grid("Nhập – xuất – tồn theo mặt hàng (chọn một dòng để xem chi tiết)", 0, 0,
+            ("Mặt hàng", 150, false), ("Nhập", 55, true), ("Xuất", 55, true), ("Tồn", 55, true), ("Cảnh báo", 70, false));
+        r.SpanLastRows(2);
+        var suppliers = r.Grid("Chi phí nhập theo nhà cung cấp (phiếu đã xác nhận trong kỳ)", 0, 2,
+            ("Nhà cung cấp", 150, false), ("Số phiếu", 50, true), ("Tiền hàng", 80, true), ("Chiết khấu", 65, true), ("Thuế", 65, true), ("Tổng TT", 85, true));
+        var info = r.Grid("Chi tiết mặt hàng", 1, 0, ("Chỉ tiêu", 110, false), ("Giá trị", 150, true));
+        var moves = r.Grid("Giao dịch trong kỳ (50 gần nhất)", 1, 1, ("Thời gian", 95, false), ("Loại", 80, false), ("SL", 55, true), ("Tham chiếu", 100, false));
+        var lots = r.Grid("Lô còn tồn", 1, 2, ("Mã lô", 90, false), ("Hạn dùng", 80, false), ("Còn lại", 60, true), ("Đơn giá nhập", 80, true));
+        var ids = new List<long>();
+        var version = 0;
+
+        async Task ShowItemAsync()
+        {
+            if (r.IsDisposed || grid.CurrentRow is not { Index: var index } || index < 0 || index >= ids.Count) return;
+            if (warehouse.SelectedItem is not Choice<long> w) return;
+            var v = ++version;
+            var (from, to) = f.Dates;
+            try
+            {
+                var d = await Api.GetJsonAsync(ApiClient.Url("v1/reports/inventory/item", ("from", from), ("to", to), ("warehouseId", w.Value), ("itemId", ids[index])));
+                if (r.IsDisposed || v != version) return;
+                var unit = J.Str(d, "unit");
+                string Q(string key) => $"{J.Qty(J.Dec(d, key))} {unit}".Trim();
+                var need = J.Dec(d, "need_to_order");
+                ReportView.SetTitle(info, $"Chi tiết: {J.Str(d, "ma_hang")} · {J.Str(d, "ten_hang")}");
+                ReportView.Fill(info, [
+                    ["Kho / ĐVT", $"{J.Str(d, "warehouse_name")} · {unit}"],
+                    ["Tồn đầu kỳ", Q("opening")],
+                    ["Nhập trong kỳ", Q("received")],
+                    ["Xuất trong kỳ", Q("issued")],
+                    ["Tồn cuối kỳ", Q("closing")],
+                    ["Mức tối thiểu", Q("minimum") + (need > 0 ? $" · cần nhập {J.Qty(need)}" : "")],
+                    ["Giá trị nhập", J.MoneyVnd(J.Dec(d, "purchase_value"))],
+                    ["Nhà cung cấp", string.Join(", ", J.Items(d, "suppliers").Select(e => J.Str(e, "name"))) is { Length: > 0 } s ? s : "—"],
+                    ["Số giao dịch", J.Int(d, "transaction_count").ToString("#,0")]]);
+                ReportView.Fill(moves, J.Items(d, "transactions").Select(e => new object?[]
+                {
+                    J.Time(e, "time") is { } t ? t.ToString("dd/MM/yy HH:mm") : "",
+                    Labels.Of(J.Str(e, "type")), J.Qty(J.Dec(e, "quantity")), J.Str(e, "reference")
+                }));
+                ReportView.Fill(lots, J.Items(d, "lots").Select(e => new object?[]
+                {
+                    J.Str(e, "code"), J.Day(e, "expiry") is { } exp ? exp.ToString("dd/MM/yyyy") : "—",
+                    J.Qty(J.Dec(e, "remaining")), J.Money(J.Dec(e, "unit_price"))
+                }));
+            }
+            catch (ApiException ex) { if (!ex.IsUnauthorized && !r.IsDisposed) Ui.Error(r.FindForm(), ex.Message); }
+        }
+        grid.SelectionChanged += async (_, _) => await ShowItemAsync();
+
         r.Loader = async () =>
         {
-            if (!ValidRange()) return;
+            if (!ValidRange(f)) return;
             if (warehouse.Items.Count == 0)
             {
                 foreach (var (text, value) in await lookups.WarehousesAsync(false)) warehouse.Items.Add(new Choice<long>(text, value));
+                if (r.IsDisposed) return;
                 if (warehouse.Items.Count > 0) warehouse.SelectedIndex = 0;
             }
             if (warehouse.SelectedItem is not Choice<long> w) { Ui.Info(FindForm(), "Chưa có kho nào."); return; }
-            var rows = J.Items(await Report("inventory", ("warehouseId", w.Value)));
-            var purchases = await Report("purchases", ("warehouseId", w.Value));
+            var rows = J.Items(await Report(f, "inventory", ("warehouseId", w.Value)));
+            var purchases = await Report(f, "purchases", ("warehouseId", w.Value));
+            if (r.IsDisposed) return;
             items.Value = rows.Count.ToString();
             below.Value = rows.Count(e => J.Bool(e, "below_minimum")).ToString();
             received.Value = J.Qty(rows.Sum(e => J.Dec(e, "received")));
             issued.Value = J.Qty(rows.Sum(e => J.Dec(e, "issued")));
             cost.Value = J.MoneyVnd(J.Dec(purchases, "total"));
-            ReportView.Fill(grid, rows.OrderByDescending(e => J.Bool(e, "below_minimum")).ThenByDescending(e => J.Dec(e, "purchase_value")).Select(e => new object?[]
+            cost.Note = f.DateScope;
+            var ordered = rows.OrderByDescending(e => J.Bool(e, "below_minimum")).ThenByDescending(e => J.Dec(e, "purchase_value")).ToList();
+            ids.Clear();
+            ids.AddRange(ordered.Select(e => J.Long(e, "item_id")));
+            ReportView.Fill(grid, ordered.Select(e => new object?[]
             {
-                J.Str(e, "ma_hang"), J.Str(e, "ten_hang"), J.Qty(J.Dec(e, "opening")), J.Qty(J.Dec(e, "received")), J.Qty(J.Dec(e, "issued")),
-                J.Qty(J.Dec(e, "closing")), J.Qty(J.Dec(e, "minimum")),
-                J.Dec(e, "purchase_value") > 0 ? J.Money(J.Dec(e, "purchase_value")) : "",
-                J.Bool(e, "below_minimum") ? "⚠ Cần nhập" : ""
+                $"{J.Str(e, "ma_hang")} · {J.Str(e, "ten_hang")}", J.Qty(J.Dec(e, "received")), J.Qty(J.Dec(e, "issued")),
+                J.Qty(J.Dec(e, "closing")), J.Bool(e, "below_minimum") ? "⚠ Cần nhập" : ""
             }));
             var supplierRows = J.Items(purchases, "suppliers").Select(e => new object?[]
             {
@@ -214,6 +293,8 @@ public sealed partial class ReportsPage : ModulePage
                 supplierRows.Add(["TỔNG CỘNG", J.Qty(J.Dec(purchases, "orders")), J.Money(J.Dec(purchases, "goods")), J.Money(J.Dec(purchases, "discount")),
                     J.Money(J.Dec(purchases, "tax")), J.Money(J.Dec(purchases, "total"))]);
             ReportView.Fill(suppliers, supplierRows);
+            r.ExportTitle = $"Nhập – xuất – tồn kho {w.Text}, {f.DateScope}";
+            await ShowItemAsync();
         };
         return r;
     }
@@ -222,6 +303,7 @@ public sealed partial class ReportsPage : ModulePage
     private ReportView Operations()
     {
         var r = new ReportView(2);
+        AddActions(r);
         var arrivals = r.Kpi("Khách đến (chưa nhận)", Glyph.ArrowIn, true);
         var departures = r.Kpi("Khách đi (chưa trả)", Glyph.ArrowOut);
         var cancels = r.Kpi("Yêu cầu hủy chờ duyệt", Glyph.Warning);
@@ -232,6 +314,7 @@ public sealed partial class ReportsPage : ModulePage
         r.Loader = async () =>
         {
             var d = await Api.GetJsonAsync(ApiClient.Url("v1/reports/operations", ("date", DateOnly.FromDateTime(DateTime.Today))));
+            if (r.IsDisposed) return;
             arrivals.Value = J.Int(d, "arrivals").ToString();
             departures.Value = J.Int(d, "departures").ToString();
             cancels.Value = J.Int(d, "pending_cancellations").ToString();
@@ -241,6 +324,7 @@ public sealed partial class ReportsPage : ModulePage
             donut.SetData(rooms.Select(e => new ChartSegment(Labels.Of(J.Str(e, "status")), J.Int(e, "count"), StatusStyles.RoomChartColor(J.Str(e, "status")))));
             donut.CenterValue = rooms.Sum(e => J.Int(e, "count")).ToString();
             ReportView.Fill(grid, rooms.Select(e => new object?[] { Labels.Of(J.Str(e, "status")), J.Int(e, "count") }));
+            r.ExportTitle = $"Vận hành ngày {DateTime.Today:dd/MM/yyyy}";
         };
         return r;
     }
@@ -249,14 +333,10 @@ public sealed partial class ReportsPage : ModulePage
     private void ExportCsv()
     {
         if (CurrentView is not ReportView view || view.Grids.Count == 0) return;
-        using var save = new SaveFileDialog
-        {
-            Filter = "CSV (*.csv)|*.csv",
-            FileName = view.ExportTitle is null ? $"bao-cao-{From:yyyyMMdd}-{To:yyyyMMdd}.csv" : $"thong-ke-hoa-don-{DateTime.Now:yyyyMMdd-HHmm}.csv"
-        };
+        using var save = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = $"bao-cao-{DateTime.Now:yyyyMMdd-HHmm}.csv" };
         if (save.ShowDialog(FindForm()) != DialogResult.OK) return;
         var sb = new StringBuilder();
-        sb.AppendLine(view.ExportTitle ?? $"Báo cáo từ {From:dd/MM/yyyy} đến {To:dd/MM/yyyy}");
+        sb.AppendLine(Csv(view.ExportTitle ?? "Báo cáo"));
         foreach (var (title, grid) in view.Grids)
         {
             sb.AppendLine().AppendLine(Csv(title));
@@ -274,6 +354,8 @@ public sealed partial class ReportsPage : ModulePage
 /// <summary>Bố cục một tab báo cáo: hàng thẻ KPI phía trên, lưới thẻ biểu đồ/bảng phía dưới.</summary>
 public sealed class ReportView : UserControl, IReloadable
 {
+    /// <summary>Tag của nút "Xem" / "Xuất CSV" trong hàng bộ lọc.</summary>
+    public const string ActionTag = "report-action";
     private readonly FlowLayoutPanel filters = new() { Dock = DockStyle.Top, Height = 0, WrapContents = true, AutoScroll = true, BackColor = AppTheme.Background };
     private readonly TableLayoutPanel kpis = new() { Dock = DockStyle.Top, Height = 140, RowCount = 1, BackColor = AppTheme.Background };
     private readonly TableLayoutPanel body = new() { Dock = DockStyle.Fill, BackColor = AppTheme.Background };
@@ -292,7 +374,7 @@ public sealed class ReportView : UserControl, IReloadable
 
     public Func<Task>? Loader { get; set; }
 
-    /// <summary>Dòng tiêu đề khi xuất CSV; null = dùng khoảng ngày trên thanh công cụ.</summary>
+    /// <summary>Dòng tiêu đề khi xuất CSV.</summary>
     public string? ExportTitle { get; set; }
 
     public List<(string Title, ModernGrid Grid)> Grids { get; } = [];
@@ -302,15 +384,24 @@ public sealed class ReportView : UserControl, IReloadable
         if (Loader is null) return;
         UseWaitCursor = true;
         try { await Loader(); }
-        catch (ApiException ex) { if (!ex.IsUnauthorized) Ui.Error(FindForm(), ex.Message); }
-        finally { UseWaitCursor = false; }
+        catch (ApiException ex) { if (!ex.IsUnauthorized && !IsDisposed) Ui.Error(FindForm(), ex.Message); }
+        // Trang đã bị đóng (chuyển trang) khi đang chờ API: bỏ qua, không còn control để vẽ.
+        catch (Exception) when (IsDisposed || Disposing) { }
+        finally { if (!IsDisposed) UseWaitCursor = false; }
     }
 
     public void AddFilter(Control control)
     {
-        filters.Height = 88;
+        filters.Height = 96;
         control.Margin = new Padding(0, control is Label ? 12 : 6, 8, 0);
         filters.Controls.Add(control);
+    }
+
+    /// <summary>Đưa nút "Xem" / "Xuất CSV" về cuối hàng bộ lọc (sau các ô lọc riêng như "Kho").</summary>
+    public void MoveActionsToEnd()
+    {
+        foreach (var c in filters.Controls.Cast<Control>().Where(c => Equals(c.Tag, ActionTag)).ToList())
+            filters.Controls.SetChildIndex(c, filters.Controls.Count - 1);
     }
 
     public StatCard Kpi(string title, string glyph, bool highlight = false)
@@ -324,19 +415,20 @@ public sealed class ReportView : UserControl, IReloadable
     }
 
     /// <summary>Thẻ có tiêu đề chứa control (biểu đồ, bảng) ở ô (col, row).</summary>
-    public RoundedPanel Card(string title, Control content, int col, int row, int colSpan = 1)
+    public RoundedPanel Card(string title, Control content, int col, int row, int colSpan = 1, int rowSpan = 1)
     {
         var card = new RoundedPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 12), Padding = new Padding(18, 12, 18, 14) };
         content.Dock = DockStyle.Fill;
         card.Controls.Add(content);
         card.Controls.Add(new Label { Text = title, Dock = DockStyle.Top, Height = 32, Font = AppTheme.CardTitle, ForeColor = AppTheme.Text, BackColor = Color.Transparent });
-        while (body.RowCount <= row)
+        while (body.RowCount < row + rowSpan)
         {
             body.RowCount++;
             body.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         }
         body.Controls.Add(card, col, row);
         if (colSpan > 1) body.SetColumnSpan(card, colSpan);
+        if (rowSpan > 1) body.SetRowSpan(card, rowSpan);
         last = card;
         return card;
     }
@@ -354,6 +446,25 @@ public sealed class ReportView : UserControl, IReloadable
         return grid;
     }
 
+    /// <summary>Cho thẻ vừa thêm chiếm nhiều hàng.</summary>
+    public void SpanLastRows(int rows)
+    {
+        if (last is null) return;
+        while (body.RowCount < body.GetRow(last) + rows)
+        {
+            body.RowCount++;
+            body.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        }
+        body.SetRowSpan(last, rows);
+    }
+
+    /// <summary>Đổi tiêu đề thẻ chứa control (bảng / biểu đồ) hoặc của chính thẻ.</summary>
+    public static void SetTitle(Control cardOrContent, string title)
+    {
+        var card = cardOrContent as RoundedPanel ?? cardOrContent.Parent;
+        if (card?.Controls.OfType<Label>().FirstOrDefault() is { } label) label.Text = title;
+    }
+
     /// <summary>Cho thẻ vừa thêm chiếm nhiều cột.</summary>
     public void SpanLast(int columns)
     {
@@ -362,6 +473,8 @@ public sealed class ReportView : UserControl, IReloadable
 
     public static void Fill(ModernGrid grid, IEnumerable<object?[]> rows)
     {
+        // Bảng đã bị hủy / chưa có cột (trang đóng khi đang tải) → bỏ qua thay vì ném lỗi "No row can be added…".
+        if (grid.IsDisposed || grid.ColumnCount == 0) return;
         grid.Rows.Clear();
         foreach (var row in rows) grid.Rows.Add(row.Select(v => v ?? "").ToArray());
     }

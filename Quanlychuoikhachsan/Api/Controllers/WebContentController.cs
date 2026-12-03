@@ -76,17 +76,17 @@ public sealed class WebContentController(HotelDbContext db) : ControllerBase
             .OrderBy(x => x.Loai).ThenBy(x => x.TuPhut)
             .Select(x => new PublicSurcharge(x.Loai, x.TenChinhSach, x.TuPhut, x.DenPhut, x.KieuTinh, x.GiaTri)).ToListAsync(ct);
 
-        // Khuyến mãi khách chọn được = hình thức UU_DAI / DON_NHOM đang bật của đợt đang bật, còn hiệu lực
-        // (giá theo mùa và mã voucher không hiện ở đây). Hình thức đã hết lượt cũng ẩn.
+        // Khuyến mãi khách chọn được = hình thức UU_DAI / DON_NHOM đang bật của đợt CÔNG KHAI đang bật, còn hiệu lực
+        // (giá theo mùa, mã voucher, đợt nội bộ và giá hợp đồng riêng của đối tác không hiện ở đây). Hình thức đã hết lượt cũng ẩn.
         var pricing = await db.ChinhSachGias.AsNoTracking().Include(x => x.CacThuApDung).Include(x => x.ChiTiet).Include(x => x.DotKhuyenMai).Include(x => x.QuaTang)
             .Where(x => x.TrangThai == "HOAT_DONG" && x.DenNgay >= today && (x.LoaiKhuyenMai == "UU_DAI" || x.LoaiKhuyenMai == "DON_NHOM")
-                        && (x.DotKhuyenMai == null || x.DotKhuyenMai.TrangThai == "HOAT_DONG"))
+                        && (x.DotKhuyenMai == null || (x.DotKhuyenMai.TrangThai == "HOAT_DONG" && x.DotKhuyenMai.PhamVi == "CONG_KHAI" && x.DotKhuyenMai.KhachHangId == null)))
             .OrderBy(x => x.TuNgay).ToListAsync(ct);
         var used = await Application.Promotions.PromotionRules.UsageCountsAsync(db, pricing.Select(x => x.Id).ToList(), ct);
         pricing.RemoveAll(x => x.SoLuotToiDa is { } max && used.GetValueOrDefault(x.Id) >= max);
         var campaignIds = pricing.Where(x => x.DotKhuyenMaiId != null).Select(x => x.DotKhuyenMaiId!.Value).Distinct().ToList();
         var withVoucher = await db.ChinhSachGias.AsNoTracking()
-            .Where(x => x.LoaiKhuyenMai == "VOUCHER" && x.TrangThai == "HOAT_DONG" && x.DotKhuyenMaiId != null && campaignIds.Contains(x.DotKhuyenMaiId.Value))
+            .Where(x => x.LoaiKhuyenMai == "VOUCHER" && x.TrangThai == "HOAT_DONG" && x.MaVoucher != null && x.DotKhuyenMaiId != null && campaignIds.Contains(x.DotKhuyenMaiId.Value))
             .Select(x => x.DotKhuyenMaiId!.Value).ToListAsync(ct);
         var giftServiceIds = pricing.SelectMany(x => x.QuaTang).Select(x => x.DichVuId).Distinct().ToList();
         var giftServices = await db.Set<DichVu>().AsNoTracking().Where(x => giftServiceIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
