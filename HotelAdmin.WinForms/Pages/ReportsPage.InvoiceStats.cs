@@ -168,12 +168,12 @@ public sealed partial class ReportsPage
         return filter;
     }
 
-    /// <summary>Nút "Xem" và "Xuất CSV" ở cuối hàng bộ lọc (thay cho ô ngày trên thanh công cụ trước đây).</summary>
+    /// <summary>Nút "Xem" và "Xuất Excel" (file .xlsx có định dạng, hoặc CSV) ở cuối hàng bộ lọc (thay cho ô ngày trên thanh công cụ trước đây).</summary>
     private void AddActions(ReportView r)
     {
         var view = new FlatButton { Text = "Xem", Size = new Size(70, 34), Tag = ReportView.ActionTag };
         view.Click += async (_, _) => await r.ReloadAsync();
-        var export = new FlatButton { Text = "Xuất CSV", Size = new Size(100, 34), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Tag = ReportView.ActionTag };
+        var export = new FlatButton { Text = "Xuất Excel", Size = new Size(110, 34), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Tag = ReportView.ActionTag };
         export.Click += (_, _) => ExportCsv();
         r.AddFilter(view);
         r.AddFilter(export);

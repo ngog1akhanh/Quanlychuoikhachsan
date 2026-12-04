@@ -25,9 +25,15 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
                 (x.TrangThai == "BOOKED" || x.TrangThai == "OCCUPIED" || (x.TrangThai == "HOLD" && x.HetHanGiuCho > DateTime.UtcNow)))
             .Select(x => x.PhongId);
 
+        // 05/12/2026: đoàn đông hơn sức chứa của MỘT phòng (vd 6 người lớn, phòng lớn nhất 4) trước đây không ra phòng nào nên không
+        // đặt được đơn nhóm. Nay: một phòng chứa đủ đoàn thì chỉ hiện phòng đủ chỗ như cũ; không phòng nào chứa đủ thì hiện mọi phòng
+        // trống để khách chọn NHIỀU phòng (khi đặt, API vẫn kiểm tra tổng sức chứa các phòng đã chọn).
+        var adults = query.Adults; var children = query.Children;
+        var fitsOneRoom = await dbContext.LoaiPhongs.AnyAsync(t => t.TrangThai == "HOAT_DONG" && t.SoNguoiLonToiDa >= adults && t.SoTreEmToiDa >= children, cancellationToken);
+        if (!fitsOneRoom) { adults = 1; children = 0; }
         return await dbContext.Phongs.AsNoTracking()
             .Where(x => x.TrangThai != "BAO_TRI" && x.TrangThai != "NGUNG_SU_DUNG" && x.LoaiPhong.TrangThai == "HOAT_DONG" && !occupiedRoomIds.Contains(x.Id))
-            .Where(x => x.LoaiPhong.SoNguoiLonToiDa >= query.Adults && x.LoaiPhong.SoTreEmToiDa >= query.Children)
+            .Where(x => x.LoaiPhong.SoNguoiLonToiDa >= adults && x.LoaiPhong.SoTreEmToiDa >= children)
             .Select(x => new RoomSummaryResponse(x.Id, x.MaPhong, x.SoPhong, x.LoaiPhong.MaLoaiPhong, x.LoaiPhong.TenLoaiPhong, x.LoaiPhong.GiaCoBanDem))
             .ToListAsync(cancellationToken);
     }

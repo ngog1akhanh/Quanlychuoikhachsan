@@ -1,0 +1,18 @@
+BAN SUA BO SUNG - PHAN TIM KIEM (05/12/2026)
+Chi gom 10 file sua them SAU goi ban_sua_05_12_2026 ban da thay vao do an.
+
+Cach thay: chep thu muc Hethongquanlykhachsan trong goi nay de len do an, chon Replace.
+Khong can chay them file SQL nao.
+
+File moi (1):
+  Quanlychuoikhachsan/Application/Common/SearchText.cs
+File sua (9):
+  Quanlychuoikhachsan/Application/FrontDesk/FrontDeskService.cs   - tim booking / tim khach: chu d, SDT co dau cach, ten lien he, ma khach
+  Quanlychuoikhachsan/Api/Controllers/AppViewsController.cs       - tim khach hang, hoa don: chu d, SDT
+  Quanlychuoikhachsan/Api/Controllers/PromotionsController.cs     - tim voucher / lich su khuyen mai khong dau, SDT
+  Quanlychuoikhachsan/Api/Controllers/HotelCatalogController.cs   - thong bao loi tim phong tieng Viet
+  Quanlychuoikhachsan/Application/Bookings/BookingService.cs      - tim phong cho doan dong hon suc chua 1 phong
+  HotelAdmin.WinForms/Controls/DataView.cs                        - khong loc lai ket qua API da tim; loc khong dau
+  HotelAdmin.WinForms/Pages/PromotionsPage.cs                     - bat ServerSearch cho 3 tab Khuyen mai
+  QuanLyKhachSan.Web/Pages/Rooms/RoomDetail.razor                 - nhac khi so phong chua du cho doan
+  Quanlychuoikhachsan.Api.Tests/ReviewFixes0512Tests.cs           - them 2 test tim kiem

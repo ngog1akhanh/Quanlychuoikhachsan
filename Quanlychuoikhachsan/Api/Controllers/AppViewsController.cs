@@ -21,11 +21,15 @@ public sealed class AppViewsController(HotelDbContext db, CurrentActor actor) : 
     public async Task<IActionResult> Invoices([FromQuery] ListQuery q, CancellationToken ct)
     {
         var s = q.Search?.Trim();
+        // 05/12/2026: "đ" = "d", số điện thoại có dấu cách / +84.
+        var noD = s is null ? "" : SearchText.FoldD(s);
+        var phone = s is null ? "" : SearchText.PhoneDigits(s) ?? s;
         var query = db.Set<HoaDonPhong>().AsNoTracking()
             .Where(x => q.Status == null || x.TrangThai == q.Status)
             .Join(db.Set<DatPhong>(), i => i.DatPhongId, b => b.Id, (i, b) => new { i, b })
             .Where(x => s == null || x.i.MaHoaDon.Contains(s) || x.b.MaDatPhong.Contains(s) || x.b.KhachHang.HoTen.Contains(s)
-                || (x.b.KhachHang.SoDienThoai != null && x.b.KhachHang.SoDienThoai.Contains(s)))
+                || x.b.KhachHang.HoTen.Replace("Đ", "D").Replace("đ", "d").Contains(noD)
+                || (x.b.KhachHang.SoDienThoai != null && x.b.KhachHang.SoDienThoai.Contains(phone)))
             .OrderByDescending(x => x.i.Id)
             .Select(x => new
             {
@@ -469,8 +473,12 @@ public sealed class AppViewsController(HotelDbContext db, CurrentActor actor) : 
     public async Task<IActionResult> Customers([FromQuery] ListQuery q, CancellationToken ct)
     {
         var s = q.Search?.Trim();
+        // 05/12/2026: "đ" = "d", số điện thoại có dấu cách / +84.
+        var noD = s is null ? "" : SearchText.FoldD(s);
+        var phone = s is null ? "" : SearchText.PhoneDigits(s) ?? s;
         var query = db.Set<KhachHang>().AsNoTracking()
-            .Where(x => s == null || x.HoTen.Contains(s) || x.MaKhachHang.Contains(s) || (x.SoDienThoai != null && x.SoDienThoai.Contains(s))
+            .Where(x => s == null || x.HoTen.Contains(s) || x.HoTen.Replace("Đ", "D").Replace("đ", "d").Contains(noD)
+                || x.MaKhachHang.Contains(s) || (x.SoDienThoai != null && x.SoDienThoai.Contains(phone))
                 || (x.Email != null && x.Email.Contains(s)) || (x.CccdHoChieu != null && x.CccdHoChieu.Contains(s)))
             .OrderByDescending(x => x.Id)
             .Select(x => new

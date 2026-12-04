@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using HotelAdmin.Controls;
 using HotelAdmin.Forms.Dialogs;
@@ -10,9 +12,9 @@ namespace HotelAdmin.Pages;
 
 /// <summary>
 /// Module Báo cáo (mục 18): doanh thu, đặt phòng & công suất, dịch vụ, khách hàng, nhập–xuất–tồn, vận hành trong ngày.
-/// 26/11 (cách A): MỌI tab có hàng bộ lọc riêng "Xem · Từ năm/đến năm (hoặc Từ ngày/đến ngày) · Xem · Xuất CSV";
+/// 26/11 (cách A): MỌI tab có hàng bộ lọc riêng "Xem · Từ năm/đến năm (hoặc Từ ngày/đến ngày) · Xem · Xuất Excel";
 /// bỏ ô Từ/đến ngày trên thanh công cụ. Báo cáo theo ngày cho phép xem nhiều năm (API không còn giới hạn 366 ngày).
-/// "Xuất CSV" lưu các bảng của tab đang mở (mở được bằng Excel).
+/// "Xuất Excel" lưu các bảng của tab đang mở ra file .xlsx có định dạng (hoặc CSV).
 /// </summary>
 public sealed partial class ReportsPage : ModulePage
 {
@@ -97,9 +99,9 @@ public sealed partial class ReportsPage : ModulePage
             adr.Value = AppTheme.Money(o.Adr);
             revpar.Value = AppTheme.Money(o.RevPar);
             ReportView.Fill(occ, [
-                ["Đêm phòng có khách", o.OccupiedRoomNights.ToString("#,0")],
-                ["Đêm phòng khả dụng", o.AvailableRoomNights.ToString("#,0")],
-                ["Công suất", $"{o.Occupancy:0.##}%"],
+                ["Đêm phòng có khách", J.Qty(o.OccupiedRoomNights)],
+                ["Đêm phòng khả dụng", J.Qty(o.AvailableRoomNights)],
+                ["Công suất", o.Occupancy.ToString("0.##", CultureInfo.GetCultureInfo("vi-VN")) + "%"],
                 ["ADR", J.MoneyVnd(o.Adr)],
                 ["RevPAR", J.MoneyVnd(o.RevPar)]]);
 
@@ -240,7 +242,7 @@ public sealed partial class ReportsPage : ModulePage
                     ["Mức tối thiểu", Q("minimum") + (need > 0 ? $" · cần nhập {J.Qty(need)}" : "")],
                     ["Giá trị nhập", J.MoneyVnd(J.Dec(d, "purchase_value"))],
                     ["Nhà cung cấp", string.Join(", ", J.Items(d, "suppliers").Select(e => J.Str(e, "name"))) is { Length: > 0 } s ? s : "—"],
-                    ["Số giao dịch", J.Int(d, "transaction_count").ToString("#,0")]]);
+                    ["Số giao dịch", J.Qty(J.Int(d, "transaction_count"))]]);
                 ReportView.Fill(moves, J.Items(d, "transactions").Select(e => new object?[]
                 {
                     J.Time(e, "time") is { } t ? t.ToString("dd/MM/yy HH:mm") : "",
@@ -330,31 +332,138 @@ public sealed partial class ReportsPage : ModulePage
     }
 
     // =====================================================================
+    /// <summary>
+    /// "Xuất Excel" (05/12/2026): lưu các bảng của tab đang mở.
+    ///  - Mặc định file Excel .xlsx có định dạng (SimpleXlsx): tiêu đề, phạm vi kỳ, thời điểm xuất; mỗi bảng có hàng tiêu đề tô màu,
+    ///    viền, sọc, số tiền #,##0 (là SỐ, cộng / lọc / vẽ biểu đồ được), phần trăm 0.0%, dòng "Tổng" in đậm, độ rộng cột tự canh.
+    ///  - Vẫn chọn được CSV ở ô "Save as type": dấu phân cách theo cài đặt vùng của Windows, số dạng số, chặn chèn công thức.
+    /// </summary>
     private void ExportCsv()
     {
-        if (CurrentView is not ReportView view || view.Grids.Count == 0) return;
-        using var save = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = $"bao-cao-{DateTime.Now:yyyyMMdd-HHmm}.csv" };
-        if (save.ShowDialog(FindForm()) != DialogResult.OK) return;
-        var sb = new StringBuilder();
-        sb.AppendLine(Csv(view.ExportTitle ?? "Báo cáo"));
-        foreach (var (title, grid) in view.Grids)
+        if (CurrentView is not ReportView view) return;
+        if (view.Grids.Count == 0 || view.Grids.All(g => g.Grid.Rows.Count == 0))
         {
-            sb.AppendLine().AppendLine(Csv(title));
-            sb.AppendLine(string.Join(",", grid.Columns.Cast<DataGridViewColumn>().Select(c => Csv(c.HeaderText))));
-            foreach (DataGridViewRow row in grid.Rows)
-                sb.AppendLine(string.Join(",", row.Cells.Cast<DataGridViewCell>().Select(c => Csv(c.Value?.ToString() ?? ""))));
+            Ui.Info(FindForm(), "Tab này chưa có dữ liệu để xuất. Bấm \"Xem\" để tải báo cáo trước.");
+            return;
         }
-        File.WriteAllText(save.FileName, sb.ToString(), new UTF8Encoding(true));
-        Ui.Info(FindForm(), "Đã lưu " + save.FileName);
+        var title = view.ExportTitle ?? "Báo cáo";
+        using var save = new SaveFileDialog
+        {
+            Filter = "Excel có định dạng (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv",
+            DefaultExt = "xlsx", AddExtension = true,
+            FileName = $"{FileSafe(title)}-{DateTime.Now:yyyyMMdd-HHmm}"
+        };
+        if (save.ShowDialog(FindForm()) != DialogResult.OK) return;
+        var asCsv = save.FilterIndex == 2 || save.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            if (asCsv) File.WriteAllText(save.FileName, BuildCsv(view, title), new UTF8Encoding(true));
+            else BuildXlsx(view, title).Save(save.FileName);
+            Ui.Info(FindForm(), "Đã lưu " + save.FileName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Ui.Error(FindForm(), $"Không lưu được file (có thể file đang mở trong Excel hoặc thư mục không cho ghi):\n{ex.Message}");
+        }
     }
 
-    private static string Csv(string value) => value.Contains(',') || value.Contains('"') || value.Contains('\n') ? $"\"{value.Replace("\"", "\"\"")}\"" : value;
+    /// <summary>File Excel có định dạng: 1 sheet, các bảng xếp dọc giống màn hình.</summary>
+    private static SimpleXlsx BuildXlsx(ReportView view, string title)
+    {
+        var book = new SimpleXlsx();
+        var sheet = book.AddSheet("Báo cáo");
+        var span = Math.Max(2, view.Grids.Max(g => g.Grid.Columns.Cast<DataGridViewColumn>().Count(c => c.Visible)));
+        sheet.Title(title, span);
+        sheet.Note($"Xuất lúc {DateTime.Now:dd/MM/yyyy HH:mm} · Hệ thống quản lý khách sạn · Số tiền tính bằng đồng (VNĐ)", span);
+        var single = view.Grids.Count(g => g.Grid.Rows.Count > 0) == 1;
+        foreach (var (tableTitle, grid) in view.Grids)
+        {
+            if (grid.Rows.Count == 0) continue;
+            var columns = grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).ToList();
+            sheet.Blank().TableTitle(tableTitle);
+            sheet.Header(columns.Select(c => c.HeaderText), freeze: single);
+            var index = 0;
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                var cells = columns.Select(c => TypedCell(row.Cells[c.Index].Value?.ToString() ?? "")).ToList();
+                var first = cells.Count > 0 ? cells[0].Text ?? "" : "";
+                var total = first.StartsWith("Tổng", StringComparison.OrdinalIgnoreCase) || first.StartsWith("Cộng", StringComparison.OrdinalIgnoreCase);
+                sheet.Row(cells, total, striped: !total && index++ % 2 == 1);
+            }
+        }
+        return book;
+    }
+
+    /// <summary>Đổi chữ hiển thị trên bảng thành ô Excel: "8.283.582.500 đ" → số 8283582500 (#,##0); "72,5%" → 0,725 (0.0%).</summary>
+    private static SimpleXlsx.Cell TypedCell(string text)
+    {
+        var t = text.Trim();
+        var percent = false;
+        if (t.EndsWith('%')) { percent = true; t = t[..^1].Trim(); }
+        else if (t.EndsWith(" đ", StringComparison.Ordinal)) t = t[..^2].Trim();
+        else if (t.EndsWith(" VND", StringComparison.Ordinal)) t = t[..^4].Trim();
+        if (t.Length > 1 && t[0] == '0' && t[1] != ',') return SimpleXlsx.Cell.Of(text.Trim()); // SĐT, mã có số 0 đầu
+        if (!ViNumber.IsMatch(t) || !decimal.TryParse(t, NumberStyles.Number, Vi, out var number)) return SimpleXlsx.Cell.Of(text.Trim());
+        if (percent) return SimpleXlsx.Cell.Of(number / 100m, SimpleXlsx.Kind.Percent);
+        return SimpleXlsx.Cell.Of(number, number == decimal.Truncate(number) ? SimpleXlsx.Kind.Integer : SimpleXlsx.Kind.Decimal);
+    }
+
+    /// <summary>CSV: dấu phân cách theo cài đặt vùng của Windows, số ghi dạng số, chặn chèn công thức.</summary>
+    private static string BuildCsv(ReportView view, string title)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var sep = culture.TextInfo.ListSeparator is { Length: 1 } ls ? ls : ",";
+        var sb = new StringBuilder();
+        sb.AppendLine(Csv(title, sep));
+        foreach (var (tableTitle, grid) in view.Grids)
+        {
+            sb.AppendLine().AppendLine(Csv(tableTitle, sep));
+            sb.AppendLine(string.Join(sep, grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).Select(c => Csv(c.HeaderText, sep))));
+            foreach (DataGridViewRow row in grid.Rows)
+                sb.AppendLine(string.Join(sep, row.Cells.Cast<DataGridViewCell>().Where(c => c.OwningColumn.Visible)
+                    .Select(c => Csv(CellValue(c.Value?.ToString() ?? "", culture), sep))));
+        }
+        return sb.ToString();
+    }
+
+    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
+    private static readonly Regex ViNumber = new(@"^-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$", RegexOptions.Compiled);
+
+    /// <summary>"8.283.582.500 đ" → 8283582500; "72,5%" → 72,5% (theo dấu thập phân của máy); chữ giữ nguyên.</summary>
+    private static string CellValue(string text, CultureInfo culture)
+    {
+        var t = text.Trim();
+        var percent = false;
+        if (t.EndsWith('%')) { percent = true; t = t[..^1].Trim(); }
+        else if (t.EndsWith(" đ", StringComparison.Ordinal)) t = t[..^2].Trim();
+        else if (t.EndsWith(" VND", StringComparison.Ordinal)) t = t[..^4].Trim();
+        // Mã có số 0 đầu (SĐT, mã phiếu) giữ nguyên dạng chữ.
+        if (t.Length > 1 && t[0] == '0' && t[1] != ',') return text.Trim();
+        if (!ViNumber.IsMatch(t) || !decimal.TryParse(t, NumberStyles.Number, Vi, out var number)) return text.Trim();
+        return number.ToString("0.############", culture) + (percent ? "%" : "");
+    }
+
+    private static string Csv(string value, string sep)
+    {
+        // Chặn chèn công thức khi mở bằng Excel (tên khách, mô tả bắt đầu bằng = + @).
+        if (value.Length > 0 && (value[0] is '=' or '+' or '@' or '\t' || (value[0] == '-' && !ViNumber.IsMatch(value) && !decimal.TryParse(value, out _))))
+            value = "'" + value;
+        return value.Contains(sep) || value.Contains('"') || value.Contains('\n') || value.Contains('\r') || value != value.Trim()
+            ? $"\"{value.Replace("\"", "\"\"")}\"" : value;
+    }
+
+    private static string FileSafe(string title)
+    {
+        var bad = Path.GetInvalidFileNameChars();
+        var name = new string(title.Select(c => bad.Contains(c) || c == ',' ? '-' : c).ToArray()).Trim();
+        return name.Length > 80 ? name[..80] : name;
+    }
 }
 
 /// <summary>Bố cục một tab báo cáo: hàng thẻ KPI phía trên, lưới thẻ biểu đồ/bảng phía dưới.</summary>
 public sealed class ReportView : UserControl, IReloadable
 {
-    /// <summary>Tag của nút "Xem" / "Xuất CSV" trong hàng bộ lọc.</summary>
+    /// <summary>Tag của nút "Xem" / "Xuất Excel" trong hàng bộ lọc.</summary>
     public const string ActionTag = "report-action";
     private readonly FlowLayoutPanel filters = new() { Dock = DockStyle.Top, Height = 0, WrapContents = true, AutoScroll = true, BackColor = AppTheme.Background };
     private readonly TableLayoutPanel kpis = new() { Dock = DockStyle.Top, Height = 140, RowCount = 1, BackColor = AppTheme.Background };
@@ -397,7 +506,7 @@ public sealed class ReportView : UserControl, IReloadable
         filters.Controls.Add(control);
     }
 
-    /// <summary>Đưa nút "Xem" / "Xuất CSV" về cuối hàng bộ lọc (sau các ô lọc riêng như "Kho").</summary>
+    /// <summary>Đưa nút "Xem" / "Xuất Excel" về cuối hàng bộ lọc (sau các ô lọc riêng như "Kho").</summary>
     public void MoveActionsToEnd()
     {
         foreach (var c in filters.Controls.Cast<Control>().Where(c => Equals(c.Tag, ActionTag)).ToList())

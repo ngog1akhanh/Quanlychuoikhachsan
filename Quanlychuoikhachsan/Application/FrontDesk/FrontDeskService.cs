@@ -32,10 +32,16 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         }
         if (!string.IsNullOrWhiteSpace(query.Q))
         {
+            // 05/12/2026: tìm theo CẢ tên người liên hệ và tên hồ sơ khách (trước đây có tên liên hệ thì không tìm được theo tên khách);
+            // "đ" = "d"; số điện thoại bỏ dấu cách / chấm, +84 → 0.
             var text = query.Q.Trim();
+            var noD = SearchText.FoldD(text);
+            var phone = SearchText.PhoneDigits(text) ?? text;
             q = q.Where(x => x.MaDatPhong.Contains(text)
-                || (x.ContactName ?? x.KhachHang.HoTen).Contains(text)
-                || ((x.ContactPhone ?? x.KhachHang.SoDienThoai) != null && (x.ContactPhone ?? x.KhachHang.SoDienThoai)!.Contains(text))
+                || x.KhachHang.HoTen.Contains(text) || x.KhachHang.HoTen.Replace("Đ", "D").Replace("đ", "d").Contains(noD)
+                || (x.ContactName != null && (x.ContactName.Contains(text) || x.ContactName.Replace("Đ", "D").Replace("đ", "d").Contains(noD)))
+                || (x.KhachHang.SoDienThoai != null && x.KhachHang.SoDienThoai.Contains(phone))
+                || (x.ContactPhone != null && x.ContactPhone.Contains(phone))
                 || x.ChiTietDatPhongs.Any(d => d.Phong.SoPhong == text));
         }
 
@@ -178,9 +184,13 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         var query = db.KhachHangs.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(q))
         {
+            // 05/12/2026: "đ" = "d", số điện thoại có dấu cách / +84, thêm tìm theo mã khách.
             var text = q.Trim();
-            query = query.Where(x => x.HoTen.Contains(text)
-                || (x.SoDienThoai != null && x.SoDienThoai.Contains(text))
+            var noD = SearchText.FoldD(text);
+            var phone = SearchText.PhoneDigits(text) ?? text;
+            query = query.Where(x => x.HoTen.Contains(text) || x.HoTen.Replace("Đ", "D").Replace("đ", "d").Contains(noD)
+                || x.MaKhachHang.Contains(text)
+                || (x.SoDienThoai != null && x.SoDienThoai.Contains(phone))
                 || (x.Email != null && x.Email.Contains(text))
                 || (x.CccdHoChieu != null && x.CccdHoChieu.Contains(text)));
         }

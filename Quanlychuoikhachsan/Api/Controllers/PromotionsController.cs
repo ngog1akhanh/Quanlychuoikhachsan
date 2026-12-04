@@ -128,9 +128,10 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = q.Trim();
-            rows = rows.Where(x => x.Code.Contains(term, StringComparison.OrdinalIgnoreCase) || (x.CustomerName ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
-                || (x.CustomerPhone ?? "").Contains(term) || x.CampaignName.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || (x.SourceBookingCode ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+            // 05/12/2026: không dấu / "đ" = "d"; số điện thoại có dấu cách / +84; tìm cả mã đợt và booking đã dùng.
+            rows = rows.Where(x => SearchText.Matches(x.Code, term) || SearchText.Matches(x.CustomerName, term)
+                || SearchText.PhoneMatches(x.CustomerPhone, term) || SearchText.Matches(x.CampaignName, term) || SearchText.Matches(x.CampaignCode, term)
+                || SearchText.Matches(x.SourceBookingCode, term) || SearchText.Matches(x.UsedBookingCode, term)).ToList();
         }
         return Ok(rows);
     }
@@ -236,9 +237,10 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = q.Trim();
-            rows = rows.Where(x => x.BookingCode.Contains(term, StringComparison.OrdinalIgnoreCase) || x.CustomerName.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || (x.CustomerPhone ?? "").Contains(term) || x.CampaignCode.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || x.CampaignName.Contains(term, StringComparison.OrdinalIgnoreCase) || (x.VoucherCode ?? "").Contains(term, StringComparison.OrdinalIgnoreCase));
+            // 05/12/2026: không dấu / "đ" = "d"; số điện thoại có dấu cách / +84.
+            rows = rows.Where(x => SearchText.Matches(x.BookingCode, term) || SearchText.Matches(x.CustomerName, term)
+                || SearchText.PhoneMatches(x.CustomerPhone, term) || SearchText.Matches(x.CampaignCode, term)
+                || SearchText.Matches(x.CampaignName, term) || SearchText.Matches(x.VoucherCode, term));
         }
         return Ok(rows.OrderByDescending(x => x.BookedAt).ToList());
     }

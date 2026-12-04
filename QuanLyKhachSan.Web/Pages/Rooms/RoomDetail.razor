@@ -109,6 +109,13 @@
                         <QtyStepper Value="_qty" Min="1" Max="MaxQty" Disabled="_quoting" ValueChanged="SetQtyAsync" />
                     </div>
                     <p class="muted small mb-0 text-right">Còn trống @MaxQty phòng loại này</p>
+                    @if (SelectedAdultCapacity < q.Adults)
+                    {
+                        @* 05/12/2026: đoàn đông hơn sức chứa – nhắc khách chọn thêm phòng (API vẫn kiểm tra khi đặt) *@
+                        <p class="small promo-missing mb-0 text-right">
+                            Đoàn @q.Adults người lớn: các phòng đang chọn chỉ đủ cho @SelectedAdultCapacity người lớn – hãy tăng số phòng hoặc chọn thêm phòng loại khác.
+                        </p>
+                    }
 
                     @if (string.IsNullOrWhiteSpace(r.BedDescription))
                     {
@@ -288,6 +295,7 @@
     // 05/12 (W-10): phòng loại KHÁC đã chọn trong cùng đơn – đơn nhóm tính theo TỔNG số phòng của booking (giống API khi đặt).
     private List<PublicRoom> OtherRooms => _room is null ? [] : State.SelectedRooms.Where(x => x.GroupKey != _room.GroupKey).ToList();
     private int TotalRooms => _qty + OtherRooms.Count;
+    private int SelectedAdultCapacity => ChosenRooms.Concat(OtherRooms).Sum(x => x.MaxAdults);
 
     // Loại giường mong muốn – chỉ hỏi khi phòng chưa có loại giường cố định
     private static readonly string[] BedOptions = [BookingState.SingleBed, BookingState.DoubleBed];

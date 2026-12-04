@@ -86,6 +86,31 @@ public sealed class ReviewFixes0512Tests
     }
 
     [Fact]
+    public void Search_ignores_vietnamese_accents_d_and_phone_spacing()
+    {
+        Assert.True(SearchText.Matches("Đỗ Thùy Linh", "do thuy"));
+        Assert.True(SearchText.Matches("Nguyễn Văn An", "NGUYEN van"));
+        Assert.False(SearchText.Matches("Trần Thị Bình", "an nguyen"));
+        Assert.Equal("Do Duc", SearchText.FoldD("Đo Đuc"));
+        Assert.Equal("0901234567", SearchText.PhoneDigits("0901 234 567"));
+        Assert.Equal("0901234567", SearchText.PhoneDigits("+84 901.234.567"));
+        Assert.Null(SearchText.PhoneDigits("Nguyễn"));
+        Assert.True(SearchText.PhoneMatches("0901234567", "901-234"));
+    }
+
+    [Fact]
+    public async Task Desk_customer_search_finds_d_without_stroke_and_spaced_phone()
+    {
+        await using var s = new TestStore(); await s.SeedAsync();
+        s.Db.Add(new KhachHang { Id = 5, MaKhachHang = "KH5", HoTen = "Đỗ Đức Anh", SoDienThoai = "0912345678" });
+        await s.Db.SaveChangesAsync();
+        var service = new Quanlychuoikhachsan.Application.FrontDesk.FrontDeskService(s.Db, s.Bookings, s.Actor);
+        Assert.Contains(await service.FindCustomersAsync("Đỗ Đức", Ct), x => x.Id == 5);
+        Assert.Contains(await service.FindCustomersAsync("0912 345 678", Ct), x => x.Id == 5);
+        Assert.Contains(await service.FindCustomersAsync("KH5", Ct), x => x.Id == 5);
+    }
+
+    [Fact]
     public void Money_uses_dot_thousand_separator_on_any_server()
     {
         Assert.Equal("276.000 đ", Money.Vnd(276_000));

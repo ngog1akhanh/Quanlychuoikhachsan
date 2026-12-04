@@ -122,6 +122,11 @@ public sealed class DataView : UserControl, IReloadable
 
     /// <summary>true: API phân trang (page/pageSize, trả total); false: tải hết, tìm kiếm tại máy.</summary>
     public bool Paged { get; set; }
+    /// <summary>
+    /// 05/12/2026: API đã tự lọc theo ô tìm kiếm (gửi q lên) → KHÔNG lọc lại trên các cột đang hiện.
+    /// Trước đây lọc 2 lần nên tìm theo SĐT / mã voucher / tên đợt (không phải cột hiển thị) ra danh sách trống.
+    /// </summary>
+    public bool ServerSearch { get; set; }
 
     public int PageSize { get; set; } = 30;
 
@@ -287,7 +292,7 @@ public sealed class DataView : UserControl, IReloadable
             if (IsDisposed || Disposing || grid.IsDisposed) return; // trang đã bị đóng khi đang chờ API
             all = J.Items(data);
             total = J.Total(data);
-            rows = Paged || SearchText is null ? all : all.Where(MatchesSearch).ToList();
+            rows = Paged || ServerSearch || SearchText is null ? all : all.Where(MatchesSearch).ToList();
             Fill(keepId);
         }
         catch (ApiException ex) when (!IsDisposed)
@@ -307,8 +312,20 @@ public sealed class DataView : UserControl, IReloadable
 
     private bool MatchesSearch(JsonElement row)
     {
-        var s = SearchText!;
-        return columns.Any(c => c.Value(row)?.ToString()?.Contains(s, StringComparison.CurrentCultureIgnoreCase) == true);
+        // 05/12/2026: không phân biệt dấu, "đ" = "d" (gõ "nguyen", "do" ra "Nguyễn", "Đỗ").
+        var s = Fold(SearchText!);
+        return columns.Any(c => Fold(c.Value(row)?.ToString()).Contains(s, StringComparison.Ordinal));
+    }
+
+    /// <summary>Bỏ dấu tiếng Việt, đ → d, chữ thường.</summary>
+    public static string Fold(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var decomposed = text.Replace('đ', 'd').Replace('Đ', 'D').Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder(decomposed.Length);
+        foreach (var ch in decomposed)
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark) sb.Append(ch);
+        return sb.ToString().ToLowerInvariant();
     }
 
     private void Fill(string? keepId)

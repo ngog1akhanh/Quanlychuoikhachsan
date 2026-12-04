@@ -65,7 +65,8 @@ public sealed class PromotionsPage : ModulePage
     {
         var view = new DataView(Session, "Đợt khuyến mãi")
         {
-            Loader = q => Api.GetJsonAsync(ApiClient.Url("v1/promotions/campaigns", ("status", q.Status), ("q", q.Search)))
+            Loader = q => Api.GetJsonAsync(ApiClient.Url("v1/promotions/campaigns", ("status", q.Status), ("q", q.Search))),
+            ServerSearch = true // API tìm cả mã voucher của đợt (không phải cột hiển thị)
         };
         view.AddSearch("Mã, tên đợt, mã voucher…", 200);
         view.AddStatusFilter(null, "HOAT_DONG", "NGUNG_HOAT_DONG")
@@ -418,7 +419,8 @@ public sealed class PromotionsPage : ModulePage
     {
         var view = new DataView(Session, "Voucher đã tặng")
         {
-            Loader = q => Api.GetJsonAsync(ApiClient.Url("v1/promotions/gift-vouchers", ("status", q.Status), ("q", q.Search)))
+            Loader = q => Api.GetJsonAsync(ApiClient.Url("v1/promotions/gift-vouchers", ("status", q.Status), ("q", q.Search))),
+            ServerSearch = true // API tìm cả SĐT khách, tên đợt, booking (không phải cột hiển thị)
         };
         view.AddSearch("Mã voucher, khách, đợt…", 200);
         view.AddStatusFilter(null, "CHUA_DUNG", "DA_DUNG", "HET_HAN", "DA_THU_HOI")
@@ -546,7 +548,7 @@ public sealed class PromotionsPage : ModulePage
         var to = Inputs.Date(DateTime.Today);
         from.Width = to.Width = 130;
         var summary = Inputs.Caption("", AppTheme.SmallBold, AppTheme.TextSoft);
-        var view = new DataView(Session, "Lịch sử sử dụng khuyến mãi");
+        var view = new DataView(Session, "Lịch sử sử dụng khuyến mãi") { ServerSearch = true }; // API tìm cả SĐT, mã đợt, mã voucher
         view.Loader = async q =>
         {
             var data = await Api.GetJsonAsync(ApiClient.Url("v1/promotions/usages",

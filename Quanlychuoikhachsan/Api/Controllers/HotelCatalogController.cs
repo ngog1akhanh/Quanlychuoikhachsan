@@ -37,7 +37,7 @@ public sealed class HotelCatalogController(HotelDbContext db, IBookingService bo
     [AllowAnonymous, HttpGet("public/rooms/availability")]
     public async Task<IActionResult> Available([FromQuery] RoomAvailabilityQuery q, long? roomTypeId, string? view, decimal? minPrice, decimal? maxPrice, CancellationToken ct)
     {
-        if (q.Adults < 1 || q.Children < 0 || minPrice < 0 || maxPrice < minPrice) throw new InvalidArgumentException("Invalid occupancy or price filter.");
+        if (q.Adults < 1 || q.Children < 0 || minPrice < 0 || maxPrice < minPrice) throw new InvalidArgumentException("Số khách hoặc khoảng giá không hợp lệ (cần ít nhất 1 người lớn, giá không âm, giá tối đa ≥ giá tối thiểu).");
         var available = await bookings.FindAvailableRoomsAsync(q, ct); var ids = available.Select(x => x.Id).ToArray();
         var rooms = await db.Phongs.Where(x => ids.Contains(x.Id) && (!roomTypeId.HasValue || x.LoaiPhongId == roomTypeId) && (view == null || x.LoaiView == view)).Select(x => x.Id).ToListAsync(ct);
         var result = new List<object>();
