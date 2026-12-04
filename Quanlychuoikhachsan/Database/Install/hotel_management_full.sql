@@ -1603,6 +1603,22 @@ WHERE c.ma_chinh_sach = 'BOI_THUONG_VC'
   AND NOT EXISTS (SELECT 1 FROM chi_tiet_chinh_sach_gia x WHERE x.chinh_sach_gia_id = c.id AND x.loai_phong_id = l.id);
 SET SQL_SAFE_UPDATES = 1;
 
+-- SOURCE: add_voucher_transfer.sql
+-- ============================================================
+-- 05/12/2026 – Voucher tặng: "ví voucher" của khách
+--   voucher_tang.cho_phep_chuyen_nhuong
+--     0 (mặc định) = chỉ khách được tặng dùng (bồi thường, cảm ơn khi ở đủ đêm); thông báo / email không ghi mã,
+--                    khách chọn voucher trong ví khi đặt trên web, lễ tân chọn đúng khách khi đặt tại quầy.
+--     1            = voucher trao tay / in giấy: ai có mã cũng dùng được.
+-- Chạy lại nhiều lần không lỗi (kiểm tra cột trước khi thêm).
+-- ============================================================
+SET @vt_sql = IF(
+  NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+              WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'voucher_tang' AND COLUMN_NAME = 'cho_phep_chuyen_nhuong'),
+  'ALTER TABLE voucher_tang ADD COLUMN cho_phep_chuyen_nhuong TINYINT(1) NOT NULL DEFAULT 0 AFTER trang_thai',
+  'SELECT 1');
+PREPARE vt_stmt FROM @vt_sql; EXECUTE vt_stmt; DEALLOCATE PREPARE vt_stmt;
+
 -- SOURCE: seed_api_permissions.sql
 -- Chạy trên database hotel_management sau schema chính. Có thể chạy lại.
 -- Không tạo tài khoản hoặc mật khẩu mặc định. Gán tài khoản đầu tiên vào ADMIN bằng quy trình quản trị hiện có.
@@ -2963,6 +2979,12 @@ SELECT c.id, l.id, 'TANG_%', 30 FROM chinh_sach_gia c JOIN loai_phong l ON l.tra
 WHERE c.ma_chinh_sach = 'BS_TET_2027'
   AND NOT EXISTS (SELECT 1 FROM chi_tiet_chinh_sach_gia d WHERE d.chinh_sach_gia_id = c.id AND d.loai_phong_id = l.id);
 
+-- 05/12/2026 (Q-04): Tết áp dụng MỌI đêm – trước đây thiếu thứ áp dụng nên chính sách không bao giờ được tính.
+INSERT IGNORE INTO chinh_sach_gia_thu (chinh_sach_gia_id, thu)
+SELECT c.id, t.thu FROM chinh_sach_gia c
+JOIN (SELECT 1 AS thu UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7) t
+WHERE c.ma_chinh_sach = 'BS_TET_2027';
+
 -- ------------------------------------------------------------
 -- 2. Sự cố & hư hỏng (mô tả dùng làm khóa chống trùng khi chạy lại)
 -- ------------------------------------------------------------
@@ -3343,6 +3365,9 @@ FROM (SELECT 'BOI_THUONG-DEMO1' AS ma, 'KHDEMO01' AS kh_ma, 'Bồi thường: đ
       UNION ALL SELECT 'BOI_THUONG-DEMO3', 'KHDEMO03', 'Chăm sóc khách thân thiết', 20, NULL, NULL) x
 JOIN khach_hang kh ON kh.ma_khach_hang = x.kh_ma
 JOIN chinh_sach_gia c ON c.ma_chinh_sach = 'BOI_THUONG_VC';
+-- 05/12/2026: DEMO1, DEMO2 = voucher trong ví (chỉ đúng khách được tặng dùng – mặc định);
+-- DEMO3 = voucher trao tay (ai có mã cũng dùng) để demo cả hai loại.
+UPDATE voucher_tang SET cho_phep_chuyen_nhuong = 1 WHERE ma_voucher = 'BOI_THUONG-DEMO3';
 
 -- SOURCE: seed_lich_su_3_nam.sql
 SET NAMES utf8mb4;

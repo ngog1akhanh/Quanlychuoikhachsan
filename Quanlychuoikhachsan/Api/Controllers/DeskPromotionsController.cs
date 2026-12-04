@@ -44,4 +44,25 @@ public sealed class DeskPromotionsController(HotelDbContext db) : ControllerBase
                     .Select(g => $"{services[g.DichVuId].TenDichVu}: {PromotionGifts.RuleText(g, services[g.DichVuId].DonViTinh)}").ToList()
             }).ToList());
     }
+    /// <summary>
+    /// 05/12/2026: voucher trong ví của khách (chưa dùng, còn hạn) để lễ tân chọn khi tạo booking tại quầy –
+    /// gồm cả voucher chỉ dành cho khách này (bồi thường, cảm ơn khi ở đủ đêm). Khách không cần nhớ mã.
+    /// </summary>
+    [HttpGet("vouchers")]
+    public async Task<IActionResult> Vouchers(long customerId, CancellationToken ct)
+    {
+        var gifts = await PromotionRules.WalletAsync(db, customerId, ct);
+        var policyIds = gifts.Select(x => x.ChinhSachGiaId).Distinct().ToList();
+        var policies = await PromotionRules.LoadPolicyQuery(db).Where(x => policyIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        return Ok(gifts.Select(g =>
+        {
+            var p = policies.GetValueOrDefault(g.ChinhSachGiaId);
+            return new
+            {
+                g.Id, Code = g.MaVoucher, CampaignName = p?.DotKhuyenMai?.TenDot ?? p?.TenChinhSach ?? "",
+                Discount = p is null ? "" : PromotionMailer.DiscountText(p, g), ExpiresOn = g.HanDung, Reason = g.LyDo,
+                Transferable = g.ChoPhepChuyenNhuong
+            };
+        }).ToList());
+    }
 }

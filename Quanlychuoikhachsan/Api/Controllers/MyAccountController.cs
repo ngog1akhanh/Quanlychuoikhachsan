@@ -98,7 +98,7 @@ public sealed class MyAccountController(HotelDbContext db, CurrentActor actor, I
         var policyIds = gifts.Select(x => x.ChinhSachGiaId).Distinct().ToList();
         var policies = await Application.Promotions.PromotionRules.LoadPolicyQuery(db).Where(x => policyIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
         var usedIds = gifts.Where(x => x.DatPhongSuDungId != null).Select(x => x.DatPhongSuDungId!.Value).ToList();
-        var used = await db.DatPhongs.AsNoTracking().Where(x => usedIds.Contains(x.Id)).Select(x => new { x.Id, x.MaDatPhong, x.TrangThai }).ToDictionaryAsync(x => x.Id, ct);
+        var used = await db.DatPhongs.AsNoTracking().Where(x => usedIds.Contains(x.Id)).Select(x => new { x.Id, x.MaDatPhong, x.TrangThai, x.KhachHangId }).ToDictionaryAsync(x => x.Id, ct);
         var today = HotelTime.Today;
         return Ok(gifts.Select(g =>
         {
@@ -110,7 +110,10 @@ public sealed class MyAccountController(HotelDbContext db, CurrentActor actor, I
                 g.Id, Code = g.MaVoucher, CampaignName = p?.DotKhuyenMai?.TenDot ?? p?.TenChinhSach ?? "",
                 Discount = p is null ? "" : Application.Promotions.PromotionMailer.DiscountText(p, g),
                 Reason = g.LyDo, IssuedAt = DateTime.SpecifyKind(g.NgayTang, DateTimeKind.Utc), ExpiresOn = g.HanDung,
-                UsedBookingCode = inUse ? booking!.MaDatPhong : null,
+                // 05/12 (W-08): chỉ hiện mã booking của CHÍNH khách; voucher chuyển nhượng do người khác dùng thì không lộ booking của họ.
+                UsedBookingCode = inUse && booking!.KhachHangId == customerId ? booking.MaDatPhong : null,
+                UsedByOther = inUse && booking!.KhachHangId != customerId,
+                Transferable = g.ChoPhepChuyenNhuong,
                 Status = g.TrangThai == "DA_THU_HOI" ? "DA_THU_HOI" : inUse ? "DA_DUNG" : g.HanDung < today ? "HET_HAN" : "CHUA_DUNG"
             };
         }).ToList());

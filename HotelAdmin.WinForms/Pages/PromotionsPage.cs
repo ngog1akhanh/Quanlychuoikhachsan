@@ -426,6 +426,7 @@ public sealed class PromotionsPage : ModulePage
                 Col.Text("Mã voucher", "code", 110),
                 Col.Text("Đợt", "campaign_code", 70),
                 Col.Text("Tặng cho", "customer_name", 120),
+                Col.Custom("Dùng cho", e => J.Bool(e, "transferable") ? "Ai có mã" : "Chỉ khách này", 80),
                 Col.Label("Cách tặng", "method", 70),
                 Col.Custom("Hạn dùng", e => $"{J.Day(e, "expires_on"):dd/MM/yyyy}", 75),
                 Col.Status("Trạng thái", "status", 80))
@@ -442,7 +443,10 @@ public sealed class PromotionsPage : ModulePage
             SplitDetailView.Info(
                 ("Mức giảm", J.Str(e, "discount") + " · chỉ giảm giá, không kèm quà"),
                 ("Đợt khuyến mãi", $"{J.Str(e, "campaign_name")} ({J.Str(e, "campaign_code")})"),
-                ("Tặng cho", J.StrOrNull(e, "customer_name") is { } n ? (phone is null ? n : $"{n} · {phone}") + " (có thể tặng lại người khác)" : "—"),
+                ("Tặng cho", J.StrOrNull(e, "customer_name") is { } n ? (phone is null ? n : $"{n} · {phone}") : "—"),
+                ("Dùng cho", J.Bool(e, "transferable")
+                    ? "Ai có mã cũng dùng được (voucher trao tay / in giấy)"
+                    : "Chỉ khách được tặng (voucher trong ví: web chọn khi đã đăng nhập, quầy chọn đúng khách)"),
                 ("Cách tặng", J.Str(e, "method") == "TU_DONG"
                     ? $"Tự động sau khi trả phòng{(J.StrOrNull(e, "source_booking_code") is { } sb ? $" (booking {sb})" : "")}"
                     : "Tặng tay"),
@@ -451,7 +455,9 @@ public sealed class PromotionsPage : ModulePage
                 ("Ngày tặng", $"{J.Time(e, "issued_at"):dd/MM/yyyy HH:mm}"),
                 ("Hạn dùng", $"{J.Day(e, "expires_on"):dd/MM/yyyy}"),
                 ("Trạng thái", Labels.Of(J.Str(e, "status")) + (J.StrOrNull(e, "used_booking_code") is { } ub ? $" · booking {ub}" : "")),
-                ("Đã gửi khách", "Thông báo tài khoản web (mục Voucher của tôi) và email nếu khách có email"))
+                ("Đã gửi khách", J.Bool(e, "transferable")
+                    ? "Thông báo tài khoản web và email (có ghi mã voucher)"
+                    : "Thông báo tài khoản web và email (KHÔNG ghi mã – voucher nằm trong mục Voucher của tôi)"))
         ];
         return Task.FromResult(controls);
     }
@@ -471,7 +477,8 @@ public sealed class PromotionsPage : ModulePage
             return false;
         }
         var dlg = new FormDialog("Tặng voucher", 660,
-            "Hệ thống sinh một mã voucher riêng, gửi vào tài khoản web và email của khách. Voucher chỉ giảm giá, dùng một lần, khách có thể tặng lại người khác. " +
+            "Hệ thống sinh một voucher riêng, lưu vào ví (tài khoản web) của khách và báo qua thông báo / email. Voucher chỉ giảm giá, dùng một lần. " +
+            "Mặc định chỉ khách được tặng dùng (thông báo không ghi mã). Tích \"Cho phép chuyển nhượng\" nếu là voucher trao tay / in giấy. " +
             "Bồi thường: chọn đợt \"Bồi thường / chăm sóc khách hàng\" và nhập mức giảm riêng nếu cần.");
         var offerBox = dlg.Combo("offer_id", "Voucher của đợt", offers.Select(o => (o.Item1, o.Item2)), offers[0].Item2, span: 2);
 
@@ -488,6 +495,8 @@ public sealed class PromotionsPage : ModulePage
             new (string Text, string Value)[] { ("Theo mức của đợt", ""), ("Giảm % mỗi đêm", "GIAM_%"), ("Giảm tiền mỗi đêm", "GIAM_TIEN") }, "", span: 1);
         dlg.Number("discount_value", "Mức giảm riêng (% hoặc đ/đêm)", 0, 0, 100_000_000);
         dlg.TextField("reason", "Lý do tặng", null, required: true, span: 2, multiline: true);
+        // 05/12/2026: mặc định voucher nằm trong ví của khách, chỉ khách đó dùng; tích ô này cho voucher trao tay (ai có mã cũng dùng).
+        dlg.Check("transferable", "Cho phép chuyển nhượng (voucher trao tay / in giấy – ai có mã cũng dùng được)", false, span: 2);
         dlg.Validator = v =>
         {
             if (v["customer_id"] is null) return "Tìm và chọn khách được tặng voucher.";
@@ -506,9 +515,12 @@ public sealed class PromotionsPage : ModulePage
                 reason = ((string)v["reason"]!).Trim(),
                 valid_days = Convert.ToInt32(v["valid_days"]),
                 discount_type = string.IsNullOrEmpty(v["discount_type"] as string) ? null : v["discount_type"],
-                discount_value = string.IsNullOrEmpty(v["discount_type"] as string) ? null : (decimal?)Convert.ToDecimal(v["discount_value"])
+                discount_value = string.IsNullOrEmpty(v["discount_type"] as string) ? null : (decimal?)Convert.ToDecimal(v["discount_value"]),
+                transferable = (bool)v["transferable"]!
             });
-            Ui.Info(Owner, $"Đã tặng voucher {J.Str(result, "code")}, hạn dùng đến {J.Day(result, "expires_on"):dd/MM/yyyy}. Khách nhận được thông báo trong tài khoản web.");
+            Ui.Info(Owner, (bool)v["transferable"]!
+                ? $"Đã tặng voucher {J.Str(result, "code")}, hạn dùng đến {J.Day(result, "expires_on"):dd/MM/yyyy}. Ai có mã cũng dùng được – đưa mã cho khách."
+                : $"Đã tặng voucher {J.Str(result, "code")} vào ví của khách, hạn dùng đến {J.Day(result, "expires_on"):dd/MM/yyyy}. Chỉ khách này dùng được (web: chọn trong Voucher của bạn; quầy: chọn đúng khách).");
         };
         return dlg.ShowFor(Owner);
     }

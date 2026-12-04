@@ -16,6 +16,11 @@ public sealed class SchemaMappingTests
         var sql = File.ReadAllText(file);
         var tables = Regex.Matches(sql, @"CREATE TABLE (?:IF NOT EXISTS )?(\w+)\s*\((.*?)\) ENGINE=InnoDB;", RegexOptions.Singleline)
             .ToDictionary(m => m.Groups[1].Value, m => Regex.Matches(m.Groups[2].Value, @"^\s*(\w+)\s+(?:BIGINT|VARCHAR|DECIMAL|INT|TINYINT|DATETIME|DATE|TIME|TEXT|LONGTEXT)\b", RegexOptions.Multiline).Select(c => c.Groups[1].Value).ToHashSet());
+        // 05/12/2026: cột thêm bằng ALTER TABLE ... ADD COLUMN (script nâng cấp khuyến mãi, voucher) cũng là cột thật của bảng.
+        foreach (Match alter in Regex.Matches(sql, @"ALTER TABLE (\w+)\s+(.*?)(?:'\s*,|;)", RegexOptions.Singleline))
+            if (tables.TryGetValue(alter.Groups[1].Value, out var columns))
+                foreach (Match add in Regex.Matches(alter.Groups[2].Value, @"ADD COLUMN (?:IF NOT EXISTS )?(\w+)\s"))
+                    columns.Add(add.Groups[1].Value);
         foreach (var entity in db.Model.GetEntityTypes().Where(e => e.FindPrimaryKey() is not null))
         {
             var table = entity.GetTableName()!; Assert.True(tables.ContainsKey(table), table);

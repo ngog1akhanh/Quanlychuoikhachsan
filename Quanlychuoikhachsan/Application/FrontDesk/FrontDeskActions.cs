@@ -55,8 +55,10 @@ public sealed partial class FrontDeskService
     public async Task<ChangeResult> CancelAsync(long accountId, long bookingId, DeskCancelRequest request, CancellationToken ct)
     {
         var before = await GetDetailAsync(bookingId, ct);
-        await bookings.CancelAsync(accountId, bookingId, new CancelBookingRequest(request.Reason), ct);
-        return await ChangedAsync(bookingId, before.Summary.Total, "Yêu cầu hủy đang chờ duyệt.", ct);
+        var result = await bookings.CancelAsync(accountId, bookingId, new CancelBookingRequest(request.Reason), ct);
+        // 05/12/2026: booking chưa cọc được hủy ngay (không cần duyệt).
+        return await ChangedAsync(bookingId, before.Summary.Total,
+            result.Status == "DA_DUYET" ? "Đã hủy booking (chưa đặt cọc nên không cần duyệt). Phòng đã được trả lại lịch." : "Yêu cầu hủy đang chờ duyệt.", ct);
     }
 
     public async Task<ChangeResult> CancelRoomAsync(long accountId, long bookingId, CancelRoomRequest request, CancellationToken ct)

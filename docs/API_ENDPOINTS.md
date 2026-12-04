@@ -155,6 +155,7 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 | POST | `/v1/front-desk/bookings/{id}:cancel` | BOOKING_WRITE |
 | POST | `/v1/front-desk/bookings/{id}:cancel-room` | BOOKING_WRITE |
 | GET | `/v1/front-desk/promotions?customerId=` | BOOKING_WRITE; ưu đãi / đơn nhóm chọn được tại quầy (kể cả đợt nội bộ, giá hợp đồng của khách) |
+| GET | `/v1/front-desk/promotions/vouchers?customerId=` | BOOKING_WRITE; voucher trong ví của khách (chưa dùng, còn hạn) để lễ tân chọn khi tạo booking (05/12/2026) |
 | POST | `/v1/front-desk/bookings/{id}:change-dates` | BOOKING_WRITE |
 | POST | `/v1/front-desk/bookings/{id}:change-room` | BOOKING_WRITE |
 | POST | `/v1/front-desk/bookings/{id}:check-in` | BOOKING_WRITE |

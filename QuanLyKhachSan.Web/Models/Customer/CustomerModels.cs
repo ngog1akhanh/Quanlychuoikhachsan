@@ -47,7 +47,11 @@ public sealed class ChangePasswordRequest
     public string ConfirmPassword { get; set; } = "";
 }
 
-/// <summary>GET /v1/me/vouchers – voucher khách sạn tặng (tự động khi ở đủ đêm hoặc tặng bồi thường). Mã dùng được cho bất kỳ ai.</summary>
+/// <summary>
+/// GET /v1/me/vouchers – voucher khách sạn tặng (tự động khi ở đủ đêm hoặc tặng bồi thường).
+/// Transferable = false (mặc định): voucher trong ví, chỉ tài khoản này dùng – web không hiện mã, khách chọn voucher khi đặt phòng.
+/// Transferable = true: voucher trao tay, ai có mã cũng dùng được.
+/// </summary>
 public sealed record MyVoucher(
     long Id,
     string Code,
@@ -58,4 +62,7 @@ public sealed record MyVoucher(
     DateOnly ExpiresOn,
     string? UsedBookingCode,
     // CHUA_DUNG | DA_DUNG | HET_HAN | DA_THU_HOI
-    string Status);
+    string Status,
+    bool Transferable = false,
+    // Voucher chuyển nhượng đã được người khác dùng (không hiện mã booking của họ)
+    bool UsedByOther = false);

@@ -147,3 +147,6 @@ FROM (SELECT 'BOI_THUONG-DEMO1' AS ma, 'KHDEMO01' AS kh_ma, 'Bồi thường: đ
       UNION ALL SELECT 'BOI_THUONG-DEMO3', 'KHDEMO03', 'Chăm sóc khách thân thiết', 20, NULL, NULL) x
 JOIN khach_hang kh ON kh.ma_khach_hang = x.kh_ma
 JOIN chinh_sach_gia c ON c.ma_chinh_sach = 'BOI_THUONG_VC';
+-- 05/12/2026: DEMO1, DEMO2 = voucher trong ví (chỉ đúng khách được tặng dùng – mặc định);
+-- DEMO3 = voucher trao tay (ai có mã cũng dùng) để demo cả hai loại.
+UPDATE voucher_tang SET cho_phep_chuyen_nhuong = 1 WHERE ma_voucher = 'BOI_THUONG-DEMO3';

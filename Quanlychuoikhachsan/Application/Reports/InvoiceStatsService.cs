@@ -17,7 +17,8 @@ namespace Quanlychuoikhachsan.Application.Reports;
 
 public sealed record InvoicePeriodRow(string Period, string Label, int Year, int InvoiceCount, decimal RoomTotal, decimal ServiceTotal, decimal Total);
 public sealed record InvoicePeriodStats(string GroupBy, int FromYear, int ToYear, int InvoiceCount, decimal RoomTotal, decimal ServiceTotal, decimal Total, IReadOnlyList<InvoicePeriodRow> Periods,
-    // 17/11: tổng tiền CHI (phiếu nhập hàng đã xác nhận) và loại phòng có doanh thu cao nhất trong cùng khoảng thời gian.
+    // 17/11: tổng tiền CHI và loại phòng có doanh thu cao nhất trong cùng khoảng thời gian.
+    // 05/12: CHI = phiếu nhập hàng đã xác nhận + phiếu hoàn tiền đã chi (khớp tab Doanh thu).
     decimal ExpenseTotal = 0, string? TopRoomType = null, decimal TopRoomTypeRevenue = 0, int Months = 0);
 
 public sealed record StaffPeriodRow(long? EmployeeId, string EmployeeCode, string EmployeeName, string Period, string Label, int InvoiceCount, decimal RoomTotal, decimal ServiceTotal, decimal Total);
@@ -155,16 +156,24 @@ public sealed class InvoiceStatsService(HotelDbContext db) : IInvoiceStatsServic
             .Where(x => x.TrangThai == "DA_XAC_NHAN" && x.XacNhanLuc >= start && x.XacNhanLuc < end)
             .Select(x => new { x.XacNhanLuc, x.TongThanhToan }).ToListAsync(ct))
             .Where(x => scope.Keep(HotelTime.Local(x.XacNhanLuc!.Value))).Sum(x => x.TongThanhToan);
-        var top = await (
+        // 05/12 (R-02): "Tổng tiền chi" dùng CÙNG cách tính với tab Doanh thu = phiếu nhập hàng + phiếu hoàn tiền đã chi cho khách.
+        expense += (await db.Set<PhieuHoanTien>().AsNoTracking()
+            .Where(x => x.TrangThai == "THANH_CONG" && x.ThoiGianHoan >= start && x.ThoiGianHoan < end)
+            .Select(x => new { x.ThoiGianHoan, x.SoTien }).ToListAsync(ct))
+            .Where(x => scope.Keep(HotelTime.Local(x.ThoiGianHoan))).Sum(x => x.SoTien);
+        // 05/12 (R-03): loại phòng doanh thu cao nhất cũng áp dụng "so sánh cùng kỳ" như các số khác trên màn hình.
+        var roomLines = await (
             from line in db.ChiTietHoaDonPhongs
             join inv in db.HoaDonPhongs on line.HoaDonPhongId equals inv.Id
             join detail in db.ChiTietDatPhongs on line.ChiTietDatPhongId equals (long?)detail.Id
             join room in db.Phongs on detail.PhongId equals room.Id
             join type in db.LoaiPhongs on room.LoaiPhongId equals type.Id
             where line.LoaiDong == "TIEN_PHONG" && inv.TrangThai != "NHAP" && inv.TrangThai != "DA_HUY" && inv.NgayLap >= start && inv.NgayLap < end
-            group line by type.TenLoaiPhong into g
-            select new { Name = g.Key, Amount = g.Sum(x => x.ThanhTien) }).AsNoTracking().ToListAsync(ct);
-        var best = top.OrderByDescending(x => x.Amount).FirstOrDefault();
+            group line by new { type.TenLoaiPhong, inv.NgayLap } into g
+            select new { Name = g.Key.TenLoaiPhong, g.Key.NgayLap, Amount = g.Sum(x => x.ThanhTien) }).AsNoTracking().ToListAsync(ct);
+        var best = roomLines.Where(x => scope.Keep(HotelTime.Local(x.NgayLap)))
+            .GroupBy(x => x.Name).Select(g => new { Name = g.Key, Amount = g.Sum(x => x.Amount) })
+            .OrderByDescending(x => x.Amount).FirstOrDefault();
         return new InvoicePeriodStats(scope.GroupBy, scope.FromYear, scope.ToYear, invoices.Count,
             periods.Sum(x => x.RoomTotal), periods.Sum(x => x.ServiceTotal), periods.Sum(x => x.Total), periods,
             expense, best?.Name, best?.Amount ?? 0, scope.Months);

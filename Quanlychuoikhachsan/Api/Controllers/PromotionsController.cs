@@ -38,9 +38,11 @@ public sealed record CampaignRequest(
 /// <summary>
 /// Tặng voucher tay. OfferId: hình thức Voucher của đợt (vd đợt nội bộ "Bồi thường"). CustomerId hoặc BookingId (lấy khách của booking).
 /// DiscountType / DiscountValue: mức giảm riêng của voucher này (GIAM_% hoặc GIAM_TIEN mỗi đêm); để trống = theo mức của đợt.
+/// Transferable (05/12): true = voucher trao tay / in giấy, ai có mã cũng dùng được; false (mặc định) = chỉ khách được tặng dùng.
 /// </summary>
 public sealed record GiftVoucherRequest(long OfferId, long? CustomerId, long? BookingId,
-    [param: Required, StringLength(500)] string Reason, int? ValidDays = null, string? DiscountType = null, decimal? DiscountValue = null);
+    [param: Required, StringLength(500)] string Reason, int? ValidDays = null, string? DiscountType = null, decimal? DiscountValue = null,
+    bool Transferable = false);
 
 /// <summary>
 /// Mục Khuyến mãi (App quản lý): đợt khuyến mãi với 3 hình thức (ưu đãi, voucher, đơn nhóm), quà tặng dịch vụ,
@@ -147,10 +149,11 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
         if (customerId is null) throw new InvalidArgumentException("Chọn khách hàng hoặc booking để tặng voucher.");
         if (!await db.KhachHangs.AnyAsync(x => x.Id == customerId, ct)) throw new ResourceNotFoundException("Không tìm thấy khách hàng.");
         var gift = await PromotionRules.NewGiftAsync(db, policy, customerId, r.BookingId, "THU_CONG", r.Reason, actor.AccountId,
-            r.ValidDays ?? policy.HanVoucherTangNgay ?? 90, ct, string.IsNullOrWhiteSpace(r.DiscountType) ? null : r.DiscountType, r.DiscountValue);
+            r.ValidDays ?? policy.HanVoucherTangNgay ?? 90, ct, string.IsNullOrWhiteSpace(r.DiscountType) ? null : r.DiscountType, r.DiscountValue,
+            r.Transferable);
         await db.SaveChangesAsync(ct);
         await mailer.NotifyGiftAsync(db, notifications, gift, actor.AccountId, ct);
-        return Created($"/v1/promotions/gift-vouchers/{gift.Id}", new { gift.Id, Code = gift.MaVoucher, ExpiresOn = gift.HanDung });
+        return Created($"/v1/promotions/gift-vouchers/{gift.Id}", new { gift.Id, Code = gift.MaVoucher, ExpiresOn = gift.HanDung, Transferable = gift.ChoPhepChuyenNhuong });
     }
 
     /// <summary>Thu hồi voucher tặng chưa dùng (tặng nhầm...).</summary>
@@ -313,7 +316,9 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
             }
             else
             {
-                db.RemoveRange(offer.ChiTiet); db.RemoveRange(offer.CacThuApDung); db.RemoveRange(offer.QuaTang);
+                // 05/12 (KM-07): KHÔNG xóa – tạo lại quà tặng (id mới làm mất liên kết với các lần khách đã dùng quà);
+                // quà được cập nhật tại chỗ theo dịch vụ ở bên dưới.
+                db.RemoveRange(offer.ChiTiet); db.RemoveRange(offer.CacThuApDung);
                 await db.SaveChangesAsync(ct);
             }
             var offerCode = $"{code}_{suffix}";
@@ -332,10 +337,19 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
             offer.SoPhongToiThieu = type == PromotionRules.Group ? req.MinRooms : null;
             offer.ChiTiet = req.Lines.Select(l => new ChiTietChinhSachGia { LoaiPhongId = l.RoomTypeId, KieuDieuChinh = l.AdjustmentType, GiaTri = l.Value }).ToList();
             offer.CacThuApDung = r.Weekdays.Select(d => new ChinhSachGiaThu { Thu = d }).ToList();
-            offer.QuaTang = type == PromotionRules.Voucher ? [] : (req.Gifts ?? []).Select(g => new QuaTangKhuyenMai
+            // Quà tặng: cập nhật theo dịch vụ (giữ nguyên id dòng quà còn dùng), thêm dòng mới, chỉ xóa dòng bị bỏ.
+            var wantedGifts = type == PromotionRules.Voucher ? [] : (req.Gifts ?? []);
+            foreach (var current in offer.QuaTang.ToList())
             {
-                DichVuId = g.ServiceId, CachTinh = g.Unit, SoLuong = g.Quantity, ToiDaMoiLan = g.MaxPerUse is > 0 ? g.MaxPerUse : null
-            }).ToList();
+                var keep = wantedGifts.FirstOrDefault(g => g.ServiceId == current.DichVuId);
+                if (keep is null) { offer.QuaTang.Remove(current); db.Remove(current); continue; }
+                current.CachTinh = keep.Unit; current.SoLuong = keep.Quantity; current.ToiDaMoiLan = keep.MaxPerUse is > 0 ? keep.MaxPerUse : null;
+            }
+            foreach (var g in wantedGifts.Where(g => offer.QuaTang.All(x => x.DichVuId != g.ServiceId)))
+                offer.QuaTang.Add(new QuaTangKhuyenMai
+                {
+                    DichVuId = g.ServiceId, CachTinh = g.Unit, SoLuong = g.Quantity, ToiDaMoiLan = g.MaxPerUse is > 0 ? g.MaxPerUse : null
+                });
             await db.SaveChangesAsync(ct);
         }
         if (!any) throw new InvalidArgumentException("Đợt khuyến mãi cần ít nhất một hình thức (ưu đãi, voucher hoặc đơn nhóm).");
@@ -467,7 +481,7 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
 
     private sealed record GiftView(long Id, string Code, long OfferId, long? CampaignId, string CampaignCode, string CampaignName, string Discount,
         long? CustomerId, string? CustomerName, string? CustomerPhone, long? SourceBookingId, string? SourceBookingCode, string Method, string? Reason,
-        DateTime IssuedAt, DateOnly ExpiresOn, string? IssuedBy, long? UsedBookingId, string? UsedBookingCode, string Status);
+        DateTime IssuedAt, DateOnly ExpiresOn, string? IssuedBy, long? UsedBookingId, string? UsedBookingCode, string Status, bool Transferable);
 
     private async Task<List<GiftView>> GiftViewsAsync(IQueryable<VoucherTang> query, CancellationToken ct)
     {
@@ -493,7 +507,7 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
                 p is null ? "" : PromotionMailer.DiscountText(p, g), g.KhachHangId, customer?.HoTen, customer?.SoDienThoai,
                 g.DatPhongNguonId, g.DatPhongNguonId is { } sb ? bookings.GetValueOrDefault(sb)?.MaDatPhong : null, g.CachTang, g.LyDo,
                 DateTime.SpecifyKind(g.NgayTang, DateTimeKind.Utc), g.HanDung, g.TaiKhoanTangId is { } a ? accounts.GetValueOrDefault(a) : null,
-                inUse ? g.DatPhongSuDungId : null, inUse ? usedBooking!.MaDatPhong : null, status);
+                inUse ? g.DatPhongSuDungId : null, inUse ? usedBooking!.MaDatPhong : null, status, g.ChoPhepChuyenNhuong);
         }).ToList();
     }
 }

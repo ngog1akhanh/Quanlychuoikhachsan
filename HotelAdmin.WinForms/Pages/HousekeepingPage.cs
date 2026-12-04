@@ -277,6 +277,8 @@ public sealed class HousekeepingPage : ModulePage
         var dlg = new FormDialog($"Xử lý sự cố phòng {J.Str(row, "room_number")}", 520, J.Str(row, "description"));
         dlg.Codes("status", "Trạng thái", "DA_XU_LY", "DANG_XU_LY", "DA_XU_LY");
         dlg.Money("actual_cost", "Chi phí thực tế", Math.Max(J.Dec(row, "actual_cost"), J.Dec(row, "estimated_cost")));
+        // 05/12 (H-03): sự cố do khách gây ra, xử lý xong với chi phí thực tế 0 = miễn bồi thường (hóa đơn không tính khoản này).
+        dlg.Note("Sự cố do khách gây ra: khi \"Đã xử lý\", số tiền tính cho khách = chi phí thực tế. Nhập 0 nếu khách sạn miễn bồi thường cho khách.");
         var roomStatus = J.Str(row, "room_status");
         // Đang sửa chữa: khóa phòng (Bảo trì) để không xếp khách; phòng đang có khách thì chưa chuyển được.
         var move = dlg.Check("move_to_maintenance", "Chuyển phòng sang Bảo trì trong lúc sửa", false, span: 2);

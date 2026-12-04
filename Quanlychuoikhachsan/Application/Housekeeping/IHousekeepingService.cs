@@ -59,7 +59,7 @@ public sealed class HousekeepingService(HotelDbContext db, CurrentActor actor) :
         recipients.Remove(actor.AccountId);
         if (recipients.Count == 0) return;
         var severity = condition.MucDo switch { "NGHIEM_TRONG" => "Nghiêm trọng", "TRUNG_BINH" => "Trung bình", _ => "Nhẹ" };
-        var content = $"Phòng {roomNumber} · mức {severity}: {condition.MoTa}" + (condition.DoKhachGayRa ? $" (do khách gây ra, dự kiến {condition.ChiPhiDuKien:N0} đ)" : "");
+        var content = $"Phòng {roomNumber} · mức {severity}: {condition.MoTa}" + (condition.DoKhachGayRa ? $" (do khách gây ra, dự kiến {Money.Vnd(condition.ChiPhiDuKien)})" : "");
         await new NotificationWriter(db).SendAsync("MAINTENANCE", $"Sự cố mới phòng {roomNumber}", content, recipients, actor.AccountId, null, ct,
             condition.MucDo == "NGHIEM_TRONG" ? "QUAN_TRONG" : "THONG_THUONG");
     }

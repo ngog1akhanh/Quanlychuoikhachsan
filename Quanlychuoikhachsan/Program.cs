@@ -129,9 +129,12 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
                     false, "The request contains invalid fields.", details, context.HttpContext.TraceIdentifier));
         }
 
+        // 05/12 (KM-10): thông báo tiếng Việt, nêu rõ trường bị thiếu / sai thay vì câu tiếng Anh chung chung.
         return new BadRequestObjectResult(new GoogleErrorResponse(new GoogleError(
             StatusCodes.Status400BadRequest,
-            "The request contains invalid fields.",
+            Quanlychuoikhachsan.Application.Common.ValidationText.Describe(context.ModelState
+                .Where(pair => pair.Value?.Errors.Count > 0)
+                .Select(pair => (pair.Key, pair.Value!.Errors.Select(error => error.ErrorMessage).ToList()))),
             "INVALID_ARGUMENT",
             details)));
     };

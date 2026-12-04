@@ -19,6 +19,7 @@ SOURCES = (
     "add_promotions.sql",          # mục Khuyến mãi: loại khuyến mãi, mã voucher, đơn nhóm, giới hạn lượt
     "add_promotion_campaigns.sql", # đợt khuyến mãi, quà tặng dịch vụ, voucher tặng, khuyến mãi của booking
     "add_promotion_scope.sql",     # phạm vi đợt (công khai / nội bộ / hợp đồng riêng khách hàng), mức giảm riêng voucher tặng
+    "add_voucher_transfer.sql",    # 05/12/2026: voucher tặng "chỉ khách được tặng dùng" / "cho phép chuyển nhượng"
     "seed_api_permissions.sql",
 )
 # Dữ liệu demo (thứ tự bắt buộc: seed_demo trước).

@@ -58,7 +58,7 @@ public sealed class QuaTangKhuyenMai : EntityBase
     public decimal? ToiDaMoiLan { get; set; }
 }
 
-/// <summary>Voucher riêng tặng khách: tự động khi trả phòng hoặc quản lý / lễ tân tặng tay. Người nhận có thể tặng lại người khác.</summary>
+/// <summary>Voucher riêng tặng khách: tự động khi trả phòng hoặc quản lý / lễ tân tặng tay. Mặc định chỉ khách được tặng dùng (ChoPhepChuyenNhuong = false).</summary>
 [Table("voucher_tang")]
 [Index(nameof(MaVoucher), IsUnique = true)]
 public sealed class VoucherTang : EntityBase
@@ -94,4 +94,11 @@ public sealed class VoucherTang : EntityBase
     /// <summary>HOAT_DONG hoặc DA_THU_HOI.</summary>
     [Column("trang_thai"), MaxLength(20)]
     public string TrangThai { get; set; } = "HOAT_DONG";
+    /// <summary>
+    /// 05/12/2026: true = voucher trao tay / in giấy, ai có mã cũng dùng được (mã được ghi trong thông báo / email).
+    /// false (mặc định) = voucher nằm trong "ví" của khách được tặng (bồi thường, cảm ơn khi ở đủ đêm): chỉ đúng khách đó dùng,
+    /// thông báo / email không ghi mã, khách chọn voucher trong danh sách khi đặt phòng.
+    /// </summary>
+    [Column("cho_phep_chuyen_nhuong")]
+    public bool ChoPhepChuyenNhuong { get; set; }
 }

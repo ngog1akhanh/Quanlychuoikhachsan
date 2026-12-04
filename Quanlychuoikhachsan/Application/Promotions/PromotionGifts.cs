@@ -35,11 +35,15 @@ public static class PromotionGifts
         return new Ctx(booking, gifts, Math.Max(1, details.Count), Math.Max(1, guests), Math.Max(1, nights));
     }
 
-    private static (decimal PerDay, decimal Total, bool Daily) Limits(QuaTangKhuyenMai g, Ctx c)
+    /// <summary>Quà tính theo phòng (mỗi phòng / mỗi phòng mỗi ngày).</summary>
+    private static bool IsPerRoom(QuaTangKhuyenMai g) => g.CachTinh is "MOI_PHONG" or "MOI_PHONG_MOI_DEM";
+
+    /// <param name="singleRoom">Tính hạn mức cho MỘT phòng (quà theo phòng của booking nhiều phòng, khi ghi nhận cho từng phòng).</param>
+    private static (decimal PerDay, decimal Total, bool Daily) Limits(QuaTangKhuyenMai g, Ctx c, bool singleRoom = false)
     {
         var multiplier = g.CachTinh switch
         {
-            "MOI_PHONG" or "MOI_PHONG_MOI_DEM" => c.Rooms,
+            "MOI_PHONG" or "MOI_PHONG_MOI_DEM" => singleRoom ? 1 : c.Rooms,
             "MOI_KHACH" or "MOI_KHACH_MOI_DEM" => c.Guests,
             _ => 1
         };
@@ -48,13 +52,18 @@ public static class PromotionGifts
         return (perDay, daily ? perDay * c.Nights : perDay, daily);
     }
 
-    /// <summary>Đã dùng (tổng / trong ngày). Tính theo lần nếu quà có tối đa mỗi lần, ngược lại theo số lượng miễn phí.</summary>
+    /// <summary>
+    /// Đã dùng (tổng / trong ngày). Tính theo lần nếu quà có tối đa mỗi lần, ngược lại theo số lượng miễn phí.
+    /// 05/12 (KM-07): đếm theo DỊCH VỤ của quà trong booking (các lần đã được miễn phí), không theo id dòng quà tặng –
+    /// sửa đợt khuyến mãi không còn làm mất số quà khách đã dùng.
+    /// roomId: chỉ đếm các lần của một phòng (quà tính theo phòng).
+    /// </summary>
     private static async Task<(decimal Total, decimal Today)> UsedAsync(HotelDbContext db, QuaTangKhuyenMai g, long bookingId, DateOnly day,
-        long? exceptUsageId, CancellationToken ct)
+        long? exceptUsageId, CancellationToken ct, long? roomId = null)
     {
         var rows = await db.Set<SuDungDichVu>().AsNoTracking()
-            .Where(x => x.DatPhongId == bookingId && x.QuaTangKhuyenMaiId == g.Id && x.TrangThai != "DA_HUY" && x.SoLuongMienPhi > 0
-                        && (exceptUsageId == null || x.Id != exceptUsageId))
+            .Where(x => x.DatPhongId == bookingId && x.DichVuId == g.DichVuId && x.TrangThai != "DA_HUY" && x.SoLuongMienPhi > 0
+                        && (exceptUsageId == null || x.Id != exceptUsageId) && (roomId == null || x.PhongId == roomId))
             .Select(x => new { x.ThoiGianYeuCau, x.SoLuongMienPhi }).ToListAsync(ct);
         decimal Measure(decimal free) => g.ToiDaMoiLan.HasValue ? 1 : free;
         return (rows.Sum(x => Measure(x.SoLuongMienPhi)),
@@ -98,9 +107,13 @@ public static class PromotionGifts
         if (await LoadAsync(db, row.DatPhongId, ct) is not { } c) return;
         var g = c.Gifts.FirstOrDefault(x => x.DichVuId == row.DichVuId);
         if (g is null) return;
-        var (perDay, total, daily) = Limits(g, c);
+        // 05/12 (Q-06): quà tính theo phòng của booking nhiều phòng → hạn mức riêng từng phòng, phải chọn phòng khi ghi nhận.
+        var perRoom = IsPerRoom(g) && c.Rooms > 1;
+        if (perRoom && row.PhongId is null)
+            throw new InvalidArgumentException("Booking có nhiều phòng và quà tặng tính theo từng phòng: hãy chọn phòng sử dụng dịch vụ.");
+        var (perDay, total, daily) = Limits(g, c, perRoom);
         var day = HotelTime.StayDate(row.ThoiGianYeuCau);
-        var (usedTotal, usedToday) = await UsedAsync(db, g, row.DatPhongId, day, row.Id == 0 ? null : row.Id, ct);
+        var (usedTotal, usedToday) = await UsedAsync(db, g, row.DatPhongId, day, row.Id == 0 ? null : row.Id, ct, perRoom ? row.PhongId : null);
         var remaining = total - usedTotal;
         if (daily) remaining = Math.Min(remaining, perDay - usedToday);
         if (remaining <= 0) return;

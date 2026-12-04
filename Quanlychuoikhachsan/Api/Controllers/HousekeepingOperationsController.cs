@@ -7,6 +7,7 @@ using Quanlychuoikhachsan.Application.Common;
 using Quanlychuoikhachsan.Domain.Entities;
 using Quanlychuoikhachsan.Infrastructure.Authentication;
 using Quanlychuoikhachsan.Infrastructure.Persistence;
+using Quanlychuoikhachsan.Application.Housekeeping;
 
 namespace Quanlychuoikhachsan.Api.Controllers;
 public sealed record HousekeepingCreateRequest(long RoomId, long? BookingId, string Type, long? AssigneeId, string Priority, DateTime? PlannedStart, [param: StringLength(1000)] string? Note);
@@ -85,7 +86,7 @@ public sealed class HousekeepingOperationsController(HotelDbContext db, CurrentA
         if (r.CausedByGuest && !r.BookingId.HasValue) throw new InvalidArgumentException("Sự cố do khách gây ra cần chọn booking.");
         // Đã chốt hóa đơn phòng thì không đổi phần bồi thường của khách nữa.
         var guestBefore = x.DoKhachGayRa ? x.DatPhongId : null; var guestAfter = r.CausedByGuest ? r.BookingId : null;
-        var chargeChanged = guestBefore != guestAfter && (x.ChiPhiThucTe > 0 ? x.ChiPhiThucTe : x.ChiPhiDuKien) > 0;
+        var chargeChanged = guestBefore != guestAfter && CompensationRules.Amount(x) > 0;
         foreach (var bookingId in new[] { guestBefore, guestAfter }.Where(b => b.HasValue).Distinct())
             if (chargeChanged && await db.HoaDonPhongs.AnyAsync(i => i.DatPhongId == bookingId && i.TrangThai != "NHAP" && i.TrangThai != "DA_HUY", ct))
                 throw new InvalidArgumentException("Hóa đơn của booking đã chốt nên không đổi được phần bồi thường; hủy hóa đơn rồi lập lại trước.");
@@ -106,13 +107,14 @@ public sealed class HousekeepingOperationsController(HotelDbContext db, CurrentA
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var x = await db.TinhTrangPhongs.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy sự cố.");
         if (x.TrangThaiXuLy == "DA_XU_LY") throw new InvalidArgumentException("Sự cố đã xử lý xong.");
-        // Khoản bồi thường tính vào hóa đơn = chi phí thực tế, chưa có thì lấy chi phí dự kiến.
+        // Khoản bồi thường tính vào hóa đơn: xem CompensationRules – xử lý xong thì lấy chi phí thực tế (0 = miễn bồi thường),
+        // chưa xong thì chi phí thực tế nếu có, không thì chi phí dự kiến.
         // Hóa đơn đã chốt: vẫn cập nhật được tiến độ xử lý, chỉ không được đổi số tiền đã tính cho khách.
-        var chargedBefore = x.ChiPhiThucTe > 0 ? x.ChiPhiThucTe : x.ChiPhiDuKien;
-        var chargedAfter = r.ActualCost > 0 ? r.ActualCost : x.ChiPhiDuKien;
+        var chargedBefore = CompensationRules.Amount(x);
+        var chargedAfter = CompensationRules.Amount(r.Status, r.ActualCost, x.ChiPhiDuKien);
         if (x.DoKhachGayRa && x.DatPhongId.HasValue && chargedAfter != chargedBefore
             && await db.HoaDonPhongs.AnyAsync(i => i.DatPhongId == x.DatPhongId && i.TrangThai != "NHAP" && i.TrangThai != "DA_HUY", ct))
-            throw new InvalidArgumentException($"Hóa đơn của khách đã chốt với khoản bồi thường {chargedBefore:N0} đ nên không đổi được số tiền. Giữ nguyên chi phí để cập nhật tiến độ, hoặc hủy và lập lại hóa đơn khi khách còn ở.");
+            throw new InvalidArgumentException($"Hóa đơn của khách đã chốt với khoản bồi thường {Money.Vnd(chargedBefore)} nên không đổi được số tiền. Giữ nguyên chi phí để cập nhật tiến độ, hoặc hủy và lập lại hóa đơn khi khách còn ở.");
         // Kiểm tra hết điều kiện TRƯỚC khi sửa dữ liệu, để lỗi không để lại thay đổi dở dang.
         var room = await db.Phongs.SingleAsync(p => p.Id == x.PhongId, ct);
         if (r.MoveToMaintenance)

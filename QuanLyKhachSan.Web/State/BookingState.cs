@@ -65,6 +65,8 @@ public sealed class BookingState
     public string? PromotionName { get; private set; }
     /// <summary>Mã voucher đang dùng (thay cho ưu đãi; mỗi booking chỉ một trong hai).</summary>
     public string? VoucherCode { get; private set; }
+    /// <summary>Voucher chọn từ ví (không hiện mã trên giao diện).</summary>
+    public bool VoucherFromWallet { get; private set; }
     /// <summary>Khách đã chọn ưu đãi hoặc nhập voucher.</summary>
     public bool HasDiscountChoice => PromotionId is not null || VoucherCode is not null;
     private readonly Dictionary<long, decimal> _promoTotals = new();
@@ -78,17 +80,20 @@ public sealed class BookingState
         PromotionId = id;
         PromotionName = name;
         VoucherCode = null;
+        VoucherFromWallet = false;
         foreach (var q in quotes) _promoTotals[q.RoomId] = q.Total;
         Changed?.Invoke();
     }
 
     /// <summary>Dùng voucher (giá sau giảm do API báo cho từng phòng); thay ưu đãi đang chọn nếu có.</summary>
-    public void SetVoucher(string code, IEnumerable<RoomQuote> quotes)
+    /// <param name="displayName">Tên hiển thị (voucher chọn từ ví: tên đợt + mức giảm, không hiện mã). null = "Voucher MÃ".</param>
+    public void SetVoucher(string code, IEnumerable<RoomQuote> quotes, string? displayName = null)
     {
         if (VoucherCode != code) _promoTotals.Clear();
         PromotionId = null;
         VoucherCode = code;
-        PromotionName = "Voucher " + code;
+        PromotionName = displayName ?? "Voucher " + code;
+        VoucherFromWallet = displayName is not null;
         foreach (var q in quotes) _promoTotals[q.RoomId] = q.Total;
         Changed?.Invoke();
     }
@@ -104,6 +109,7 @@ public sealed class BookingState
         PromotionId = null;
         PromotionName = null;
         VoucherCode = null;
+        VoucherFromWallet = false;
         _promoTotals.Clear();
     }
 

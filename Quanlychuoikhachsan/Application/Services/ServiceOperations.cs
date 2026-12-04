@@ -20,12 +20,12 @@ public sealed class ServiceOperations(HotelDbContext db, CurrentActor actor, Not
     public async Task<SuDungDichVu> RequestAsync(UseServiceRequest r, CancellationToken ct)
     {
         var booking = await actor.BookingAsync(r.BookingId, "SERVICE_WRITE", ct);
-        if (booking.TrangThai != "DANG_O") throw new InvalidArgumentException("Services are available during an active stay.");
+        if (booking.TrangThai != "DANG_O") throw new InvalidArgumentException("Chỉ ghi nhận dịch vụ cho booking đang ở.");
         if (r.RoomId.HasValue && !await db.ChiTietDatPhongs.AnyAsync(x => x.DatPhongId == booking.Id && x.PhongId == r.RoomId && x.TrangThai == "DANG_O", ct))
-            throw new InvalidArgumentException("Room must belong to the active stay.");
+            throw new InvalidArgumentException("Phòng phải thuộc booking đang ở.");
         Input.Quantity(r.Quantity);
-        if (decimal.Round(r.Quantity, 2) != r.Quantity || r.Quantity > 9999999999.99m) throw new InvalidArgumentException("Service quantity supports at most two decimal places.");
-        var service = await db.Set<DichVu>().SingleOrDefaultAsync(x => x.Id == r.ServiceId && x.TrangThai == "HOAT_DONG", ct) ?? throw new ResourceNotFoundException("Active service was not found.");
+        if (decimal.Round(r.Quantity, 2) != r.Quantity || r.Quantity > 9999999999.99m) throw new InvalidArgumentException("Số lượng dịch vụ tối đa 2 chữ số thập phân.");
+        var service = await db.Set<DichVu>().SingleOrDefaultAsync(x => x.Id == r.ServiceId && x.TrangThai == "HOAT_DONG", ct) ?? throw new ResourceNotFoundException("Không tìm thấy dịch vụ (hoặc dịch vụ đã ngừng).");
         var total = Input.Round(r.Quantity * service.DonGia); Input.Money(total, "total");
         var row = new SuDungDichVu
         {
@@ -92,9 +92,9 @@ public sealed class ServiceOperations(HotelDbContext db, CurrentActor actor, Not
         Input.OneOf(status, "DANG_XU_LY", "HOAN_THANH", "DA_HUY");
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (db.Database.IsRelational()) await db.Set<SuDungDichVu>().FromSqlInterpolated($"SELECT * FROM su_dung_dich_vu WHERE id = {id} FOR UPDATE").ToListAsync(ct);
-        var row = await db.Set<SuDungDichVu>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Service request was not found.");
+        var row = await db.Set<SuDungDichVu>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy yêu cầu dịch vụ.");
         if (!((row.TrangThai == "CHO_XU_LY" && status is "DANG_XU_LY" or "DA_HUY") || (row.TrangThai == "DANG_XU_LY" && status == "HOAN_THANH")))
-            throw new InvalidArgumentException("Invalid service state transition.");
+            throw new InvalidArgumentException("Không chuyển được sang trạng thái này.");
         row.TrangThai = status;
         HoaDonDichVu? invoice = null;
         if (status == "HOAN_THANH")
@@ -120,8 +120,8 @@ public sealed class ServiceOperations(HotelDbContext db, CurrentActor actor, Not
         Input.Text(reason, 500, "reason");
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (db.Database.IsRelational()) await db.Set<HoaDonDichVu>().FromSqlInterpolated($"SELECT * FROM hoa_don_dich_vu WHERE id = {id} FOR UPDATE").ToListAsync(ct);
-        var invoice = await db.Set<HoaDonDichVu>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Service invoice was not found.");
-        if (invoice.TrangThai == "DA_HUY") throw new InvalidArgumentException("Invoice is already voided.");
+        var invoice = await db.Set<HoaDonDichVu>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy hóa đơn dịch vụ.");
+        if (invoice.TrangThai == "DA_HUY") throw new InvalidArgumentException("Hóa đơn đã bị hủy.");
         invoice.TrangThai = "DA_HUY";
         db.Add(new NhatKyHeThong { TaiKhoanId = actor.AccountId, HanhDong = "VOID", DoiTuong = "hoa_don_dich_vu", DoiTuongId = id.ToString(), DuLieuMoi = System.Text.Json.JsonSerializer.Serialize(new { reason }), CreatedAt = DateTime.UtcNow });
         await db.SaveChangesAsync(ct);
@@ -132,23 +132,23 @@ public sealed class ServiceOperations(HotelDbContext db, CurrentActor actor, Not
     public async Task<ThanhToanDichVu> PayAsync(long id, ServicePaymentRequest r, CancellationToken ct)
     {
         Input.Money(r.Amount, "amount"); Input.Text(r.Reference, 150, "reference");
-        if (r.Amount <= 0) throw new InvalidArgumentException("Amount must be positive.");
+        if (r.Amount <= 0) throw new InvalidArgumentException("Số tiền phải lớn hơn 0.");
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (db.Database.IsRelational()) await db.Set<HoaDonDichVu>().FromSqlInterpolated($"SELECT * FROM hoa_don_dich_vu WHERE id = {id} FOR UPDATE").ToListAsync(ct);
-        var invoice = await db.Set<HoaDonDichVu>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Service invoice was not found.");
+        var invoice = await db.Set<HoaDonDichVu>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy hóa đơn dịch vụ.");
         var existing = await db.Set<ThanhToanDichVu>().SingleOrDefaultAsync(x => x.HoaDonDichVuId == id && x.MaGiaoDich == r.Reference, ct);
         if (existing is not null)
         {
-            if (existing.SoTien != r.Amount || existing.PhuongThucId != r.PaymentMethodId) throw new AlreadyExistsException("Payment reference was used with different data.");
+            if (existing.SoTien != r.Amount || existing.PhuongThucId != r.PaymentMethodId) throw new AlreadyExistsException("Mã giao dịch đã được dùng với dữ liệu khác.");
             return existing;
         }
-        if (invoice.TrangThai is not ("DA_PHAT_HANH" or "TT_MOT_PHAN")) throw new InvalidArgumentException("Invoice cannot accept payments.");
-        var method = await db.PhuongThucThanhToans.SingleOrDefaultAsync(x => x.Id == r.PaymentMethodId && x.TrangThai == "HOAT_DONG", ct) ?? throw new ResourceNotFoundException("Payment method was not found.");
+        if (invoice.TrangThai is not ("DA_PHAT_HANH" or "TT_MOT_PHAN")) throw new InvalidArgumentException("Hóa đơn này không nhận thanh toán.");
+        var method = await db.PhuongThucThanhToans.SingleOrDefaultAsync(x => x.Id == r.PaymentMethodId && x.TrangThai == "HOAT_DONG", ct) ?? throw new ResourceNotFoundException("Không tìm thấy phương thức thanh toán.");
         Input.OneOf(method.MaPhuongThuc, "TIEN_MAT", "CHUYEN_KHOAN", "THE", "CASH", "BANK_TRANSFER", "CARD");
         var employee = await actor.EmployeeIdAsync(ct);
         var shiftId = await CashierShift.ResolveAsync(db, r.ShiftId, employee, ct);
         var paid = await db.Set<ThanhToanDichVu>().Where(x => x.HoaDonDichVuId == id && x.TrangThai == "THANH_CONG").SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
-        if (paid + r.Amount > invoice.TongTien) throw new InvalidArgumentException("Payment exceeds remaining balance.");
+        if (paid + r.Amount > invoice.TongTien) throw new InvalidArgumentException("Số tiền vượt quá số còn phải trả.");
         var row = new ThanhToanDichVu
         {
             MaThanhToan = $"TDV{Guid.NewGuid():N}",

@@ -31,7 +31,11 @@
     }
     else
     {
-        <p class="muted small">Nhập mã ở bước chọn ưu đãi / voucher khi đặt phòng. Bạn có thể tặng mã cho người khác dùng. Mỗi mã dùng cho 1 lần đặt.</p>
+        <p class="muted small">
+            Khi đặt phòng (đã đăng nhập), bấm <b>"Áp dụng ưu đãi / voucher"</b> và chọn voucher trong mục <b>Voucher của bạn</b> – không cần nhớ mã.
+            Voucher <b>chỉ dành cho bạn</b> chỉ dùng được với tài khoản này; voucher <b>có thể tặng</b> thì hiện mã để bạn đưa cho người khác.
+            Mỗi voucher dùng cho 1 lần đặt.
+        </p>
         <div class="voucher-list">
             @foreach (var v in _items)
             {
@@ -43,18 +47,29 @@
                         <small>@item.CampaignName</small>
                     </div>
                     <div class="voucher-right">
-                        <div class="voucher-code">
-                            <code>@item.Code</code>
-                            @if (usable)
-                            {
-                                <button type="button" class="btn btn-outline btn-sm" @onclick="() => CopyAsync(item.Code)">@(_copied == item.Code ? "Đã chép ✓" : "Chép mã")</button>
-                            }
-                        </div>
+                        @if (item.Transferable)
+                        {
+                            @* Voucher trao tay: hiện mã + nút chép để khách tặng lại người khác *@
+                            <div class="voucher-code">
+                                <code>@item.Code</code>
+                                @if (usable)
+                                {
+                                    <button type="button" class="btn btn-outline btn-sm" @onclick="() => CopyAsync(item.Code)">@(_copied == item.Code ? "Đã chép ✓" : "Chép mã")</button>
+                                }
+                            </div>
+                            <div class="small muted">Có thể tặng mã cho người khác</div>
+                        }
+                        else
+                        {
+                            @* 05/12/2026: voucher trong ví – không hiện mã, chỉ tài khoản này dùng được *@
+                            <div class="small"><b>Chỉ dành cho bạn</b> · chọn voucher này ở bước "Áp dụng ưu đãi / voucher" khi đặt phòng</div>
+                        }
                         <div class="small">
                             <span class="badge voucher-@item.Status.ToLowerInvariant()">@StatusText(item.Status)</span>
                             @if (item.UsedBookingCode is not null) { <span> · booking @item.UsedBookingCode</span> }
+                            else if (item.UsedByOther) { <span> · người được bạn tặng mã đã dùng</span> }
                         </div>
-                        <div class="small muted">Hạn dùng (ngày nhận phòng) đến hết @item.ExpiresOn.ToString("dd/MM/yyyy") · tặng ngày @item.IssuedAt.ToLocalTime().ToString("dd/MM/yyyy")</div>
+                        <div class="small muted">Áp dụng cho các đêm lưu trú đến hết @item.ExpiresOn.ToString("dd/MM/yyyy") · tặng ngày @item.IssuedAt.ToLocalTime().ToString("dd/MM/yyyy")</div>
                         @if (!string.IsNullOrWhiteSpace(item.Reason)) { <div class="small muted">Lý do: @item.Reason</div> }
                     </div>
                 </div>

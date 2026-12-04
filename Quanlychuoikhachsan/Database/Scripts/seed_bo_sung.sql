@@ -120,6 +120,12 @@ SELECT c.id, l.id, 'TANG_%', 30 FROM chinh_sach_gia c JOIN loai_phong l ON l.tra
 WHERE c.ma_chinh_sach = 'BS_TET_2027'
   AND NOT EXISTS (SELECT 1 FROM chi_tiet_chinh_sach_gia d WHERE d.chinh_sach_gia_id = c.id AND d.loai_phong_id = l.id);
 
+-- 05/12/2026 (Q-04): Tết áp dụng MỌI đêm – trước đây thiếu thứ áp dụng nên chính sách không bao giờ được tính.
+INSERT IGNORE INTO chinh_sach_gia_thu (chinh_sach_gia_id, thu)
+SELECT c.id, t.thu FROM chinh_sach_gia c
+JOIN (SELECT 1 AS thu UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7) t
+WHERE c.ma_chinh_sach = 'BS_TET_2027';
+
 -- ------------------------------------------------------------
 -- 2. Sự cố & hư hỏng (mô tả dùng làm khóa chống trùng khi chạy lại)
 -- ------------------------------------------------------------

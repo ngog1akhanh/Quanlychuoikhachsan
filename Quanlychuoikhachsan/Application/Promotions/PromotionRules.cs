@@ -23,6 +23,8 @@ public sealed record PromotionChoice(long PolicyId, long? GiftVoucherId = null, 
 ///  - Một lượt = một booking chọn hình thức, trừ booking đã hủy / hết hạn giữ chỗ / no-show.
 ///  - Phạm vi đợt: CONG_KHAI (web + quầy) hoặc NOI_BO (chỉ tại quầy, không hiện trên web). Đợt gắn khách hàng
 ///    (hợp đồng công ty tour) chỉ áp dụng cho booking của khách đó. Voucher tặng riêng dùng được ở mọi kênh.
+///  - Voucher tặng (05/12/2026): mặc định nằm trong "ví" của khách được tặng – chỉ booking của đúng khách đó dùng được
+///    (web: đăng nhập đúng tài khoản; quầy: chọn đúng khách). Voucher đánh dấu "cho phép chuyển nhượng" thì ai có mã cũng dùng.
 ///    Giới hạn lượt của voucher chỉ tính mã chung (voucher tặng có hạn dùng riêng, mỗi mã 1 lần).
 /// Chính sách có loai_khuyen_mai = null là giá theo mùa / ngày lễ (tab Giá phòng), luôn tự áp dụng.
 /// </summary>
@@ -146,8 +148,34 @@ public static class PromotionRules
         var gift = await db.Set<VoucherTang>().AsNoTracking().SingleOrDefaultAsync(x => x.MaVoucher == normalized, ct)
             ?? throw new InvalidArgumentException($"Mã voucher \"{normalized}\" không tồn tại.");
         if (await GiftProblemAsync(db, gift, ct) is { } problem) throw new InvalidArgumentException(problem);
+        EnsureGiftOwner(gift, customerId);
         policy = await LoadPolicyQuery(db).SingleAsync(x => x.Id == gift.ChinhSachGiaId, ct);
         return (policy, gift);
+    }
+
+    /// <summary>
+    /// Voucher không cho chuyển nhượng chỉ dùng cho booking của đúng khách được tặng.
+    /// customerId null = báo giá trên web khi chưa đăng nhập.
+    /// </summary>
+    public static void EnsureGiftOwner(VoucherTang gift, long? customerId)
+    {
+        if (gift.ChoPhepChuyenNhuong || gift.KhachHangId is not { } owner || owner == customerId) return;
+        throw new InvalidArgumentException(customerId is null
+            ? $"Voucher {gift.MaVoucher} chỉ dành cho khách được tặng: hãy đăng nhập bằng tài khoản đã nhận voucher (hoặc chọn đúng khách khi đặt tại quầy)."
+            : $"Voucher {gift.MaVoucher} chỉ dành cho khách được tặng, không dùng được cho khách này.");
+    }
+
+    /// <summary>Voucher trong ví của khách còn dùng được (chưa dùng, còn hạn, chưa thu hồi) – để khách / lễ tân chọn khi đặt phòng.</summary>
+    public static async Task<List<VoucherTang>> WalletAsync(HotelDbContext db, long customerId, CancellationToken ct)
+    {
+        var today = HotelTime.Today;
+        var gifts = await db.Set<VoucherTang>().AsNoTracking()
+            .Where(x => x.KhachHangId == customerId && x.TrangThai == "HOAT_DONG" && x.HanDung >= today)
+            .OrderBy(x => x.HanDung).ToListAsync(ct);
+        var usedIds = gifts.Where(x => x.DatPhongSuDungId != null).Select(x => x.DatPhongSuDungId!.Value).ToList();
+        var busy = await db.DatPhongs.AsNoTracking().Where(x => usedIds.Contains(x.Id) && !ReleasedBookingStatuses.Contains(x.TrangThai))
+            .Select(x => x.Id).ToListAsync(ct);
+        return gifts.Where(x => x.DatPhongSuDungId is not { } b || !busy.Contains(b)).ToList();
     }
 
     public static IQueryable<ChinhSachGia> LoadPolicyQuery(HotelDbContext db)
@@ -171,8 +199,10 @@ public static class PromotionRules
 
     /// <summary>Tạo một voucher tặng (chưa SaveChanges). days: hạn dùng tính từ hôm nay.</summary>
     /// <param name="adjustType">Mức giảm riêng của voucher (GIAM_% / GIAM_TIEN mỗi đêm); null = theo mức của hình thức Voucher.</param>
+    /// <param name="transferable">true = voucher trao tay, ai có mã cũng dùng được; false = chỉ khách được tặng dùng (mặc định).</param>
     public static async Task<VoucherTang> NewGiftAsync(HotelDbContext db, ChinhSachGia voucherPolicy, long? customerId, long? sourceBookingId,
-        string method, string? reason, long? accountId, int days, CancellationToken ct, string? adjustType = null, decimal? adjustValue = null)
+        string method, string? reason, long? accountId, int days, CancellationToken ct, string? adjustType = null, decimal? adjustValue = null,
+        bool transferable = false)
     {
         if (voucherPolicy.LoaiKhuyenMai != Voucher) throw new InvalidArgumentException("Chỉ tặng được hình thức Voucher của đợt khuyến mãi.");
         if (days is < 1 or > 3650) throw new InvalidArgumentException("Hạn dùng voucher từ 1 đến 3650 ngày.");
@@ -191,7 +221,9 @@ public static class PromotionRules
             KieuGiam = adjustType,
             GiaTriGiam = adjustValue,
             TaiKhoanTangId = accountId,
-            TrangThai = "HOAT_DONG"
+            TrangThai = "HOAT_DONG",
+            // Không gắn khách thì bắt buộc là voucher dùng chung (ai có mã cũng dùng được).
+            ChoPhepChuyenNhuong = transferable || customerId is null
         };
         db.Add(gift);
         return gift;

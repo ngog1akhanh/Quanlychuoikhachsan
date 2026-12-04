@@ -293,7 +293,7 @@ public sealed partial class ReportsPage
             rooms.Value = AppTheme.Money(J.Dec(data, "room_total"));
             services.Value = AppTheme.Money(J.Dec(data, "service_total"));
             expense.Value = AppTheme.Money(J.Dec(data, "expense_total"));
-            expense.Note = "phiếu nhập hàng đã xác nhận";
+            expense.Note = "nhập hàng + hoàn tiền cho khách (khớp tab Doanh thu)";
             topType.Value = J.StrOrNull(data, "top_room_type") ?? "—";
             topType.Note = J.StrOrNull(data, "top_room_type") is null ? "" : AppTheme.Money(J.Dec(data, "top_room_type_revenue"));
             count.Value = J.Int(data, "invoice_count").ToString("#,0");

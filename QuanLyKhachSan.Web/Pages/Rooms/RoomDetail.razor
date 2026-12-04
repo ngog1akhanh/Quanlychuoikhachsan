@@ -4,6 +4,8 @@
 @inject HotelInfoService InfoSvc
 @inject BookingState State
 @inject NavigationManager Nav
+@inject AuthState Auth
+@inject CustomerService CustomerSvc
 
 <PageTitle>@(_room?.VariantName ?? "Chi tiết phòng") – @HotelInfo.Name</PageTitle>
 
@@ -187,6 +189,10 @@
                                                     {
                                                         <div class="small promo-missing">Còn thiếu @missing phòng – tăng số phòng để chọn đơn nhóm.</div>
                                                     }
+                                                    @if (promo.IsGroup && OtherRooms.Count > 0)
+                                                    {
+                                                        <div class="small muted">Tính cả @OtherRooms.Count phòng loại khác bạn đã chọn (tổng @TotalRooms phòng).</div>
+                                                    }
                                                 </div>
                                                 <button type="button" class="btn btn-sm @(active ? "btn-outline" : "btn-primary")"
                                                         disabled="@(active || _quoting || missing > 0)" @onclick="() => ApplyPromotionAsync(promo)">
@@ -202,13 +208,36 @@
                                 }
                                 <p class="muted small mb-0">Mỗi lần đặt chỉ chọn 1 trong: ưu đãi, đơn nhóm hoặc voucher.</p>
                             }
+                            @if (_wallet is { Count: > 0 })
+                            {
+                                @* 05/12/2026: voucher trong ví của khách đã đăng nhập – bấm chọn, không cần nhớ / gõ mã *@
+                                <div class="promo-campaign mt-1">
+                                    <div class="promo-campaign-head"><b>Voucher của bạn</b><small class="muted">@_wallet.Count voucher</small></div>
+                                    @foreach (var v in _wallet)
+                                    {
+                                        var item = v;
+                                        var active = State.VoucherCode == item.Code;
+                                        <div class="promo-item @(active ? "active" : "")">
+                                            <div>
+                                                <span class="promo-type">Voucher</span>
+                                                <div class="small"><b>@item.Discount</b> · @item.CampaignName</div>
+                                                <div class="small muted">Áp dụng cho các đêm đến hết @item.ExpiresOn.ToString("dd/MM/yyyy")@(string.IsNullOrWhiteSpace(item.Reason) ? "" : $" · {item.Reason}")</div>
+                                            </div>
+                                            <button type="button" class="btn btn-sm @(active ? "btn-outline" : "btn-primary")"
+                                                    disabled="@(active || _quoting)" @onclick="() => ApplyWalletAsync(item)">
+                                                @(active ? "Đang dùng" : "Chọn")
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                            }
                             <div class="promo-item mt-1">
                                 <div style="flex:1">
                                     <b>Có mã voucher?</b>
                                     <input class="form-control mt-1" maxlength="40" placeholder="Nhập mã voucher" @bind="_voucherInput" @bind:event="oninput" />
                                     @if (State.VoucherCode is not null)
                                     {
-                                        <div class="small muted">Đang dùng voucher @State.VoucherCode</div>
+                                        <div class="small muted">Đang dùng @State.PromotionName</div>
                                     }
                                 </div>
                                 <button type="button" class="btn btn-sm btn-primary" disabled="@(_quoting || string.IsNullOrWhiteSpace(_voucherInput))" @onclick="ApplyVoucherAsync">
@@ -256,6 +285,9 @@
             .OrderBy(x => x.Id == _room.Id ? 0 : 1).ThenBy(x => x.UnitPrice).ThenBy(x => x.Id).ToList();
     private int MaxQty => Math.Max(1, Group.Count);
     private List<PublicRoom> ChosenRooms => Group.Take(_qty).ToList();
+    // 05/12 (W-10): phòng loại KHÁC đã chọn trong cùng đơn – đơn nhóm tính theo TỔNG số phòng của booking (giống API khi đặt).
+    private List<PublicRoom> OtherRooms => _room is null ? [] : State.SelectedRooms.Where(x => x.GroupKey != _room.GroupKey).ToList();
+    private int TotalRooms => _qty + OtherRooms.Count;
 
     // Loại giường mong muốn – chỉ hỏi khi phòng chưa có loại giường cố định
     private static readonly string[] BedOptions = [BookingState.SingleBed, BookingState.DoubleBed];
@@ -268,6 +300,7 @@
     private IReadOnlyList<RoomPromotion>? _promos;
     private RoomQuote? _promoQuote; // báo giá ưu đãi của phòng đang xem (bảng giá từng đêm)
     private string? _voucherInput;
+    private List<MyVoucher>? _wallet; // voucher chưa dùng trong ví (khách đã đăng nhập)
 
     private decimal BaseTotal => ChosenRooms.Sum(x => x.UnitPrice) * State.Query.Nights;
     private bool HasPromo => State.HasDiscountChoice && ChosenRooms.Count > 0 && ChosenRooms.All(x => State.PromoTotal(x.Id) is not null)
@@ -302,7 +335,7 @@
                 _bed = State.BedPreference ?? BookingState.DoubleBed;
                 _promos = null;
                 _showPromos = false;
-                _voucherInput = State.VoucherCode;
+                _voucherInput = State.VoucherFromWallet ? null : State.VoucherCode;
                 await RequoteAsync();
             }
         }
@@ -332,7 +365,7 @@
     }
 
     /// <summary>Số phòng còn thiếu để chọn được hình thức này (0 = chọn được).</summary>
-    private int Missing(RoomPromotion p) => p.IsGroup ? Math.Max(0, (p.MinRooms ?? 2) - _qty) : 0;
+    private int Missing(RoomPromotion p) => p.IsGroup ? Math.Max(0, (p.MinRooms ?? 2) - TotalRooms) : 0;
 
     /// <summary>Hình thức được đề xuất: đợt ưu tiên cao nhất mà khách chọn được ngay.</summary>
     private RoomPromotion? Recommended => _promos?.Where(x => Missing(x) == 0)
@@ -344,6 +377,21 @@
         _promoError = null;
         if (_showPromos && _promos is null && _room is not null)
             _promos = await InfoSvc.GetRoomPromotionsAsync(_room.RoomTypeCode, State.Query.CheckIn, State.Query.CheckOut);
+        if (_showPromos && _wallet is null) await LoadWalletAsync();
+    }
+
+    /// <summary>Voucher trong ví còn dùng được (chỉ khi đã đăng nhập). Lỗi tải ví không chặn đặt phòng.</summary>
+    private async Task LoadWalletAsync()
+    {
+        if (!Auth.IsAuthenticated) { _wallet = []; return; }
+        try { _wallet = (await CustomerSvc.GetMyVouchersAsync()).Where(x => x.Status == "CHUA_DUNG").OrderBy(x => x.ExpiresOn).ToList(); }
+        catch (ApiException) { _wallet = []; }
+    }
+
+    private Task ApplyWalletAsync(MyVoucher v)
+    {
+        _voucherInput = v.Transferable ? v.Code : null; // voucher trong ví không hiện mã
+        return QuoteChosenAsync(null, "", v.Code, $"Voucher {v.CampaignName} – {v.Discount}");
     }
 
     private Task ApplyPromotionAsync(RoomPromotion promo) => QuoteChosenAsync(promo.Id, $"{promo.Name} ({promo.TypeName})");
@@ -364,18 +412,21 @@
     /// Hỏi API giá sau ưu đãi (promoId) hoặc voucher (voucherCode) cho từng phòng đang chọn; chỉ 1 lựa chọn – chọn cái mới thì thay cái cũ.
     /// Gửi kèm số phòng để API tính luôn giảm giá đơn nhóm (nếu có).
     /// </summary>
-    private async Task QuoteChosenAsync(long? promoId, string name, string? voucherCode = null)
+    private async Task QuoteChosenAsync(long? promoId, string name, string? voucherCode = null, string? voucherName = null)
     {
         if (_room is null) return;
         _quoting = true;
         _promoError = null;
         try
         {
+            // Báo giá cả phòng loại khác đã chọn (cùng booking) và gửi TỔNG số phòng – khớp giá API chốt khi đặt.
             var quotes = new List<RoomQuote>();
-            foreach (var room in ChosenRooms)
-                if (await RoomSvc.QuoteAsync(room.Id, State.Query, promoId, default, voucherCode, ChosenRooms.Count) is { } quote) quotes.Add(quote);
+            foreach (var room in ChosenRooms.Concat(OtherRooms))
+                if (await RoomSvc.QuoteAsync(room.Id, State.Query, promoId, default, voucherCode, TotalRooms) is { } quote) quotes.Add(quote);
             if (quotes.Count == 0) { _promoError = "Chế độ dữ liệu mẫu không hỗ trợ ưu đãi."; return; }
-            if (voucherCode is not null) State.SetVoucher(voucherCode, quotes);
+            // Giữ tên voucher ví khi báo giá lại (đổi số phòng)
+            voucherName ??= voucherCode is not null && voucherCode == State.VoucherCode && State.VoucherFromWallet ? State.PromotionName : null;
+            if (voucherCode is not null) State.SetVoucher(voucherCode, quotes, voucherName);
             else if (promoId is { } id) State.SetPromotion(id, name, quotes);
             _promoQuote = quotes.FirstOrDefault(x => x.RoomId == _room.Id);
         }
