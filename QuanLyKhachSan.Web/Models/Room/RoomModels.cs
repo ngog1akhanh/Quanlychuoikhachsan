@@ -18,7 +18,7 @@ public sealed record PublicRoom(
     string? BedDescription = null)
 {
     /// <summary>Giá 1 đêm = giá cơ bản + phụ thu riêng của phòng.</summary>
-    public string BedLabel => string.IsNullOrWhiteSpace(BedDescription) ? "Đang cập nhật loại giường" : BedDescription;
+    public string BedLabel => string.IsNullOrWhiteSpace(BedDescription) ? "Theo loại phòng" : BedDescription;
     public string VariantName => RoomTypeName + (BedDescription switch
     {
         "1 giường đơn" => " Single",

@@ -35,14 +35,14 @@ public sealed class DepositPaymentService(HotelDbContext db, CurrentActor actor,
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (db.Database.IsRelational()) await db.DatPhongs.FromSqlInterpolated($"SELECT * FROM dat_phong WHERE id = {bookingId} FOR UPDATE").ToListAsync(ct);
-        var booking = await db.DatPhongs.SingleOrDefaultAsync(x => x.Id == bookingId && x.KhachHang.TaiKhoanId == actor.AccountId, ct) ?? throw new ResourceNotFoundException("Booking was not found.");
+        var booking = await db.DatPhongs.SingleOrDefaultAsync(x => x.Id == bookingId && x.KhachHang.TaiKhoanId == actor.AccountId, ct) ?? throw new ResourceNotFoundException("Không tìm thấy booking.");
         var order = await db.Set<DepositPaymentOrder>().SingleOrDefaultAsync(x => x.BookingId == bookingId, ct);
         if (order is not null && order.Status != "FAILED") return order;
-        if (booking.TrangThai != "HOLD") throw new InvalidArgumentException("Only a held booking can request a deposit QR.");
+        if (booking.TrangThai != "HOLD") throw new InvalidArgumentException("Chỉ booking đang giữ chỗ mới tạo được mã QR đặt cọc.");
         var holds = await db.KhoaLichPhongs.Where(x => db.ChiTietDatPhongs.Any(d => d.Id == x.ChiTietDatPhongId && d.DatPhongId == bookingId)).ToListAsync(ct);
-        if (holds.Count == 0 || holds.Any(x => x.TrangThai != "HOLD" || x.HetHanGiuCho <= DateTime.UtcNow)) throw new InvalidArgumentException("The booking hold expired.");
+        if (holds.Count == 0 || holds.Any(x => x.TrangThai != "HOLD" || x.HetHanGiuCho <= DateTime.UtcNow)) throw new InvalidArgumentException("Booking đã hết thời gian giữ chỗ.");
         var amount = decimal.Ceiling(await bookings.RequiredDepositAsync(booking, ct));
-        if (amount <= 0 || amount > booking.TongTienDuKien) throw new InvalidArgumentException("No payable whole-VND deposit amount is available.");
+        if (amount <= 0 || amount > booking.TongTienDuKien) throw new InvalidArgumentException("Không có số tiền cọc hợp lệ để thanh toán.");
 
         var id = Guid.NewGuid().ToString("N");
         // Nội dung ngắn (app ngân hàng giới hạn ~25 ký tự, không dấu): COC<id booking> <8 ký tự đầu mã đơn>.
@@ -76,10 +76,10 @@ public sealed class DepositPaymentService(HotelDbContext db, CurrentActor actor,
     /// </summary>
     public async Task<DepositPaymentOrder> SimulatePaidAsync(string orderId, CancellationToken ct)
     {
-        if (!options.Value.IsDemo) throw new InvalidArgumentException("Simulated payment is only available in VietQR demo mode.");
+        if (!options.Value.IsDemo) throw new InvalidArgumentException("Thanh toán giả lập chỉ dùng ở chế độ demo VietQR.");
         var order = await FindAsync(orderId, ct);
         if (FinalStatuses.Contains(order.Status)) return order;
-        if (order.Status != "PENDING") throw new InvalidArgumentException("The QR is no longer valid; create a new QR.");
+        if (order.Status != "PENDING") throw new InvalidArgumentException("Mã QR đã hết hiệu lực, hãy tạo mã mới.");
         var txn = $"DEMO{DateTime.UtcNow:yyMMddHHmmss}{order.OrderId[..6].ToUpperInvariant()}";
         return await ConfirmAsync(order, order.Amount, txn, ct);
     }
@@ -114,7 +114,7 @@ public sealed class DepositPaymentService(HotelDbContext db, CurrentActor actor,
     {
         var order = await db.Set<DepositPaymentOrder>().SingleOrDefaultAsync(x => x.OrderId == orderId, ct);
         if (order is null || (order.AccountId != actor.AccountId && !await actor.HasPermissionAsync("BILLING_PAYMENT_WRITE", ct)))
-            throw new ResourceNotFoundException("Deposit order was not found.");
+            throw new ResourceNotFoundException("Không tìm thấy lệnh đặt cọc.");
         return order;
     }
 
@@ -122,7 +122,7 @@ public sealed class DepositPaymentService(HotelDbContext db, CurrentActor actor,
     {
         if (FinalStatuses.Contains(order.Status)) return order;
         var result = await gateway.InquireAsync(order.OrderId, ct);
-        if (result.Code != "00" || result.OrderId != order.OrderId) throw new ServiceUnavailableException("Gateway result does not match the stored deposit order.");
+        if (result.Code != "00" || result.OrderId != order.OrderId) throw new ServiceUnavailableException("Kết quả cổng thanh toán không khớp lệnh đặt cọc đã lưu.");
         var status = result.Status.ToUpperInvariant();
         if (status is not ("SUCCESS" or "PAID"))
         {
@@ -132,8 +132,8 @@ public sealed class DepositPaymentService(HotelDbContext db, CurrentActor actor,
             }
             return order;
         }
-        if (string.IsNullOrWhiteSpace(result.TransactionId)) throw new ServiceUnavailableException("Successful payment is missing a transaction reference.");
-        if (result.Amount <= 0) throw new ServiceUnavailableException("Successful payment is missing the received amount.");
+        if (string.IsNullOrWhiteSpace(result.TransactionId)) throw new ServiceUnavailableException("Giao dịch thành công nhưng thiếu mã giao dịch.");
+        if (result.Amount <= 0) throw new ServiceUnavailableException("Giao dịch thành công nhưng thiếu số tiền nhận.");
         return await ConfirmAsync(order, result.Amount, result.TransactionId, ct);
     }
 
@@ -152,8 +152,8 @@ public sealed class DepositPaymentService(HotelDbContext db, CurrentActor actor,
             await db.Entry(order).ReloadAsync(ct);
         }
         if (FinalStatuses.Contains(order.Status)) return order;
-        if (await db.PhieuCocs.AnyAsync(x => x.CongThanhToan == "VietQR" && x.MaGiaoDich == transactionId, ct) || await db.ThanhToanHoaDonPhongs.AnyAsync(x => x.CongThanhToan == "VietQR" && x.MaGiaoDich == transactionId, ct)) throw new AlreadyExistsException("This bank transaction was already recorded.");
-        var method = await db.PhuongThucThanhToans.SingleOrDefaultAsync(x => x.MaPhuongThuc == "VIETQR" && x.TrangThai == "HOAT_DONG", ct) ?? throw new InvalidArgumentException("VIETQR payment method is not configured.");
+        if (await db.PhieuCocs.AnyAsync(x => x.CongThanhToan == "VietQR" && x.MaGiaoDich == transactionId, ct) || await db.ThanhToanHoaDonPhongs.AnyAsync(x => x.CongThanhToan == "VietQR" && x.MaGiaoDich == transactionId, ct)) throw new AlreadyExistsException("Giao dịch ngân hàng này đã được ghi nhận.");
+        var method = await db.PhuongThucThanhToans.SingleOrDefaultAsync(x => x.MaPhuongThuc == "VIETQR" && x.TrangThai == "HOAT_DONG", ct) ?? throw new InvalidArgumentException("Chưa cấu hình phương thức thanh toán VietQR.");
         var booking = await db.DatPhongs.Include(x => x.ChiTietDatPhongs).SingleAsync(x => x.Id == order.BookingId, ct);
         var detailIds = booking.ChiTietDatPhongs.Select(x => x.Id).ToArray(); var holds = await db.KhoaLichPhongs.Where(x => detailIds.Contains(x.ChiTietDatPhongId)).ToListAsync(ct);
         var validHold = booking.TrangThai == "HOLD" && holds.Count > 0 && holds.All(x => x.TrangThai == "HOLD" && x.HetHanGiuCho > DateTime.UtcNow);

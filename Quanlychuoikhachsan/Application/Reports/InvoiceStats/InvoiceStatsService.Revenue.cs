@@ -32,7 +32,7 @@ public sealed partial class InvoiceStatsService
         var purchases = await LoadPurchasesAsync(scope, ct);
         var purchaseBy = purchases.ToLookup(x => ReportPeriods.Key(x.Local, scope.GroupBy), x => x.Amount);
 
-        // B5. Chi 2: phiếu hoàn tiền đã chi cho khách (hoàn cọc, hoàn thanh toán)
+        // B5. Chi 2: phiếu hoàn tiền thanh toán đã chi cho khách (không tính hoàn cọc – cọc chưa từng là doanh thu)
         var refunds = await LoadRefundsAsync(scope, ct);
         var refundBy = refunds.ToLookup(x => ReportPeriods.Key(x.Local, scope.GroupBy), x => x.Amount);
 
@@ -68,10 +68,28 @@ public sealed partial class InvoiceStatsService
             Periods: periods);
     }
 
-    /// <summary>Tiền thực thu: thanh toán hóa đơn phòng + thanh toán dịch vụ thành công trong khoảng.</summary>
+    /// <summary>
+    /// Tiền thực thu (dòng tiền vào – ra trong kỳ, để đối chiếu với quỹ):
+    ///   thanh toán hóa đơn phòng + thanh toán dịch vụ thành công
+    ///   + tiền cọc khách đã đóng (phiếu cọc đã thanh toán, theo thời gian cọc)
+    ///   − mọi phiếu hoàn tiền đã chi cho khách (kể cả hoàn cọc).
+    /// 06/12/2026: trước đây không cộng tiền cọc nên "Tiền đã thu" luôn thấp hơn doanh thu đúng bằng phần cọc đã trừ vào hóa đơn.
+    /// </summary>
     private async Task<List<(DateTime Local, decimal Amount)>> LoadCollectedAsync(ReportScope scope, CancellationToken ct)
     {
         DateTime start = scope.Start, end = scope.End;
+
+        var deposits = await db.PhieuCocs.AsNoTracking()
+            .Where(x => x.TrangThai == ReportStatus.DepositPaid)
+            .Where(x => x.ThoiGianCoc >= start && x.ThoiGianCoc < end)
+            .Select(x => new { x.ThoiGianCoc, x.SoTien })
+            .ToListAsync(ct);
+
+        var refunds = await db.Set<PhieuHoanTien>().AsNoTracking()
+            .Where(x => x.TrangThai == ReportStatus.PaymentSuccess)
+            .Where(x => x.ThoiGianHoan >= start && x.ThoiGianHoan < end)
+            .Select(x => new { x.ThoiGianHoan, x.SoTien })
+            .ToListAsync(ct);
 
         var roomPaid = await db.ThanhToanHoaDonPhongs.AsNoTracking()
             .Where(x => x.TrangThai == ReportStatus.PaymentSuccess)
@@ -87,6 +105,8 @@ public sealed partial class InvoiceStatsService
 
         return roomPaid.Select(x => (Local: HotelTime.Local(x.ThoiGianThanhToan), Amount: x.SoTien))
             .Concat(servicePaid.Select(x => (Local: HotelTime.Local(x.ThoiGianThanhToan), Amount: x.SoTien)))
+            .Concat(deposits.Select(x => (Local: HotelTime.Local(x.ThoiGianCoc), Amount: x.SoTien)))
+            .Concat(refunds.Select(x => (Local: HotelTime.Local(x.ThoiGianHoan), Amount: -x.SoTien)))
             .Where(x => scope.Keep(x.Local))
             .ToList();
     }

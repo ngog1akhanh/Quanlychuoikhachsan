@@ -279,3 +279,9 @@ h1, h2 { border: 0 !important; outline: 0 !important; box-shadow: none !importan
 .date-wrap:focus-within .form-control, .date-wrap:focus-within .form-control::-webkit-datetime-edit { color: inherit; }
 .date-display { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--tx); font-size: 15px; }
 .date-wrap:focus-within .date-display { display: none; }
+
+/* WEB-20 (06/12/2026): trên màn hình hẹp các ô xếp chồng nên dòng "Từ 14:00" (đặt absolute dưới ô ngày)
+   đè lên nhãn "TRẢ PHÒNG" của ô bên dưới. Ở màn hình hẹp cho dòng gợi ý nằm trong luồng bình thường. */
+@media (max-width: 900px) {
+  .search-has-hints .field-hint { position: static; display: block; margin-top: 4px; white-space: normal; }
+}

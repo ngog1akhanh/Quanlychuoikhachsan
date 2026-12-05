@@ -87,14 +87,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 context.HandleResponse();
                 await AuthenticationErrorResponse.WriteAsync(
                     context.Response, StatusCodes.Status401Unauthorized,
-                    "UNAUTHENTICATED", "A valid Bearer token is required.");
+                    "UNAUTHENTICATED", "Bạn cần đăng nhập để dùng chức năng này.");
             },
             OnForbidden = async context =>
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await AuthenticationErrorResponse.WriteAsync(
                     context.Response, StatusCodes.Status403Forbidden,
-                    "PERMISSION_DENIED", "You do not have permission to perform this operation.");
+                    "PERMISSION_DENIED", "Bạn không có quyền thực hiện thao tác này.");
             }
         };
     });
@@ -128,7 +128,7 @@ builder.Services.PostConfigure<ApiBehaviorOptions>(options =>
         {
             return new BadRequestObjectResult(
                 new Quanlychuoikhachsan.Application.Payments.PaymentApiResponse<object?>(
-                    false, "The request contains invalid fields.", details, context.HttpContext.TraceIdentifier));
+                    false, "Dữ liệu gửi lên có trường không hợp lệ.", details, context.HttpContext.TraceIdentifier));
         }
 
         // 05/12 (KM-10): thông báo tiếng Việt, nêu rõ trường bị thiếu / sai thay vì câu tiếng Anh chung chung.

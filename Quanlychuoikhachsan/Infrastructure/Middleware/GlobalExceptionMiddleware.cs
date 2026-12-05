@@ -111,22 +111,22 @@ public sealed class GlobalExceptionMiddleware(
         }
 
         if (exception is DbUpdateConcurrencyException)
-            return (StatusCodes.Status409Conflict, "ABORTED", "The resource changed. Reload and retry.", []);
+            return (StatusCodes.Status409Conflict, "ABORTED", "Dữ liệu đã bị thay đổi. Vui lòng tải lại rồi thử lại.", []);
 
         if (FindMySqlException(exception) is { } mysqlException)
         {
             return mysqlException.Number switch
             {
-                1062 => (StatusCodes.Status409Conflict, "ALREADY_EXISTS", "The requested resource already exists.", []),
-                1213 or 1205 => (StatusCodes.Status409Conflict, "ABORTED", "The operation conflicted with another transaction. Please retry.", []),
-                1451 or 1452 or 3819 or 4025 => (StatusCodes.Status400BadRequest, "FAILED_PRECONDITION", "The requested data violates a database constraint or relationship.", []),
-                _ => (StatusCodes.Status500InternalServerError, "INTERNAL", "A database operation failed.", [])
+                1062 => (StatusCodes.Status409Conflict, "ALREADY_EXISTS", "Dữ liệu này đã tồn tại.", []),
+                1213 or 1205 => (StatusCodes.Status409Conflict, "ABORTED", "Thao tác bị trùng với một giao dịch khác. Vui lòng thử lại.", []),
+                1451 or 1452 or 3819 or 4025 => (StatusCodes.Status400BadRequest, "FAILED_PRECONDITION", "Dữ liệu vi phạm ràng buộc của cơ sở dữ liệu (đang được dùng ở nơi khác hoặc không hợp lệ).", []),
+                _ => (StatusCodes.Status500InternalServerError, "INTERNAL", "Lỗi cơ sở dữ liệu.", [])
             };
         }
 
         var message = environment.IsDevelopment()
             ? exception.Message
-            : "An unexpected internal error occurred.";
+            : "Có lỗi hệ thống không mong muốn.";
 
         return (StatusCodes.Status500InternalServerError, "INTERNAL", message, []);
     }

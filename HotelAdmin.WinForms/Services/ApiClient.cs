@@ -94,8 +94,12 @@ public sealed partial class ApiClient
         return GetAsync<PageResponse<BookingListItem>>(url, ct);
     }
 
-    /// <summary>Đọc lần lượt các trang booking (tối đa maxPages trang x 100 dòng).</summary>
-    public async Task<List<BookingListItem>> GetAllBookingsAsync(int maxPages = 20, CancellationToken ct = default)
+    /// <summary>
+    /// Đọc lần lượt TẤT CẢ các trang booking (100 dòng/trang).
+    /// 06/12/2026: trước đây dừng ở 20 trang (2.000 booking đầu theo id) nên Tổng quan bỏ sót booking mới
+    /// (khách đến/đi hôm nay, biểu đồ trạng thái chỉ đếm 2.000/5.839). Giữ trần 1.000 trang để không lặp vô hạn.
+    /// </summary>
+    public async Task<List<BookingListItem>> GetAllBookingsAsync(int maxPages = 1000, CancellationToken ct = default)
     {
         var result = new List<BookingListItem>();
         string? token = null;

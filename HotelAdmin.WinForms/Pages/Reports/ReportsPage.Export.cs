@@ -67,7 +67,10 @@ public sealed partial class ReportsPage
             var index = 0;
             foreach (DataGridViewRow row in grid.Rows)
             {
-                var cells = columns.Select(c => TypedCell(row.Cells[c.Index].Value?.ToString() ?? "")).ToList();
+                // Cột "Kỳ" / "Năm" / "Ngày" là nhãn: giữ dạng chữ (trước đây "2024" thành số 2.024 trong Excel).
+                var cells = columns.Select(c => IsLabelColumn(c.HeaderText)
+                    ? SimpleXlsx.Cell.Of((row.Cells[c.Index].Value?.ToString() ?? "").Trim())
+                    : TypedCell(row.Cells[c.Index].Value?.ToString() ?? "")).ToList();
                 var first = cells.Count > 0 ? cells[0].Text ?? "" : "";
                 var total = first.StartsWith("Tổng", StringComparison.OrdinalIgnoreCase) || first.StartsWith("Cộng", StringComparison.OrdinalIgnoreCase);
                 sheet.Row(cells, total, striped: !total && index++ % 2 == 1);
@@ -75,6 +78,9 @@ public sealed partial class ReportsPage
         }
         return book;
     }
+
+    private static bool IsLabelColumn(string header)
+        => header.Trim() is "Kỳ" or "Năm" or "Tháng" or "Quý" or "Ngày" or "Mã" || header.StartsWith("Mã ", StringComparison.Ordinal);
 
     /// <summary>Đổi chữ hiển thị trên bảng thành ô Excel: "8.283.582.500 đ" → số 8283582500 (#,##0); "72,5%" → 0,725 (0.0%).</summary>
     private static SimpleXlsx.Cell TypedCell(string text)
@@ -93,7 +99,7 @@ public sealed partial class ReportsPage
     /// <summary>CSV: dấu phân cách theo cài đặt vùng của Windows, số ghi dạng số, chặn chèn công thức.</summary>
     private static string BuildCsv(ReportView view, string title)
     {
-        var culture = CultureInfo.CurrentCulture;
+        var culture = AppCulture.Windows;
         var sep = culture.TextInfo.ListSeparator is { Length: 1 } ls ? ls : ",";
         var sb = new StringBuilder();
         sb.AppendLine(Csv(title, sep));

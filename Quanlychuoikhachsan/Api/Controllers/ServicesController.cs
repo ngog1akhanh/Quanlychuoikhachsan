@@ -26,7 +26,7 @@ public sealed class ServicesController(HotelDbContext db, CurrentActor actor, Se
     [HttpPut("services/{id:long}"), RequirePermission("SERVICE_CATALOG_WRITE")]
     public async Task<IActionResult> Update(long id, ServiceRequest r, CancellationToken ct)
     {
-        var x = await db.Set<DichVu>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Service was not found.");
+        var x = await db.Set<DichVu>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy dịch vụ.");
         var (oldStatus, oldPrice) = (x.TrangThai, x.DonGia);
         Apply(x, r); await db.SaveChangesAsync(ct);
         await service.NotifyCatalogAsync(x, false, oldStatus, oldPrice, ct);
@@ -57,7 +57,7 @@ public sealed class ServicesController(HotelDbContext db, CurrentActor actor, Se
     [HttpGet("service-invoices/{id:long}")]
     public async Task<IActionResult> Invoice(long id, CancellationToken ct)
     {
-        var invoice = await db.Set<HoaDonDichVu>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Invoice was not found.");
+        var invoice = await db.Set<HoaDonDichVu>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy hóa đơn.");
         await actor.BookingAsync(invoice.DatPhongId, "BILLING_READ", ct);
         var lines = await db.Set<ChiTietHoaDonDichVu>().Where(x => x.HoaDonDichVuId == id).ToListAsync(ct);
         var payments = await db.Set<ThanhToanDichVu>().Where(x => x.HoaDonDichVuId == id).ToListAsync(ct);

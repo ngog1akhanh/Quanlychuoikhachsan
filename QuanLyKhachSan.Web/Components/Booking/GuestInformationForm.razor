@@ -35,6 +35,10 @@
         }
     </div>
 
+    @if (!string.IsNullOrEmpty(_requiredError))
+    {
+        <div class="alert alert-danger">@_requiredError</div>
+    }
     @if (!string.IsNullOrEmpty(Error))
     {
         <div class="alert alert-danger">@Error</div>
@@ -55,8 +59,16 @@
 
     private bool _showPolicyError;
 
+    private string? _requiredError;
+
     private async Task HandleValidSubmit()
     {
+        // WEB-06: chặn thêm ở đây (không chỉ dựa vào DataAnnotations) – các ô có dấu * không được để trống.
+        _requiredError = string.IsNullOrWhiteSpace(Model.FullName) ? "Vui lòng nhập họ tên."
+            : string.IsNullOrWhiteSpace(Model.PhoneNumber) ? "Vui lòng nhập số điện thoại."
+            : string.IsNullOrWhiteSpace(Model.Email) ? "Vui lòng nhập email."
+            : null;
+        if (_requiredError is not null) return;
         if (!Model.AcceptPolicy)
         {
             _showPolicyError = true;

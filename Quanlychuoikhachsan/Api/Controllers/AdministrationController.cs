@@ -28,7 +28,7 @@ public sealed class AdministrationController(HotelDbContext db, CurrentActor act
     [HttpPost("customers"), RequirePermission("CUSTOMER_WRITE")]
     public async Task<IActionResult> CreateCustomer(ProfileRequest r, CancellationToken ct)
     {
-        var x = new KhachHang { MaKhachHang = $"KH{Guid.NewGuid():N}"[..30], HoTen = Input.Text(r.FullName, 120, "full_name"), NgaySinh = r.BirthDate,
+        var x = new KhachHang { MaKhachHang = CustomerCode.New(), HoTen = Input.Text(r.FullName, 120, "full_name"), NgaySinh = r.BirthDate,
             GioiTinh = r.Gender, CccdHoChieu = r.IdentityNumber, DiaChi = r.Address, SoDienThoai = r.PhoneNumber, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         db.Add(x); await db.SaveChangesAsync(ct); return Created($"/v1/customers/{x.Id}", AccountService.ToCustomerResponse(x));
     }
@@ -39,7 +39,7 @@ public sealed class AdministrationController(HotelDbContext db, CurrentActor act
     [HttpGet("customers/{id:long}/history"), RequirePermission("CUSTOMER_READ")]
     public async Task<IActionResult> CustomerHistory(long id, [FromQuery] ListQuery q, CancellationToken ct)
     {
-        if (!await db.KhachHangs.AnyAsync(x => x.Id == id, ct)) throw new ResourceNotFoundException("Customer was not found.");
+        if (!await db.KhachHangs.AnyAsync(x => x.Id == id, ct)) throw new ResourceNotFoundException("Không tìm thấy khách hàng.");
         return Ok(await db.DatPhongs.AsNoTracking().Where(x => x.KhachHangId == id).OrderByDescending(x => x.Id).Select(x => new { x.Id, x.MaDatPhong, x.DuKienNhan, x.DuKienTra, x.TrangThai, x.TongTienDuKien }).PageAsync(q, ct));
     }
     [HttpGet("positions"), RequirePermission("STAFF_READ")]
@@ -53,8 +53,8 @@ public sealed class AdministrationController(HotelDbContext db, CurrentActor act
     [HttpPost("staff"), RequirePermission("STAFF_WRITE")]
     public async Task<IActionResult> Staff(StaffCreateRequest r, CancellationToken ct)
     {
-        if (!await db.ChucVus.AnyAsync(x => x.Id == r.PositionId && x.TrangThai == "HOAT_DONG", ct)) throw new ResourceNotFoundException("Position was not found.");
-        if (await db.TaiKhoans.AnyAsync(x => x.Email == r.Email || (r.Phone != null && x.SoDienThoai == r.Phone), ct)) throw new AlreadyExistsException("Login contact is already registered.");
+        if (!await db.ChucVus.AnyAsync(x => x.Id == r.PositionId && x.TrangThai == "HOAT_DONG", ct)) throw new ResourceNotFoundException("Không tìm thấy chức vụ.");
+        if (await db.TaiKhoans.AnyAsync(x => x.Email == r.Email || (r.Phone != null && x.SoDienThoai == r.Phone), ct)) throw new AlreadyExistsException("Email hoặc số điện thoại đã được đăng ký.");
         var account = new TaiKhoan { Email = r.Email.Trim().ToLowerInvariant(), SoDienThoai = r.Phone, LoaiTaiKhoan = "NHAN_VIEN", TrangThai = "HOAT_DONG", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         account.MatKhauHash = hasher.HashPassword(account, r.Password);
         var x = new NhanVien { MaNhanVien = r.Code, HoTen = r.FullName, ChucVuId = r.PositionId, TaiKhoan = account, Email = account.Email, SoDienThoai = r.Phone, NgayVaoLam = r.StartDate, TrangThai = "DANG_LAM", CreatedAt = DateTime.UtcNow };
@@ -64,9 +64,9 @@ public sealed class AdministrationController(HotelDbContext db, CurrentActor act
     public async Task<IActionResult> Staff(long id, StaffUpdateRequest r, CancellationToken ct)
     {
         Input.OneOf(r.Status, "DANG_LAM", "NGHI_VIEC", "TAM_NGHI");
-        if (!await db.ChucVus.AnyAsync(x => x.Id == r.PositionId, ct)) throw new ResourceNotFoundException("Position was not found.");
-        var x = await db.NhanViens.Include(x => x.TaiKhoan).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Employee was not found.");
-        if (x.TaiKhoanId == actor.AccountId && r.Status != "DANG_LAM") throw new InvalidArgumentException("Cannot deactivate your own employee profile.");
+        if (!await db.ChucVus.AnyAsync(x => x.Id == r.PositionId, ct)) throw new ResourceNotFoundException("Không tìm thấy chức vụ.");
+        var x = await db.NhanViens.Include(x => x.TaiKhoan).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy nhân viên.");
+        if (x.TaiKhoanId == actor.AccountId && r.Status != "DANG_LAM") throw new InvalidArgumentException("Không thể cho chính mình nghỉ việc.");
         x.HoTen = r.FullName; x.ChucVuId = r.PositionId; x.DiaChi = r.Address; x.NgaySinh = r.BirthDate; x.TrangThai = r.Status;
         if (r.Status != "DANG_LAM")
         {
@@ -78,8 +78,8 @@ public sealed class AdministrationController(HotelDbContext db, CurrentActor act
     [HttpPatch("accounts/{id:long}/status"), RequirePermission("ACCOUNT_MANAGE")]
     public async Task<IActionResult> AccountStatus(long id, StatusRequest r, CancellationToken ct)
     {
-        Input.OneOf(r.Status, "HOAT_DONG", "KHOA"); if (id == actor.AccountId) throw new InvalidArgumentException("Cannot change your own account status.");
-        var x = await db.TaiKhoans.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Account was not found."); x.TrangThai = r.Status; x.UpdatedAt = DateTime.UtcNow;
+        Input.OneOf(r.Status, "HOAT_DONG", "KHOA"); if (id == actor.AccountId) throw new InvalidArgumentException("Không thể đổi trạng thái tài khoản của chính mình.");
+        var x = await db.TaiKhoans.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy tài khoản."); x.TrangThai = r.Status; x.UpdatedAt = DateTime.UtcNow;
         // Revoke sessions without replacing the password when temporarily locking an account.
         if (r.Status == "KHOA") db.Add(new MaXacThuc { TaiKhoanId = id, Loai = "SESSION_VERSION", MaHash = Guid.NewGuid().ToString("N"), HetHanLuc = DateTime.UtcNow.AddYears(100), CreatedAt = DateTime.UtcNow });
         await db.SaveChangesAsync(ct); return NoContent();
@@ -87,7 +87,7 @@ public sealed class AdministrationController(HotelDbContext db, CurrentActor act
     [HttpPost("accounts/{id:long}:reset-password"), RequirePermission("ACCOUNT_MANAGE")]
     public async Task<IActionResult> ResetPassword(long id, AdminPasswordRequest r, CancellationToken ct)
     {
-        var x = await db.TaiKhoans.SingleOrDefaultAsync(x => x.Id == id && x.LoaiTaiKhoan == "NHAN_VIEN", ct) ?? throw new ResourceNotFoundException("Staff account was not found.");
+        var x = await db.TaiKhoans.SingleOrDefaultAsync(x => x.Id == id && x.LoaiTaiKhoan == "NHAN_VIEN", ct) ?? throw new ResourceNotFoundException("Không tìm thấy tài khoản nhân viên.");
         x.MatKhauHash = hasher.HashPassword(x, r.Password); x.UpdatedAt = DateTime.UtcNow; await db.SaveChangesAsync(ct); return NoContent();
     }
     [HttpGet("permissions"), RequirePermission("ROLE_READ")]
@@ -102,8 +102,8 @@ public sealed class AdministrationController(HotelDbContext db, CurrentActor act
     public async Task<IActionResult> Role(long id, RoleWriteRequest r, CancellationToken ct)
     {
         Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG");
-        var x = await db.VaiTros.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Role was not found.");
-        if (x.MaVaiTro == "ADMIN" && (r.Code != "ADMIN" || r.Status != "HOAT_DONG")) throw new InvalidArgumentException("The ADMIN role must remain active.");
+        var x = await db.VaiTros.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy vai trò.");
+        if (x.MaVaiTro == "ADMIN" && (r.Code != "ADMIN" || r.Status != "HOAT_DONG")) throw new InvalidArgumentException("Vai trò ADMIN phải luôn hoạt động.");
         x.MaVaiTro = r.Code; x.TenVaiTro = r.Name; x.MoTa = r.Description; x.TrangThai = r.Status; await db.SaveChangesAsync(ct); return NoContent();
     }
     [HttpGet("roles/{id:long}/permissions"), RequirePermission("ROLE_READ")]
@@ -111,9 +111,9 @@ public sealed class AdministrationController(HotelDbContext db, CurrentActor act
     [HttpPut("roles/{id:long}/permissions"), RequirePermission("ROLE_WRITE")]
     public async Task<IActionResult> RolePermissions(long id, IdsRequest r, CancellationToken ct)
     {
-        var role = await db.VaiTros.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Role was not found.");
-        if (role.MaVaiTro == "ADMIN") throw new InvalidArgumentException("ADMIN permissions are managed by the permission seed script.");
-        var ids = r.Ids.Distinct().ToArray(); if (await db.Quyens.CountAsync(x => ids.Contains(x.Id), ct) != ids.Length) throw new InvalidArgumentException("Unknown permission.");
+        var role = await db.VaiTros.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy vai trò.");
+        if (role.MaVaiTro == "ADMIN") throw new InvalidArgumentException("Quyền của vai trò ADMIN do script khởi tạo quyền quản lý, không sửa ở đây.");
+        var ids = r.Ids.Distinct().ToArray(); if (await db.Quyens.CountAsync(x => ids.Contains(x.Id), ct) != ids.Length) throw new InvalidArgumentException("Quyền không tồn tại.");
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         db.VaiTroQuyens.RemoveRange(await db.VaiTroQuyens.Where(x => x.VaiTroId == id).ToListAsync(ct)); await db.SaveChangesAsync(ct);
         db.VaiTroQuyens.AddRange(ids.Select(p => new VaiTroQuyen { VaiTroId = id, QuyenId = p })); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return NoContent();
@@ -123,9 +123,9 @@ public sealed class AdministrationController(HotelDbContext db, CurrentActor act
     [HttpPut("accounts/{id:long}/roles"), RequirePermission("ROLE_WRITE")]
     public async Task<IActionResult> AccountRoles(long id, IdsRequest r, CancellationToken ct)
     {
-        if (id == actor.AccountId) throw new InvalidArgumentException("Cannot replace your own roles.");
-        if (!await db.TaiKhoans.AnyAsync(x => x.Id == id && x.LoaiTaiKhoan == "NHAN_VIEN", ct)) throw new ResourceNotFoundException("Staff account was not found.");
-        var ids = r.Ids.Distinct().ToArray(); if (await db.VaiTros.CountAsync(x => ids.Contains(x.Id) && x.TrangThai == "HOAT_DONG", ct) != ids.Length) throw new InvalidArgumentException("Unknown active role.");
+        if (id == actor.AccountId) throw new InvalidArgumentException("Không thể tự thay đổi vai trò của chính mình.");
+        if (!await db.TaiKhoans.AnyAsync(x => x.Id == id && x.LoaiTaiKhoan == "NHAN_VIEN", ct)) throw new ResourceNotFoundException("Không tìm thấy tài khoản nhân viên.");
+        var ids = r.Ids.Distinct().ToArray(); if (await db.VaiTros.CountAsync(x => ids.Contains(x.Id) && x.TrangThai == "HOAT_DONG", ct) != ids.Length) throw new InvalidArgumentException("Vai trò không tồn tại hoặc đã ngừng dùng.");
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         db.TaiKhoanVaiTros.RemoveRange(await db.TaiKhoanVaiTros.Where(x => x.TaiKhoanId == id).ToListAsync(ct)); await db.SaveChangesAsync(ct);
         db.TaiKhoanVaiTros.AddRange(ids.Select(p => new TaiKhoanVaiTro { TaiKhoanId = id, VaiTroId = p })); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return NoContent();

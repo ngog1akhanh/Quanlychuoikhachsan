@@ -66,12 +66,15 @@ public sealed partial class ReportsPage
             totalKpi.Value = AppTheme.Money(rows.Sum(e => J.Dec(e, "amount")));
             totalKpi.Note = scope;
             totalKpi.Detail = J.MoneyVnd(rows.Sum(e => J.Dec(e, "amount")));
-            roomKpi.Value = AppTheme.Money(J.Dec(data, "room_total"));
-            roomKpi.Note = "Dòng tiền phòng của hóa đơn, cộng theo loại phòng";
-            roomKpi.Detail = J.MoneyVnd(J.Dec(data, "room_total"));
-            serviceKpi.Value = AppTheme.Money(J.Dec(data, "service_total"));
-            serviceKpi.Note = "Hóa đơn dịch vụ đã lập";
-            serviceKpi.Detail = J.MoneyVnd(J.Dec(data, "service_total"));
+            // Bộ lọc "Chỉ dịch vụ" / "Chỉ loại phòng" áp cho cả 2 thẻ này (trước đây vẫn hiện tổng phòng khi lọc chỉ dịch vụ).
+            var roomTotal = filter is "" or "LOAI_PHONG" ? J.Dec(data, "room_total") : 0m;
+            var serviceTotal = filter is "" or "DICH_VU" ? J.Dec(data, "service_total") : 0m;
+            roomKpi.Value = AppTheme.Money(roomTotal);
+            roomKpi.Note = filter == "DICH_VU" ? "Đang lọc chỉ dịch vụ" : "Dòng tiền phòng của hóa đơn, cộng theo loại phòng";
+            roomKpi.Detail = J.MoneyVnd(roomTotal);
+            serviceKpi.Value = AppTheme.Money(serviceTotal);
+            serviceKpi.Note = filter == "LOAI_PHONG" ? "Đang lọc chỉ loại phòng" : "Hóa đơn dịch vụ đã lập";
+            serviceKpi.Detail = J.MoneyVnd(serviceTotal);
 
             var products = rows.GroupBy(e => (Kind: J.Str(e, "kind"), Id: J.Long(e, "product_id")))
                 .Select(g => (g.Key, Name: J.Str(g.First(), "name"), Total: g.Sum(e => J.Dec(e, "amount")),

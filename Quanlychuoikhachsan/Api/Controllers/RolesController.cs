@@ -26,7 +26,7 @@ public sealed class RolesController(HotelDbContext dbContext) : ApiControllerBas
     public async Task<ActionResult<RoleResponse>> Get(long id, CancellationToken cancellationToken)
     {
         var role = await dbContext.VaiTros.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
-            ?? throw new Application.Common.ResourceNotFoundException($"Role roles/{id} was not found.");
+            ?? throw new Application.Common.ResourceNotFoundException($"Không tìm thấy vai trò #{id}.");
         return OkResponse(new RoleResponse(
             $"roles/{role.Id}", role.Id, role.MaVaiTro, role.TenVaiTro, role.MoTa, role.TrangThai));
     }

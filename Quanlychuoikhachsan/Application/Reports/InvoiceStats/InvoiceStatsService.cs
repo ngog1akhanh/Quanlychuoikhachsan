@@ -62,11 +62,16 @@ public sealed partial class InvoiceStatsService(HotelDbContext db) : IInvoiceSta
             .ToList();
     }
 
-    /// <summary>Đọc phiếu hoàn tiền đã chi cho khách trong khoảng (CHI loại 2: hoàn cọc, hoàn thanh toán).</summary>
+    /// <summary>
+    /// Đọc phiếu hoàn tiền đã chi cho khách trong khoảng (CHI loại 2) – CHỈ hoàn lại tiền thanh toán hóa đơn.
+    /// 06/12/2026: KHÔNG tính phiếu hoàn CỌC. Tiền cọc chưa bao giờ được tính là doanh thu (doanh thu = hóa đơn đã lập),
+    /// nên trả lại cọc khi khách hủy chỉ là trả lại tiền của khách, không phải chi phí của khách sạn.
+    /// (Trước đây hoàn cọc bị trừ như chi phí → "Thu – chi" bị thấp sai.)
+    /// </summary>
     private async Task<List<(DateTime Local, decimal Amount)>> LoadRefundsAsync(ReportScope scope, CancellationToken ct)
     {
         var rows = await db.Set<PhieuHoanTien>().AsNoTracking()
-            .Where(x => x.TrangThai == ReportStatus.PaymentSuccess)
+            .Where(x => x.TrangThai == ReportStatus.PaymentSuccess && x.PhieuCocId == null)
             .Where(x => x.ThoiGianHoan >= scope.Start && x.ThoiGianHoan < scope.End)
             .Select(x => new { x.ThoiGianHoan, x.SoTien })
             .ToListAsync(ct);

@@ -47,7 +47,7 @@ public sealed class VietQrGateway(
             string.IsNullOrWhiteSpace(response.Data.QrDataUrl))
         {
             logger.LogWarning("VietQR sandbox returned an unsuccessful or incomplete QR response with code {Code}.", response.Code);
-            throw new ServiceUnavailableException("VietQR sandbox did not return a usable QR code.");
+            throw new ServiceUnavailableException("VietQR không trả về mã QR dùng được.");
         }
 
         return new VietQrCustomerQrResult(response.Data.QrCode, response.Data.QrDataUrl);
@@ -75,7 +75,7 @@ public sealed class VietQrGateway(
             string.IsNullOrWhiteSpace(response.Data.Status))
         {
             logger.LogWarning("VietQR sandbox returned an unsuccessful or incomplete inquiry for order {OrderId} with code {Code}.", orderId, response.Code);
-            throw new ServiceUnavailableException("VietQR sandbox did not return a usable inquiry result.");
+            throw new ServiceUnavailableException("VietQR không trả về kết quả tra cứu dùng được.");
         }
 
         return new VietQrInquiryResult(
@@ -146,7 +146,7 @@ public sealed class VietQrGateway(
             !string.Equals(response.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase))
         {
             logger.LogWarning("VietQR sandbox returned an invalid token response.");
-            throw new ServiceUnavailableException("VietQR sandbox authentication failed.");
+            throw new ServiceUnavailableException("Xác thực với VietQR thất bại.");
         }
 
         return (response.AccessToken, response.ExpiresIn);
@@ -164,26 +164,26 @@ public sealed class VietQrGateway(
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("VietQR sandbox returned HTTP status {StatusCode}.", (int)response.StatusCode);
-                throw new ServiceUnavailableException("VietQR sandbox request failed.");
+                throw new ServiceUnavailableException("Gọi VietQR thất bại.");
             }
 
             var result = await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
-            return result ?? throw new ServiceUnavailableException("VietQR sandbox returned an empty response.");
+            return result ?? throw new ServiceUnavailableException("VietQR trả về kết quả rỗng.");
         }
         catch (HttpRequestException exception)
         {
             logger.LogWarning(exception, "Could not reach VietQR sandbox.");
-            throw new ServiceUnavailableException("VietQR sandbox is temporarily unavailable.");
+            throw new ServiceUnavailableException("VietQR tạm thời không truy cập được.");
         }
         catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(exception, "VietQR sandbox request timed out.");
-            throw new ServiceUnavailableException("VietQR sandbox request timed out.");
+            throw new ServiceUnavailableException("Gọi VietQR quá thời gian chờ.");
         }
         catch (JsonException exception)
         {
             logger.LogWarning(exception, "VietQR sandbox returned invalid JSON.");
-            throw new ServiceUnavailableException("VietQR sandbox returned an invalid response.");
+            throw new ServiceUnavailableException("VietQR trả về kết quả không hợp lệ.");
         }
     }
 
@@ -196,7 +196,7 @@ public sealed class VietQrGateway(
             string.IsNullOrWhiteSpace(vietQrSettings.BankCode) ||
             string.IsNullOrWhiteSpace(vietQrSettings.UserBankName))
         {
-            throw new ServiceUnavailableException("VietQR sandbox credentials and receiving-account settings must be configured.");
+            throw new ServiceUnavailableException("Chưa cấu hình thông tin VietQR và tài khoản nhận tiền.");
         }
     }
 

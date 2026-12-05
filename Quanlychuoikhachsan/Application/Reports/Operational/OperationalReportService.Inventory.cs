@@ -14,7 +14,7 @@ public sealed partial class OperationalReportService
     public async Task<IReadOnlyList<InventoryReportRow>> InventoryAsync(DateOnly from, DateOnly to, long warehouseId, CancellationToken ct)
     {
         Input.ReportRange(from, to);
-        if (!await db.Khos.AnyAsync(x => x.Id == warehouseId, ct)) throw new ResourceNotFoundException("Warehouse was not found.");
+        if (!await db.Khos.AnyAsync(x => x.Id == warehouseId, ct)) throw new ResourceNotFoundException("Không tìm thấy kho.");
         var (start, end) = UtcRange(from, to);
 
         // B1. Cộng giao dịch kho theo mặt hàng
@@ -69,9 +69,9 @@ public sealed partial class OperationalReportService
 
         // B1. Kho, mặt hàng, đơn vị tính
         var warehouse = await db.Khos.AsNoTracking().SingleOrDefaultAsync(x => x.Id == warehouseId, ct)
-            ?? throw new ResourceNotFoundException("Warehouse was not found.");
+            ?? throw new ResourceNotFoundException("Không tìm thấy kho.");
         var item = await db.DanhMucHangHoas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == itemId, ct)
-            ?? throw new ResourceNotFoundException("Item was not found.");
+            ?? throw new ResourceNotFoundException("Không tìm thấy mặt hàng.");
         var unit = await db.DonViTinhs.AsNoTracking()
             .Where(x => x.Id == item.DonViTinhId)
             .Select(x => x.TenDonVi)

@@ -100,10 +100,13 @@ public static class ReportPeriods
         if (!options.IncludeCurrent)
         {
             var currentIndex = all.FindIndex(x => x.Key == Key(today, groupBy));
-            if (currentIndex > 0)
+            // 06/12/2026: trước đây chỉ xử lý currentIndex > 0, nên khi kỳ hiện tại là kỳ ĐẦU TIÊN (vd chọn 2026–2026 gộp theo năm,
+            // hoặc tháng 1) thì tùy chọn bị bỏ qua và kỳ đang chạy vẫn được tính. Giờ index 0 → không còn kỳ nào.
+            if (currentIndex >= 0)
             {
                 all = all.Take(currentIndex).ToList();
                 end = HotelTime.ToUtc(PeriodStart(today, groupBy));
+                if (end < start) end = start;
             }
         }
         return new ReportScope(groupBy, fromYear, toYear, 0, start, end, all);

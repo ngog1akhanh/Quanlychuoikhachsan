@@ -12,7 +12,7 @@ public sealed partial class ReportsPage
 {
     // =====================================================================
     // 0. Doanh thu – chi theo kỳ
-    // Thu = hóa đơn phòng + hóa đơn dịch vụ đã lập; Chi = phiếu nhập hàng đã xác nhận + phiếu hoàn tiền đã chi cho khách.
+    // Thu = hóa đơn phòng + hóa đơn dịch vụ đã lập; Chi = phiếu nhập hàng đã xác nhận + phiếu hoàn lại tiền thanh toán (hoàn cọc không tính là chi vì cọc chưa là doanh thu).
     private ReportView Revenue()
     {
         var r = new ReportView(2);
@@ -27,7 +27,7 @@ public sealed partial class ReportsPage
         var profit = r.Kpi("Chênh lệch thu – chi", Glyph.Calculator);
         var collected = r.Kpi("Tiền đã thu", Glyph.Card);
         var chart = MoneyChart();
-        r.Card("Doanh thu và tiền chi theo kỳ (hóa đơn đã lập; chi = nhập hàng + hoàn tiền)", chart, 0, 0);
+        r.Card("Doanh thu và tiền chi theo kỳ (hóa đơn đã lập; chi = nhập hàng + hoàn tiền thanh toán)", chart, 0, 0);
         var grid = r.Grid("Chi tiết theo kỳ", 1, 0, ("Kỳ", 70, false), ("DT phòng", 95, true), ("DT dịch vụ", 90, true),
             ("Chi nhập hàng", 95, true), ("Chi hoàn tiền", 90, true), ("Tổng chi", 95, true), ("Thu – chi", 100, true));
         r.Loader = async () =>
@@ -42,15 +42,21 @@ public sealed partial class ReportsPage
             var scope = f.Scope(labels);
 
             total.Value = AppTheme.Money(J.Dec(data, "revenue"));
+            total.Detail = J.MoneyVnd(J.Dec(data, "revenue"));
             total.Note = scope;
             rooms.Value = AppTheme.Money(J.Dec(data, "room_revenue"));
+            rooms.Detail = J.MoneyVnd(J.Dec(data, "room_revenue"));
             services.Value = AppTheme.Money(J.Dec(data, "service_revenue"));
+            services.Detail = J.MoneyVnd(J.Dec(data, "service_revenue"));
             expense.Value = AppTheme.Money(J.Dec(data, "expense"));
+            expense.Detail = J.MoneyVnd(J.Dec(data, "expense"));
             expense.Note = $"nhập hàng {AppTheme.Money(J.Dec(data, "purchase_expense"))} · hoàn tiền {AppTheme.Money(J.Dec(data, "refund_expense"))}";
             profit.Value = AppTheme.Money(J.Dec(data, "profit"));
+            profit.Detail = J.MoneyVnd(J.Dec(data, "profit"));
             profit.Note = J.Dec(data, "revenue") == 0 ? "" : $"{J.Dec(data, "profit") * 100 / J.Dec(data, "revenue"):0.#}% doanh thu";
             collected.Value = AppTheme.Money(J.Dec(data, "collected"));
-            collected.Note = "thanh toán thành công trong kỳ";
+            collected.Detail = J.MoneyVnd(J.Dec(data, "collected"));
+            collected.Note = "thanh toán + tiền cọc nhận − tiền đã hoàn";
 
             chart.SetData(labels.ToArray(),
                 new BarSeries("Phòng", AppTheme.LimeDark, periods.Select(e => (double)J.Dec(e, "room_revenue")).ToArray()),

@@ -81,7 +81,21 @@ public sealed partial class ReportsPage
         public string Scope(IReadOnlyList<string> labels)
             => Custom ? $"{FromDate.Value:dd/MM/yyyy} – {ToDate.Value:dd/MM/yyyy}"
                 : Months > 0 ? $"{Months} tháng gần nhất ({labels.FirstOrDefault()} – {labels.LastOrDefault()})"
-                : (From == To ? $"năm {From}" : $"{From} – {To}") + (SameSpan ? $" (cùng kỳ 1/1 – {DateTime.Today.AddDays(-1):dd/MM})" : "");
+                : YearScope(labels) + (SameSpan ? $" (cùng kỳ 1/1 – {DateTime.Today.AddDays(-1):dd/MM})" : "");
+
+        /// <summary>
+        /// Phạm vi năm theo CÁC KỲ THỰC SỰ trả về (06/12/2026): khi bỏ tick "gồm kỳ hiện tại", năm/tháng hiện tại bị loại
+        /// nên ghi chú phải theo nhãn kỳ, không theo ô "Từ năm – Đến năm" (trước đây ghi "2024 – 2026" dù chỉ có 2024–2025).
+        /// </summary>
+        private string YearScope(IReadOnlyList<string> labels)
+        {
+            static int? YearOf(string? label) => label is { Length: >= 4 } && int.TryParse(label[^4..], out var y) ? y : null;
+            if (labels.Count == 0) return From == To ? $"năm {From} (không có kỳ nào đã kết thúc)" : $"{From} – {To} (không có kỳ nào đã kết thúc)";
+            var first = YearOf(labels[0]) ?? From;
+            var last = YearOf(labels[^1]) ?? To;
+            var years = first == last ? $"năm {first}" : $"{first} – {last}";
+            return Group.Value == "year" || labels.Count == 1 ? years : $"{years} ({labels[0]} – {labels[^1]})";
+        }
 
         /// <summary>Mô tả khoảng ngày (tab theo ngày).</summary>
         public string DateScope { get { var (f, t) = Dates; return $"{f:dd/MM/yyyy} – {t:dd/MM/yyyy}"; } }
@@ -159,8 +173,14 @@ public sealed partial class ReportsPage
             }
             await Changed();
         }
-        fromYear.ValueChanged += async (_, _) => await YearsChanged();
-        toYear.ValueChanged += async (_, _) => await YearsChanged();
+        // Gõ tay "2024" vào ô năm phát sinh 4 lần ValueChanged → trước đây gọi API 4 lần (năm 2, 20, 202, 2024).
+        // Chờ người dùng ngừng gõ 450 ms rồi mới tải lại.
+        var yearDebounce = new System.Windows.Forms.Timer { Interval = 450 };
+        yearDebounce.Tick += async (_, _) => { yearDebounce.Stop(); await YearsChanged(); };
+        r.Disposed += (_, _) => yearDebounce.Dispose();
+        void YearTyped() { yearDebounce.Stop(); yearDebounce.Start(); }
+        fromYear.ValueChanged += (_, _) => YearTyped();
+        toYear.ValueChanged += (_, _) => YearTyped();
         if (groupBy is not null) groupBy.SelectionChangeCommitted += async (_, _) => await Changed();
         if (current is not null) current.CheckedChanged += async (_, _) => await Changed();
         if (sameSpan is not null) sameSpan.CheckedChanged += async (_, _) => await Changed();

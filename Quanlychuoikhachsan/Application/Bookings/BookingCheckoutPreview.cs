@@ -14,7 +14,7 @@ public sealed partial class BookingService
     public async Task<CheckoutQuote> PreviewCheckoutAsync(long bookingId, CancellationToken ct)
     {
         var booking = await LoadBookingForBillingAsync(bookingId, ct);
-        if (booking.TrangThai != "DANG_O") throw new InvalidArgumentException("Only an active stay can check out.");
+        if (booking.TrangThai != "DANG_O") throw new InvalidArgumentException("Chỉ trả phòng được khi khách đang ở.");
         var issued = await dbContext.HoaDonPhongs.SingleOrDefaultAsync(x => x.DatPhongId == bookingId && x.TrangThai != "NHAP" && x.TrangThai != "DA_HUY", ct);
         if (issued is not null)
         {

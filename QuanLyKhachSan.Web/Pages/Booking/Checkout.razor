@@ -248,6 +248,11 @@
     private async Task CreateHoldAsync()
     {
         if (State.SelectedCount == 0) return;
+        if (string.IsNullOrWhiteSpace(State.Guest.FullName) || string.IsNullOrWhiteSpace(State.Guest.PhoneNumber) || string.IsNullOrWhiteSpace(State.Guest.Email))
+        {
+            _error = "Vui lòng nhập đủ Họ tên, Số điện thoại và Email.";
+            return;
+        }
         var specialRequest = State.ComposeSpecialRequest();
         if (specialRequest?.Length > 1000)
         {

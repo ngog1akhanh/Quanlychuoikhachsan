@@ -26,7 +26,7 @@ public sealed class StaffController(HotelDbContext dbContext) : ApiControllerBas
     {
         var staff = await dbContext.NhanViens.AsNoTracking().Include(x => x.ChucVu)
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
-            ?? throw new Application.Common.ResourceNotFoundException($"Staff staff/{id} was not found.");
+            ?? throw new Application.Common.ResourceNotFoundException($"Không tìm thấy nhân viên #{id}.");
         return OkResponse(ToResponse(staff));
     }
 

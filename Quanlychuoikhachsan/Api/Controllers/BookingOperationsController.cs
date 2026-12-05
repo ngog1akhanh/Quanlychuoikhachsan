@@ -76,9 +76,9 @@ public sealed class BookingOperationsController(HotelDbContext db, CurrentActor 
     public async Task<IActionResult> ChangeRequest(long id, BookingChangeRequest r, CancellationToken ct)
     {
         var booking = await actor.BookingAsync(id, "BOOKING_WRITE", ct); Input.OneOf(r.Type, "DOI_NGAY", "DOI_PHONG", "GIA_HAN");
-        if (booking.TrangThai is not ("HOLD" or "BOOKED" or "DANG_O")) throw new InvalidArgumentException("Booking cannot be changed.");
-        if (r.Type == "DOI_PHONG" && (!r.NewRoomId.HasValue || !await db.Phongs.AnyAsync(x => x.Id == r.NewRoomId, ct))) throw new InvalidArgumentException("A valid new room is required.");
-        if (r.Type != "DOI_PHONG" && (!r.NewCheckOut.HasValue || r.NewCheckOut <= (r.NewCheckIn ?? booking.DuKienNhan))) throw new InvalidArgumentException("New stay dates are invalid.");
+        if (booking.TrangThai is not ("HOLD" or "BOOKED" or "DANG_O")) throw new InvalidArgumentException("Booking ở trạng thái này không thay đổi được.");
+        if (r.Type == "DOI_PHONG" && (!r.NewRoomId.HasValue || !await db.Phongs.AnyAsync(x => x.Id == r.NewRoomId, ct))) throw new InvalidArgumentException("Cần chọn phòng mới hợp lệ.");
+        if (r.Type != "DOI_PHONG" && (!r.NewCheckOut.HasValue || r.NewCheckOut <= (r.NewCheckIn ?? booking.DuKienNhan))) throw new InvalidArgumentException("Ngày lưu trú mới không hợp lệ.");
         var x = new YeuCauThayDoiDatPhong { DatPhongId = id, KhachHangId = booking.KhachHangId, LoaiYeuCau = r.Type, NoiDung = r.Content, DuKienNhanMoi = r.NewCheckIn, DuKienTraMoi = r.NewCheckOut, PhongMoiId = r.NewRoomId, CreatedAt = DateTime.UtcNow };
         db.Add(x); await db.SaveChangesAsync(ct); return Created($"/v1/booking-change-requests/{x.Id}", x);
     }
@@ -92,11 +92,11 @@ public sealed class BookingOperationsController(HotelDbContext db, CurrentActor 
     public async Task<IActionResult> Resolve(long id, ResolveChangeRequest r, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        var x = await db.Set<YeuCauThayDoiDatPhong>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Change request was not found.");
-        if (x.TrangThai != "CHO_XU_LY") throw new InvalidArgumentException("Request is already resolved.");
+        var x = await db.Set<YeuCauThayDoiDatPhong>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy yêu cầu thay đổi.");
+        if (x.TrangThai != "CHO_XU_LY") throw new InvalidArgumentException("Yêu cầu đã được xử lý.");
         var b = await db.DatPhongs.SingleAsync(b => b.Id == x.DatPhongId, ct);
         if (r.Completed && ((x.LoaiYeuCau != "DOI_PHONG" && (b.DuKienTra != x.DuKienTraMoi || (x.DuKienNhanMoi.HasValue && b.DuKienNhan != x.DuKienNhanMoi))) || (x.LoaiYeuCau == "DOI_PHONG" && !await db.ChiTietDatPhongs.AnyAsync(d => d.DatPhongId == b.Id && d.PhongId == x.PhongMoiId, ct))))
-            throw new InvalidArgumentException("Apply the requested dates/room using the booking action before marking it completed.");
+            throw new InvalidArgumentException("Hãy đổi ngày/phòng trên booking trước, rồi mới đánh dấu yêu cầu đã xử lý.");
         x.TrangThai = r.Completed ? "HOAN_THANH" : "TU_CHOI"; x.KetQua = r.Result; x.NhanVienXuLyId = await actor.EmployeeIdAsync(ct); x.XuLyLuc = DateTime.UtcNow;
         await notifications.BookingAsync(b, actor.AccountId, b.TrangThai, r.Result, ct); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return Ok(x);
     }

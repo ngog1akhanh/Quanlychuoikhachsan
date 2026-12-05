@@ -31,7 +31,7 @@ public sealed class HotelCatalogController(HotelDbContext db, IBookingService bo
     [HttpPost("hotels"), RequirePermission("HOTEL_WRITE")]
     public async Task<IActionResult> Hotel(HotelRequest r, CancellationToken ct) { var x = new KhachSan(); Apply(x, r); db.Add(x); await db.SaveChangesAsync(ct); return Created($"/v1/hotels/{x.Id}", x); }
     [HttpPut("hotels/{id:long}"), RequirePermission("HOTEL_WRITE")]
-    public async Task<IActionResult> Hotel(long id, HotelRequest r, CancellationToken ct) { var x = await db.Set<KhachSan>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Hotel was not found."); Apply(x, r); await db.SaveChangesAsync(ct); return Ok(x); }
+    public async Task<IActionResult> Hotel(long id, HotelRequest r, CancellationToken ct) { var x = await db.Set<KhachSan>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy khách sạn."); Apply(x, r); await db.SaveChangesAsync(ct); return Ok(x); }
     private static void Apply(KhachSan x, HotelRequest r) { x.TenKhachSan = r.Name; x.DiaChi = r.Address; x.SoDienThoai = r.Phone; x.Email = r.Email; x.Website = r.Website; x.GioNhanPhong = r.CheckInTime; x.GioTraPhong = r.CheckOutTime; x.MoTa = r.Description; }
 
     [AllowAnonymous, HttpGet("public/rooms/availability")]
@@ -51,7 +51,7 @@ public sealed class HotelCatalogController(HotelDbContext db, IBookingService bo
     [AllowAnonymous, HttpGet("public/rooms/{id:long}")]
     public async Task<IActionResult> PublicRoom(long id, CancellationToken ct)
     {
-        var x = await db.Phongs.AsNoTracking().Include(x => x.LoaiPhong).SingleOrDefaultAsync(x => x.Id == id && x.TrangThai != "NGUNG_SU_DUNG" && x.LoaiPhong.TrangThai == "HOAT_DONG", ct) ?? throw new ResourceNotFoundException("Room was not found.");
+        var x = await db.Phongs.AsNoTracking().Include(x => x.LoaiPhong).SingleOrDefaultAsync(x => x.Id == id && x.TrangThai != "NGUNG_SU_DUNG" && x.LoaiPhong.TrangThai == "HOAT_DONG", ct) ?? throw new ResourceNotFoundException("Không tìm thấy phòng.");
         var amenities = await (from link in db.Set<LoaiPhongTienNghi>() join a in db.Set<TienNghi>() on link.TienNghiId equals a.Id where link.LoaiPhongId == x.LoaiPhongId && a.TrangThai == "HOAT_DONG" select a).ToListAsync(ct);
         return Ok(new
         {
@@ -118,25 +118,25 @@ public sealed class HotelCatalogController(HotelDbContext db, IBookingService bo
     [HttpPut("room-types/{id:long}/amenities"), RequirePermission("ROOM_TYPE_WRITE")]
     public async Task<IActionResult> AssignAmenities(long id, IdsRequest r, CancellationToken ct)
     {
-        if (!await db.LoaiPhongs.AnyAsync(x => x.Id == id, ct)) throw new ResourceNotFoundException("Room type was not found.");
-        var ids = r.Ids.Distinct().ToArray(); if (await db.Set<TienNghi>().CountAsync(x => ids.Contains(x.Id), ct) != ids.Length) throw new InvalidArgumentException("Unknown amenity.");
+        if (!await db.LoaiPhongs.AnyAsync(x => x.Id == id, ct)) throw new ResourceNotFoundException("Không tìm thấy loại phòng.");
+        var ids = r.Ids.Distinct().ToArray(); if (await db.Set<TienNghi>().CountAsync(x => ids.Contains(x.Id), ct) != ids.Length) throw new InvalidArgumentException("Tiện nghi không tồn tại.");
         await using var tx = await db.Database.BeginTransactionAsync(ct); db.RemoveRange(await db.Set<LoaiPhongTienNghi>().Where(x => x.LoaiPhongId == id).ToListAsync(ct)); await db.SaveChangesAsync(ct);
         db.AddRange(ids.Select(x => new LoaiPhongTienNghi { LoaiPhongId = id, TienNghiId = x })); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return NoContent();
     }
     [HttpPost("rooms/{id:long}/images"), RequirePermission("ROOM_WRITE")]
     public async Task<IActionResult> RoomImage(long id, ImageRequest r, CancellationToken ct)
     {
-        if (!await db.Phongs.AnyAsync(x => x.Id == id, ct)) throw new ResourceNotFoundException("Room was not found.");
+        if (!await db.Phongs.AnyAsync(x => x.Id == id, ct)) throw new ResourceNotFoundException("Không tìm thấy phòng.");
         var x = new HinhAnhPhong { PhongId = id, Url = r.Url, AltText = r.AltText, LaAnhDaiDien = r.Cover, ThuTu = r.Order }; db.Add(x); await db.SaveChangesAsync(ct); return Created($"/v1/rooms/{id}/images/{x.Id}", x);
     }
     [HttpPost("room-types/{id:long}/images"), RequirePermission("ROOM_TYPE_WRITE")]
     public async Task<IActionResult> TypeImage(long id, ImageRequest r, CancellationToken ct)
     {
-        if (!await db.LoaiPhongs.AnyAsync(x => x.Id == id, ct)) throw new ResourceNotFoundException("Room type was not found.");
+        if (!await db.LoaiPhongs.AnyAsync(x => x.Id == id, ct)) throw new ResourceNotFoundException("Không tìm thấy loại phòng.");
         var x = new HinhAnhLoaiPhong { LoaiPhongId = id, Url = r.Url, AltText = r.AltText, LaAnhDaiDien = r.Cover, ThuTu = r.Order }; db.Add(x); await db.SaveChangesAsync(ct); return Created($"/v1/room-types/{id}/images/{x.Id}", x);
     }
     [HttpDelete("rooms/{id:long}/images/{imageId:long}"), RequirePermission("ROOM_WRITE")]
-    public async Task<IActionResult> DeleteRoomImage(long id, long imageId, CancellationToken ct) { var x = await db.Set<HinhAnhPhong>().SingleOrDefaultAsync(x => x.Id == imageId && x.PhongId == id, ct) ?? throw new ResourceNotFoundException("Image was not found."); db.Remove(x); await db.SaveChangesAsync(ct); return NoContent(); }
+    public async Task<IActionResult> DeleteRoomImage(long id, long imageId, CancellationToken ct) { var x = await db.Set<HinhAnhPhong>().SingleOrDefaultAsync(x => x.Id == imageId && x.PhongId == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy ảnh."); db.Remove(x); await db.SaveChangesAsync(ct); return NoContent(); }
     [HttpDelete("room-types/{id:long}/images/{imageId:long}"), RequirePermission("ROOM_TYPE_WRITE")]
-    public async Task<IActionResult> DeleteTypeImage(long id, long imageId, CancellationToken ct) { var x = await db.Set<HinhAnhLoaiPhong>().SingleOrDefaultAsync(x => x.Id == imageId && x.LoaiPhongId == id, ct) ?? throw new ResourceNotFoundException("Image was not found."); db.Remove(x); await db.SaveChangesAsync(ct); photos.TryDelete(x.Url); return NoContent(); }
+    public async Task<IActionResult> DeleteTypeImage(long id, long imageId, CancellationToken ct) { var x = await db.Set<HinhAnhLoaiPhong>().SingleOrDefaultAsync(x => x.Id == imageId && x.LoaiPhongId == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy ảnh."); db.Remove(x); await db.SaveChangesAsync(ct); photos.TryDelete(x.Url); return NoContent(); }
 }

@@ -31,12 +31,12 @@ public sealed class AccountService(
         var phone = Normalize(request.PhoneNumber);
 
         if (email is null && phone is null)
-            throw new InvalidArgumentException("At least one of email or phone_number is required.");
+            throw new InvalidArgumentException("Cần nhập ít nhất email hoặc số điện thoại.");
 
         var duplicate = await dbContext.TaiKhoans.AnyAsync(x =>
             (email != null && x.Email == email) || (phone != null && x.SoDienThoai == phone), cancellationToken);
         if (duplicate)
-            throw new AlreadyExistsException("The email or phone_number is already registered.");
+            throw new AlreadyExistsException("Email hoặc số điện thoại đã được đăng ký.");
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var now = DateTime.UtcNow;
@@ -54,7 +54,7 @@ public sealed class AccountService(
 
         var customer = new KhachHang
         {
-            MaKhachHang = $"KH{Guid.NewGuid():N}"[..30],
+            MaKhachHang = CustomerCode.New(),
             HoTen = request.FullName.Trim(),
             TaiKhoan = account,
             NgaySinh = request.BirthDate,
@@ -82,11 +82,14 @@ public sealed class AccountService(
             .Include(x => x.KhachHang)
             .SingleOrDefaultAsync(x => x.Email == identifier || x.SoDienThoai == identifier, cancellationToken);
 
-        if (account is null || account.TrangThai != "HOAT_DONG" ||
+        if (account is null ||
             passwordHasher.VerifyHashedPassword(account, account.MatKhauHash, request.Password) == PasswordVerificationResult.Failed)
         {
-            throw new UnauthenticatedException("The identifier or password is incorrect.");
+            throw new UnauthenticatedException("Tài khoản hoặc mật khẩu không đúng.");
         }
+        // Chỉ báo "bị khóa" khi mật khẩu ĐÚNG (không để lộ trạng thái tài khoản cho người đoán mật khẩu).
+        if (account.TrangThai != "HOAT_DONG")
+            throw new UnauthenticatedException("Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.");
 
         account.LanDangNhapCuoi = DateTime.UtcNow;
         account.UpdatedAt = DateTime.UtcNow;

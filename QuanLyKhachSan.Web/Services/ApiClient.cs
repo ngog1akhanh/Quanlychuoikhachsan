@@ -143,7 +143,7 @@ public sealed class ApiClient
         {
             400 => "Dữ liệu gửi lên không hợp lệ.",
             403 => "Bạn không có quyền thực hiện thao tác này.",
-            404 => "Không tìm thấy dữ liệu hoặc chức năng này chưa được backend hỗ trợ.",
+            404 => "Không tìm thấy dữ liệu.",
             409 => "Dữ liệu bị trùng hoặc xung đột (ví dụ phòng vừa có người đặt).",
             _ => $"Lỗi máy chủ ({status})."
         };

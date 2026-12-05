@@ -28,13 +28,13 @@ public sealed class VietQrPaymentService(
 
         var invoice = await dbContext.HoaDonPhongs.SingleOrDefaultAsync(
             item => item.Id == invoiceId, cancellationToken)
-            ?? throw new ResourceNotFoundException("Room invoice was not found.");
+            ?? throw new ResourceNotFoundException("Không tìm thấy hóa đơn phòng.");
         if (!await dbContext.DatPhongs.AnyAsync(
             booking => booking.Id == invoice.DatPhongId && booking.KhachHang.TaiKhoanId == accountId,
             cancellationToken))
-            throw new ResourceNotFoundException("Room invoice was not found.");
+            throw new ResourceNotFoundException("Không tìm thấy hóa đơn phòng.");
         if (invoice.TrangThai is not ("DA_PHAT_HANH" or "TT_MOT_PHAN"))
-            throw new InvalidArgumentException("The invoice is not payable in its current state.");
+            throw new InvalidArgumentException("Hóa đơn ở trạng thái hiện tại không thể thanh toán.");
 
         // Không tạo QR khác nếu QR cũ chưa được đối soát; trạng thái hủy cục bộ không hủy QR phía VietQR.
         var pendingOrder = await dbContext.YeuCauThanhToanVietQrs
@@ -45,16 +45,16 @@ public sealed class VietQrPaymentService(
         if (pendingOrder is not null)
         {
             if (pendingOrder.TrangThai != "PENDING")
-                throw new InvalidArgumentException("An existing VietQR order must be reconciled through inquiry before creating another QR.");
+                throw new InvalidArgumentException("Lệnh VietQR hiện có phải được đối soát trước khi tạo mã QR mới.");
             await transaction.CommitAsync(cancellationToken);
             return ToResponse(pendingOrder);
         }
 
         var amount = await GetRemainingBalanceAsync(invoice, cancellationToken);
         if (amount <= 0)
-            throw new InvalidArgumentException("The invoice has no remaining balance.");
+            throw new InvalidArgumentException("Hóa đơn không còn số tiền phải thu.");
         if (amount != decimal.Truncate(amount) || amount > long.MaxValue)
-            throw new InvalidArgumentException("The remaining invoice balance must be a whole VND amount.");
+            throw new InvalidArgumentException("Số tiền còn lại của hóa đơn phải là số đồng chẵn.");
 
         var orderId = Guid.NewGuid().ToString("N");
         var description = $"HD{invoiceId} {orderId}";
@@ -99,12 +99,12 @@ public sealed class VietQrPaymentService(
         var paymentOrder = await dbContext.YeuCauThanhToanVietQrs.SingleOrDefaultAsync(
             order => order.OrderId == orderId && order.TaiKhoanTaoId == accountId,
             cancellationToken)
-            ?? throw new ResourceNotFoundException("VietQR payment order was not found.");
+            ?? throw new ResourceNotFoundException("Không tìm thấy lệnh thanh toán VietQR.");
 
         if (paymentOrder.TrangThai == "PAID")
             return ToResponse(paymentOrder);
         if (paymentOrder.TrangThai == "REFUNDED")
-            throw new InvalidArgumentException("This order requires manual refund reconciliation.");
+            throw new InvalidArgumentException("Lệnh này cần đối soát hoàn tiền bằng tay.");
 
         var inquiry = await vietQrGateway.InquireAsync(paymentOrder.OrderId, cancellationToken);
         if (!string.Equals(inquiry.Code, "00", StringComparison.Ordinal) ||
@@ -112,46 +112,46 @@ public sealed class VietQrPaymentService(
             inquiry.Amount != paymentOrder.SoTien)
         {
             logger.LogWarning("VietQR inquiry did not match local order {OrderId}.", paymentOrder.OrderId);
-            throw new ServiceUnavailableException("VietQR inquiry did not match the stored payment order.");
+            throw new ServiceUnavailableException("Kết quả tra cứu VietQR không khớp lệnh thanh toán đã lưu.");
         }
 
         if (!string.Equals(inquiry.Status, "SUCCESS", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(inquiry.Status, "PAID", StringComparison.OrdinalIgnoreCase))
             return ToResponse(paymentOrder);
         if (string.IsNullOrWhiteSpace(inquiry.TransactionId))
-            throw new ServiceUnavailableException("VietQR reported a successful payment without a transaction ID.");
+            throw new ServiceUnavailableException("VietQR báo thành công nhưng không có mã giao dịch.");
 
         // Đọc lại trạng thái trong transaction để các lần Inquiry đồng thời không ghi nhận trùng.
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
         paymentOrder = await dbContext.YeuCauThanhToanVietQrs.SingleOrDefaultAsync(
             order => order.OrderId == orderId, cancellationToken)
-            ?? throw new ResourceNotFoundException("VietQR payment order was not found.");
+            ?? throw new ResourceNotFoundException("Không tìm thấy lệnh thanh toán VietQR.");
 
         if (paymentOrder.TrangThai == "PAID")
         {
             if (!string.Equals(paymentOrder.MaGiaoDich, inquiry.TransactionId, StringComparison.Ordinal))
-                throw new InvalidArgumentException("The paid order was reported with a different transaction ID.");
+                throw new InvalidArgumentException("Lệnh đã thanh toán được báo về với mã giao dịch khác.");
             await transaction.CommitAsync(cancellationToken);
             return ToResponse(paymentOrder);
         }
         if (paymentOrder.TrangThai == "REFUNDED")
-            throw new InvalidArgumentException("This order requires manual refund reconciliation.");
+            throw new InvalidArgumentException("Lệnh này cần đối soát hoàn tiền bằng tay.");
         if (await dbContext.ThanhToanHoaDonPhongs.AnyAsync(
             payment => payment.CongThanhToan == "VietQR" && payment.MaGiaoDich == inquiry.TransactionId,
             cancellationToken))
-            throw new InvalidArgumentException("This VietQR transaction has already been recorded for another payment order.");
+            throw new InvalidArgumentException("Giao dịch VietQR này đã được ghi cho lệnh thanh toán khác.");
 
         var invoice = await dbContext.HoaDonPhongs.SingleOrDefaultAsync(
             item => item.Id == paymentOrder.HoaDonPhongId, cancellationToken)
-            ?? throw new ResourceNotFoundException("Room invoice was not found.");
+            ?? throw new ResourceNotFoundException("Không tìm thấy hóa đơn phòng.");
         if (invoice.TrangThai is "DA_HUY" or "DA_THANH_TOAN")
-            throw new InvalidArgumentException("The invoice is no longer payable; reconcile the received VietQR payment manually.");
+            throw new InvalidArgumentException("Hóa đơn không còn thanh toán được; hãy đối soát khoản VietQR đã nhận bằng tay.");
 
         var method = await dbContext.PhuongThucThanhToans.SingleOrDefaultAsync(
             item => item.MaPhuongThuc == VietQrPaymentMethodCode && item.TrangThai == "HOAT_DONG",
             cancellationToken)
-            ?? throw new InvalidOperationException("The VIETQR payment method has not been configured in the database.");
+            ?? throw new InvalidOperationException("Chưa cấu hình phương thức thanh toán VietQR trong cơ sở dữ liệu.");
 
         var paid = await dbContext.ThanhToanHoaDonPhongs
             .Where(item => item.HoaDonPhongId == invoice.Id && item.TrangThai == "THANH_CONG")
@@ -160,7 +160,7 @@ public sealed class VietQrPaymentService(
             .Where(item => item.HoaDonPhongId == invoice.Id)
             .SumAsync(item => (decimal?)item.SoTienApDung, cancellationToken) ?? 0;
         if (paid + deposits + paymentOrder.SoTien > invoice.TongTien)
-            throw new InvalidArgumentException("The verified payment exceeds the invoice's remaining balance; reconcile it manually.");
+            throw new InvalidArgumentException("Số tiền đã nhận vượt quá số còn phải thu; hãy đối soát bằng tay.");
 
         var paidAt = DateTime.UtcNow;
         dbContext.ThanhToanHoaDonPhongs.Add(new ThanhToanHoaDonPhong
@@ -196,7 +196,7 @@ public sealed class VietQrPaymentService(
     {
         var normalizedStatus = string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToUpperInvariant();
         if (normalizedStatus is not null && normalizedStatus is not ("PENDING" or "PAID" or "CANCELLED" or "FAILED" or "REFUNDED"))
-            throw new InvalidArgumentException("status must be PENDING, PAID, CANCELLED, FAILED, or REFUNDED.");
+            throw new InvalidArgumentException("Trạng thái phải là PENDING, PAID, CANCELLED, FAILED hoặc REFUNDED.");
 
         var query = dbContext.YeuCauThanhToanVietQrs.AsNoTracking();
         if (normalizedStatus is not null)
@@ -212,10 +212,10 @@ public sealed class VietQrPaymentService(
         CancellationToken cancellationToken)
     {
         if (note?.Length > 1000)
-            throw new InvalidArgumentException("note cannot exceed 1000 characters.");
+            throw new InvalidArgumentException("Ghi chú không được quá 1000 ký tự.");
         var order = await dbContext.YeuCauThanhToanVietQrs.SingleOrDefaultAsync(
             item => item.OrderId == orderId, cancellationToken)
-            ?? throw new ResourceNotFoundException("VietQR payment order was not found.");
+            ?? throw new ResourceNotFoundException("Không tìm thấy lệnh thanh toán VietQR.");
         order.GhiChu = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         order.UpdatedAt = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -230,17 +230,17 @@ public sealed class VietQrPaymentService(
     {
         var normalizedStatus = status.Trim().ToUpperInvariant();
         if (normalizedStatus is not ("PENDING" or "CANCELLED" or "FAILED"))
-            throw new InvalidArgumentException("A manager cannot manually set a payment to PAID or REFUNDED.");
+            throw new InvalidArgumentException("Quản lý không được tự chuyển giao dịch sang ĐÃ THANH TOÁN hoặc ĐÃ HOÀN.");
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
         var order = await dbContext.YeuCauThanhToanVietQrs.SingleOrDefaultAsync(
             item => item.OrderId == orderId, cancellationToken)
-            ?? throw new ResourceNotFoundException("VietQR payment order was not found.");
+            ?? throw new ResourceNotFoundException("Không tìm thấy lệnh thanh toán VietQR.");
         if (order.TrangThai is "PAID" or "REFUNDED")
-            throw new InvalidArgumentException("A paid or refunded order cannot be changed manually.");
+            throw new InvalidArgumentException("Lệnh đã thanh toán hoặc đã hoàn thì không sửa tay được.");
         if (order.TrangThai != "PENDING" && normalizedStatus != order.TrangThai)
-            throw new InvalidArgumentException("Only a pending payment order can be changed manually.");
+            throw new InvalidArgumentException("Chỉ sửa tay được lệnh thanh toán đang chờ.");
 
         order.TrangThai = normalizedStatus;
         order.UpdatedAt = DateTime.UtcNow;

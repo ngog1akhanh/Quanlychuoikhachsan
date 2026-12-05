@@ -1,0 +1,27 @@
+﻿"Đặt phòng & công suất, 01/01/2026 – 06/12/2026"
+
+Chi tiết theo trạng thái
+Trạng thái,Số booking,Giá trị
+Đã xác nhận,14,41600000
+Chờ duyệt hủy,1,1200000
+Đã hủy,132,478264000
+Đã trả phòng,1693,6291599000
+Đang lưu trú,12,85520000
+Hết hạn,4,5800000
+Đang giữ chỗ,8,15842000
+Không đến,41,132960000
+Tổng cộng,1905,7052785000
+
+Công suất
+Chỉ tiêu,Giá trị
+Đêm phòng có khách,4317
+Đêm phòng khả dụng,8160
+Công suất,52.9%
+ADR,1507981
+RevPAR,797789
+
+Yêu cầu hủy trong kỳ
+Trạng thái,Số yêu cầu,Hoàn đã duyệt
+DA_DUYET,129,111503000
+TU_CHOI,1,0
+CHO_DUYET,1,0
