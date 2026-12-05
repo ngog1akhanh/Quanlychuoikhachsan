@@ -182,7 +182,7 @@ public sealed class HotelInfoService
         return result.OrderByDescending(x => x.Priority).ThenBy(x => x.CampaignId).ThenBy(x => x.IsGroup).ToList();
     }
 
-    /// <summary>Các đợt khuyến mãi đang chạy hôm nay – dùng cho thanh thông báo trên web (ưu tiên cao trước).</summary>
+    /// <summary>Các đợt khuyến mãi đang chạy hôm nay – mỗi đợt một trang trong hero trình chiếu ở trang chủ (ưu tiên cao trước).</summary>
     public async Task<IReadOnlyList<CampaignNotice>> GetRunningCampaignsAsync(CancellationToken ct = default)
     {
         if (_api.UseMock) return [];
@@ -202,9 +202,50 @@ public sealed class HotelInfoService
                 if (g.Any(p => (p.Gifts?.Count ?? 0) > 0)) parts.Add("tặng kèm dịch vụ");
                 if (g.Any(p => p.Type == "DON_NHOM")) parts.Add($"ưu đãi đặt từ {g.Where(p => p.Type == "DON_NHOM").Min(p => p.MinRooms ?? 2)} phòng");
                 if (g.Any(p => p.HasVoucher)) parts.Add("có voucher");
-                return (first.Priority, Notice: new CampaignNotice(g.Key, first.Name, string.Join(" · ", parts), g.Max(p => p.To)));
+                var lead = g.OrderByDescending(p => p.Priority).Select(p => p.Description?.Trim()).FirstOrDefault(d => !string.IsNullOrEmpty(d));
+                return (first.Priority, Notice: new CampaignNotice(g.Key, first.Name, string.Join(" · ", parts), g.Max(p => p.To),
+                    lead, CampaignBadge(g.ToList()), CampaignPoints(g.ToList())));
             })
             .OrderByDescending(x => x.Priority).Select(x => x.Notice).ToList();
+    }
+
+    /// <summary>Nhãn lớn của đợt: mức giảm % cao nhất, không có thì mức giảm tiền mỗi đêm, không có nữa thì "Có voucher".</summary>
+    private static string CampaignBadge(List<ApiPromotion> group)
+    {
+        var lines = group.SelectMany(p => p.Lines ?? []).ToList();
+        var percent = lines.Where(l => l.AdjustmentType == "GIAM_%").Select(l => l.Value).DefaultIfEmpty(0).Max();
+        if (percent > 0) return $"Giảm đến {Percent(percent)}";
+        var money = lines.Where(l => l.AdjustmentType != "GIAM_%").Select(l => l.Value).DefaultIfEmpty(0).Max();
+        if (money > 0) return $"−{Fmt.Money(money)} / đêm";
+        return group.Any(p => p.HasVoucher) ? "Có voucher" : "Ưu đãi";
+    }
+
+    /// <summary>Tối đa 4 dòng mô tả các hình thức ưu đãi của đợt (giảm giá, quà tặng, đơn nhóm, voucher).</summary>
+    private static IReadOnlyList<string> CampaignPoints(List<ApiPromotion> group)
+    {
+        static string Discount(ApiPromotion p)
+        {
+            var lines = p.Lines ?? [];
+            var percent = lines.Where(l => l.AdjustmentType == "GIAM_%").Select(l => l.Value).DefaultIfEmpty(0).Max();
+            if (percent > 0) return $"giảm {Percent(percent)}";
+            var money = lines.Select(l => l.Value).DefaultIfEmpty(0).Max();
+            return money > 0 ? $"giảm {Fmt.Money(money)}/đêm" : "";
+        }
+        static string Gifts(ApiPromotion p) => p.Gifts is { Count: > 0 } g ? " + tặng " + string.Join(", ", g) : "";
+
+        var points = new List<string>();
+        foreach (var p in group.Where(p => p.Type != "DON_NHOM").OrderByDescending(p => p.Priority))
+        {
+            var text = (Discount(p) + Gifts(p)).Trim(' ', '+');
+            if (text != "") points.Add("Đặt phòng thường: " + text);
+        }
+        foreach (var p in group.Where(p => p.Type == "DON_NHOM").OrderBy(p => p.MinRooms))
+        {
+            var text = (Discount(p) + Gifts(p)).Trim(' ', '+');
+            points.Add($"Đặt từ {p.MinRooms ?? 2} phòng: " + (text == "" ? "ưu đãi đơn nhóm" : text));
+        }
+        if (group.Any(p => p.HasVoucher)) points.Add("Có voucher giảm thêm – nhập mã khi đặt phòng");
+        return points.Distinct().Take(4).ToList();
     }
 
     private static PromotionItem PromotionFromPricing(ApiPromotion p)

@@ -21,7 +21,7 @@
     {
         <div class="results-head">
             <h2>Chọn hạng phòng</h2>
-            <span class="muted">@Fmt.Date(State.Query.CheckIn) → @Fmt.Date(State.Query.CheckOut) · @State.Query.Nights đêm · @State.Query.Adults người lớn@(State.Query.Children > 0 ? $", {State.Query.Children} trẻ em" : "")</span>
+            @* 05/12: bỏ dòng "ngày → ngày · số đêm · số người" bên phải vì ô tìm kiếm ngay phía trên đã hiện đủ. *@
         </div>
 
         @if (Groups.Count == 0)

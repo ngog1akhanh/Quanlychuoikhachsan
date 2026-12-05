@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Quanlychuoikhachsan.Api.Controllers;
+using Quanlychuoikhachsan.Application.Reports;
 using Quanlychuoikhachsan.Application.Common;
 using Quanlychuoikhachsan.Domain.Entities;
 using Quanlychuoikhachsan.Infrastructure.Auditing;
@@ -38,7 +39,7 @@ public sealed class PurchaseCostAndAuditTests
             Order(5, 1, "DA_XAC_NHAN", inRange.AddDays(-5), 900, 0, 0), // ngoài kỳ – bỏ
             Order(6, 2, "DA_XAC_NHAN", inRange, 50, 0, 0, warehouse: 2)); // kho khác – bỏ khi lọc kho 1
         await s.Db.SaveChangesAsync();
-        var reports = new OperationalReportsController(s.Db);
+        var reports = new OperationalReportsController(new OperationalReportService(s.Db));
 
         var purchases = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await reports.Purchases(date, date, 1, default)).Value);
         Assert.Equal(406m, purchases.GetProperty("Total").GetDecimal());

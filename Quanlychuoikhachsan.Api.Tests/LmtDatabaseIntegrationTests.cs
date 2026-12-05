@@ -117,7 +117,11 @@ public sealed partial class MySqlDatabaseTests
         {
             builder.UseEnvironment(environment);
             builder.UseSetting("ConnectionStrings:HotelManagement", connectionString);
-            builder.UseSetting("Database:ServerVersion", "11.4.13-mariadb");
+            // Lấy phiên bản thật của server đang test (MySQL 8 hoặc MariaDB) thay vì cố định MariaDB: cố định "11.4.13-mariadb"
+            // làm EF sinh câu RETURNING mà MySQL 8 không hỗ trợ. Có thể ép bằng biến môi trường HOTEL_TEST_DB_SERVER_VERSION.
+            builder.UseSetting("Database:ServerVersion",
+                Environment.GetEnvironmentVariable("HOTEL_TEST_DB_SERVER_VERSION")
+                ?? ServerVersion.AutoDetect(connectionString).ToString());
             builder.UseSetting("Jwt:SigningKey", ApiFactory.Key);
             builder.UseSetting("Jwt:Issuer", "test");
             builder.UseSetting("Jwt:Audience", "test");

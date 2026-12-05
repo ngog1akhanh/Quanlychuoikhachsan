@@ -104,7 +104,9 @@ builder.Services.AddAuthorization();
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
-builder.Services.Configure<ApiBehaviorOptions>(options =>
+// 05/12 (KM-10): PostConfigure chạy SAU cấu hình mặc định của AddControllers, nếu dùng Configure (đăng ký trước
+// AddControllers) thì InvalidModelStateResponseFactory bị ghi đè và lỗi validation vẫn ra câu tiếng Anh.
+builder.Services.PostConfigure<ApiBehaviorOptions>(options =>
 {
     // Chuẩn hóa lỗi validation tự động; API thanh toán giữ payment envelope riêng.
     options.InvalidModelStateResponseFactory = context =>
@@ -212,6 +214,8 @@ builder.Services.AddScoped<Quanlychuoikhachsan.Application.Reports.IReportServic
     Quanlychuoikhachsan.Application.Reports.ReportService>();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Reports.IInvoiceStatsService,
     Quanlychuoikhachsan.Application.Reports.InvoiceStatsService>(); // Thống kê hóa đơn theo kỳ / nhân viên / sản phẩm
+builder.Services.AddScoped<Quanlychuoikhachsan.Application.Reports.IOperationalReportService,
+    Quanlychuoikhachsan.Application.Reports.OperationalReportService>(); // Báo cáo vận hành: đặt phòng, dịch vụ, khách, kho, công suất, chi phí nhập
 
 var app = builder.Build();
 

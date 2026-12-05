@@ -33,4 +33,9 @@ public sealed record RoomPromotion(long Id, string Name, string Summary, string 
 }
 
 /// <summary>Thông báo đợt khuyến mãi đang chạy (thanh thông báo trên web).</summary>
-public sealed record CampaignNotice(long Id, string Name, string Text, DateOnly To);
+/// <summary>
+/// Một đợt khuyến mãi đang chạy – mỗi đợt là một trang trong hero trình chiếu ở trang chủ.
+/// Text = tóm tắt ngắn; Lead = mô tả của đợt; Badge = nhãn lớn (vd "Giảm đến 20%"); Points = các hình thức ưu đãi.
+/// </summary>
+public sealed record CampaignNotice(long Id, string Name, string Text, DateOnly To,
+    string? Lead = null, string? Badge = null, IReadOnlyList<string>? Points = null);

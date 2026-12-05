@@ -2041,24 +2041,6 @@ body {
 .promo-gifts { list-style: none; padding: 0; margin: 4px 0 0; font-size: 12px; }
 .promo-missing { color: #b4442f; }
 
-/* ---- Thanh thông báo đợt khuyến mãi ---- */
-.promo-banner { background: linear-gradient(90deg, #1f4535, #2c5e48); color: #fff; font-size: 14px; border-bottom: 1px solid #ffffff1f; }
-.promo-banner-inner { display: flex; align-items: center; gap: 10px; padding-top: 9px; padding-bottom: 9px; flex-wrap: wrap; }
-.promo-banner-icon { font-size: 18px; line-height: 1; }
-.promo-banner-text { flex: 1; min-width: 220px; line-height: 1.45; }
-    .promo-banner-text b { color: #e3f19b; font-weight: 700; }
-    .promo-banner-text small { opacity: .75; white-space: nowrap; }
-.promo-banner-link { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; color: #fff; border: 1px solid #ffffff59; transition: background .15s; }
-    .promo-banner-link:hover { background: #ffffff1f; color: #fff; }
-    .promo-banner-link:last-of-type { background: #e3f19b; color: #1f4535; border-color: #e3f19b; }
-    .promo-banner-link:last-of-type:hover { background: #d6e886; color: #1f4535; }
-.promo-banner-next, .promo-banner-close { appearance: none; background: transparent; color: #fff; border: 1px solid #ffffff59; border-radius: 999px; height: 30px; padding: 0 12px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
-    .promo-banner-next:hover, .promo-banner-close:hover { background: #ffffff1f; }
-.promo-banner-close { border: 0; width: 30px; padding: 0; font-size: 20px; line-height: 1; }
-@media (max-width: 640px) {
-    .promo-banner-inner { gap: 8px; }
-    .promo-banner-text { flex-basis: 100%; }
-}
 
 /* ---- Voucher của tôi ---- */
 .voucher-list { display: grid; gap: 12px; }

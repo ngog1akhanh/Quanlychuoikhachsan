@@ -1,12 +1,22 @@
-<div class="search-box @(Compact ? "search-compact" : "")">
+@* 05/12 (phương án A): số đêm là nhãn nhỏ cạnh "Trả phòng", giờ nhận/trả nằm ngay dưới từng ô ngày;
+   ô ngày luôn hiện dd/MM/yyyy (trình duyệt tiếng Anh tự hiện MM/dd nên phủ một lớp chữ lên ô, bấm vào thì sửa như cũ). *@
+<div class="search-box search-has-hints @(Compact ? "search-compact" : "")">
     <div class="search-grid">
         <div class="form-group">
             <label class="form-label">Nhận phòng</label>
-            <input type="date" class="form-control" min="@Today" value="@Query.CheckIn.ToString("yyyy-MM-dd")" @onchange="OnCheckInChanged" />
+            <div class="date-wrap">
+                <input type="date" class="form-control" aria-label="Ngày nhận phòng" min="@Today" value="@Query.CheckIn.ToString("yyyy-MM-dd")" @onchange="OnCheckInChanged" />
+                <span class="date-display" aria-hidden="true">@Fmt.Date(Query.CheckIn)</span>
+            </div>
+            <small class="field-hint">Từ @HotelInfo.CheckInTime</small>
         </div>
         <div class="form-group">
-            <label class="form-label">Trả phòng</label>
-            <input type="date" class="form-control" min="@Query.CheckIn.AddDays(1).ToString("yyyy-MM-dd")" value="@Query.CheckOut.ToString("yyyy-MM-dd")" @onchange="OnCheckOutChanged" />
+            <label class="form-label label-with-pill">Trả phòng <span class="nights-pill">@Query.Nights đêm</span></label>
+            <div class="date-wrap">
+                <input type="date" class="form-control" aria-label="Ngày trả phòng" min="@Query.CheckIn.AddDays(1).ToString("yyyy-MM-dd")" value="@Query.CheckOut.ToString("yyyy-MM-dd")" @onchange="OnCheckOutChanged" />
+                <span class="date-display" aria-hidden="true">@Fmt.Date(Query.CheckOut)</span>
+            </div>
+            <small class="field-hint">Trước @HotelInfo.CheckOutTime</small>
         </div>
         <div class="form-group">
             <label class="form-label">Người lớn</label>
@@ -29,7 +39,6 @@
     {
         <div class="search-error">@_error</div>
     }
-    <div class="muted small mt-1">@Query.Nights đêm · nhận phòng từ @HotelInfo.CheckInTime, trả phòng trước @HotelInfo.CheckOutTime</div>
 </div>
 
 @code {
