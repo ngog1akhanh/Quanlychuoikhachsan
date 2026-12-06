@@ -19,6 +19,8 @@ public static class ReportStatus
     public const string PaymentSuccess = "THANH_CONG";
     /// <summary>Phiếu cọc đã thanh toán.</summary>
     public const string DepositPaid = "DA_THANH_TOAN";
+    /// <summary>Phiếu hoàn tiền đã hủy (không chi) – không trừ vào cọc giữ.</summary>
+    public const string RefundCancelled = "DA_HUY";
 
     // ---- Đặt phòng / chi tiết đặt phòng ----
     /// <summary>Đặt phòng đã xác nhận, khách chưa đến.</summary>
@@ -27,6 +29,10 @@ public static class ReportStatus
     public const string StayInHouse = "DANG_O";
     /// <summary>Khách đã trả phòng.</summary>
     public const string StayCheckedOut = "DA_TRA";
+    /// <summary>Đặt phòng đã hủy – phần cọc không hoàn là phí hủy (doanh thu).</summary>
+    public const string BookingCancelled = "DA_HUY";
+    /// <summary>Khách không đến – cọc được giữ theo chính sách (doanh thu).</summary>
+    public const string BookingNoShow = "NO_SHOW";
     /// <summary>Yêu cầu hủy đặt phòng đang chờ duyệt.</summary>
     public const string CancellationPending = "CHO_DUYET";
 

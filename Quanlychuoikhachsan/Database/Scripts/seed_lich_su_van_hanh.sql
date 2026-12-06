@@ -169,7 +169,8 @@ FROM chi_tiet_dat_phong ct
 JOIN dat_phong d ON d.id = ct.dat_phong_id
 JOIN _vh_hk_slot sl ON sl.slot = ct.id % 6 AND TIMESTAMPDIFF(MONTH, @ls_base, DATE(ct.tra_phong_luc)) BETWEEN sl.tu AND sl.den
 JOIN nhan_vien hk ON hk.ma_nhan_vien = sl.ma
-WHERE d.ma_dat_phong LIKE 'LS-%' AND ct.trang_thai = 'DA_TRA' AND ct.tra_phong_luc IS NOT NULL;
+WHERE ct.trang_thai = 'DA_TRA' AND ct.tra_phong_luc IS NOT NULL  -- mọi phòng đã trả (LS + demo) đều có công việc dọn
+  AND NOT EXISTS (SELECT 1 FROM cong_viec_buong_phong x WHERE x.dat_phong_id = d.id AND x.phong_id = ct.phong_id AND x.loai_cong_viec = 'DON_CHECKOUT');
 
 -- Kiểm tra định kỳ mỗi tháng và bảo trì (~40 ngày / phòng)
 INSERT IGNORE INTO cong_viec_buong_phong (ma_cong_viec, phong_id, dat_phong_id, loai_cong_viec, nhan_vien_duoc_giao_id, nhan_vien_phan_cong_id,
@@ -225,7 +226,7 @@ JOIN _vh_num n ON n.n < ct.so_nguoi_lon
 JOIN _vh_ten t ON t.stt = (ct.id * 3 + n.n * 7) % 20
 JOIN _vh_ten t2 ON t2.stt = (ct.id * 11 + n.n * 5) % 20
 JOIN _vh_ten t3 ON t3.stt = kh.id % 20
-WHERE d.ma_dat_phong LIKE 'LS-%' AND ct.trang_thai = 'DA_TRA'
+WHERE ct.trang_thai = 'DA_TRA'  -- mọi phòng đã trả (LS + demo) đều có khách lưu trú đại diện
   AND NOT EXISTS (SELECT 1 FROM khach_luu_tru x WHERE x.chi_tiet_dat_phong_id = ct.id);
 INSERT INTO khach_luu_tru (chi_tiet_dat_phong_id, ho_ten, ngay_sinh, gioi_tinh, loai_giay_to, so_giay_to, quoc_tich, la_khach_dai_dien)
 SELECT ct.id, CONCAT(SUBSTRING_INDEX(kh.ho_ten, ' ', 1), ' ', IF((ct.id + n.n) % 2 = 0, 'Gia', 'Bảo'), ' ', IF((ct.id + n.n) % 2 = 0, t.ten_nam, t.ten_nu)),
@@ -237,7 +238,7 @@ JOIN khach_hang kh ON kh.id = d.khach_hang_id
 JOIN _vh_num n ON n.n < ct.so_tre_em
 JOIN _vh_ten t ON t.stt = (ct.id + n.n * 3) % 20
 JOIN _vh_ten t3 ON t3.stt = kh.id % 20
-WHERE d.ma_dat_phong LIKE 'LS-%' AND ct.trang_thai = 'DA_TRA'
+WHERE ct.trang_thai = 'DA_TRA'
   AND NOT EXISTS (SELECT 1 FROM khach_luu_tru x WHERE x.chi_tiet_dat_phong_id = ct.id AND x.loai_giay_to IS NULL);
 
 -- Đổi phòng lúc nhận phòng (~3%): phòng cũ cùng loại gặp sự cố
@@ -479,8 +480,11 @@ INSERT IGNORE INTO phieu_nhap (ma_phieu_nhap, nha_cung_cap_id, kho_id, nhan_vien
 SELECT CONCAT('LS-PN-', DATE_FORMAT(MIN(s.ngay), '%Y%m%d'), '-TAISAN'), (SELECT id FROM nha_cung_cap WHERE ma_nha_cung_cap = 'NCC_DIENMAY'),
        (SELECT id FROM kho WHERE ma_kho = 'KHO_CHINH'), (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV018'), (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV003'),
        MIN(s.ngay), MIN(s.ngay) + INTERVAL 3 HOUR, CONCAT('HĐĐM', DATE_FORMAT(MIN(s.ngay), '%y%m')), DATE(MIN(s.ngay)),
-       SUM(s.so_luong * s.don_gia), ROUND(SUM(s.so_luong * s.don_gia) * 0.03, -3), ROUND(SUM(s.so_luong * s.don_gia) * 0.97 * 0.1, 0),
-       ROUND(SUM(s.so_luong * s.don_gia) * 0.97 * 1.1, 0), 'DA_XAC_NHAN', 'Mua sắm tài sản thay mới hằng năm', MIN(s.ngay), MIN(s.ngay) + INTERVAL 3 HOUR
+       SUM(s.so_luong * s.don_gia), ROUND(SUM(s.so_luong * s.don_gia) * 0.03, -3),
+       ROUND((SUM(s.so_luong * s.don_gia) - ROUND(SUM(s.so_luong * s.don_gia) * 0.03, -3)) * 0.1, 0),
+       -- tổng thanh toán = tiền hàng − chiết khấu + thuế (tính từ đúng các số đã làm tròn ở trên)
+       SUM(s.so_luong * s.don_gia) - ROUND(SUM(s.so_luong * s.don_gia) * 0.03, -3)
+         + ROUND((SUM(s.so_luong * s.don_gia) - ROUND(SUM(s.so_luong * s.don_gia) * 0.03, -3)) * 0.1, 0), 'DA_XAC_NHAN', 'Mua sắm tài sản thay mới hằng năm', MIN(s.ngay), MIN(s.ngay) + INTERVAL 3 HOUR
 FROM _vh_ts s GROUP BY s.n;
 UPDATE _vh_ts s JOIN phieu_nhap p ON p.ma_phieu_nhap = CONCAT('LS-PN-', DATE_FORMAT(s.ngay, '%Y%m%d'), '-TAISAN') SET s.pn_id = p.id WHERE s.id > 0;
 INSERT INTO chi_tiet_phieu_nhap (phieu_nhap_id, danh_muc_hang_hoa_id, so_luong, don_gia_nhap, thanh_tien, ghi_chu)
@@ -541,7 +545,7 @@ INSERT IGNORE INTO vietqr_deposit_order (order_id, booking_id, account_id, amoun
 SELECT CONCAT('VQR-COC-', c.id), d.id, d.tai_khoan_tao_id, c.so_tien, CONCAT('Coc ', d.ma_dat_phong),
        CONCAT('00020101021238570010A000000727012700069704360113LSC', c.id), '', 'PAID', c.ma_giao_dich, c.thoi_gian_coc - INTERVAL 3 MINUTE, c.thoi_gian_coc
 FROM phieu_coc c JOIN dat_phong d ON d.id = c.dat_phong_id
-WHERE c.ma_phieu_coc LIKE 'PC-LS-%' AND c.cong_thanh_toan = 'VIETQR' AND d.tai_khoan_tao_id IS NOT NULL
+WHERE c.ma_phieu_coc LIKE 'PC-LS-%' AND c.cong_thanh_toan = 'VietQR' AND d.tai_khoan_tao_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM vietqr_deposit_order o WHERE o.order_id = CONCAT('VQR-COC-', c.id));
 
 -- 7. THÔNG BÁO + NHẬT KÝ HỆ THỐNG -----------------------------------------------------------------------------

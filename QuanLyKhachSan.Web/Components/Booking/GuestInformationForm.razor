@@ -35,6 +35,10 @@
         }
     </div>
 
+    @if (!string.IsNullOrEmpty(_requiredError))
+    {
+        <div class="alert alert-danger">@_requiredError</div>
+    }
     @if (!string.IsNullOrEmpty(Error))
     {
         <div class="alert alert-danger">@Error</div>
@@ -54,9 +58,17 @@
     [Parameter] public string SubmitText { get; set; } = "Tiếp tục";
 
     private bool _showPolicyError;
+    private string? _requiredError;
 
     private async Task HandleValidSubmit()
     {
+        // S-10: chặn chắc chắn 3 ô bắt buộc (kể cả khi chỉ gõ dấu cách hoặc ô được điền sẵn từ hồ sơ rồi bị xóa).
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(Model.FullName)) missing.Add("họ tên");
+        if (string.IsNullOrWhiteSpace(Model.PhoneNumber)) missing.Add("số điện thoại");
+        if (string.IsNullOrWhiteSpace(Model.Email)) missing.Add("email");
+        _requiredError = missing.Count == 0 ? null : "Vui lòng nhập " + string.Join(", ", missing) + " của người đặt.";
+        if (_requiredError is not null) return;
         if (!Model.AcceptPolicy)
         {
             _showPolicyError = true;

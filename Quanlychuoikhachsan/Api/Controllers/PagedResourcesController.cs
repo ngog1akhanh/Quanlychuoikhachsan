@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Quanlychuoikhachsan.Application.Bookings;
+using Quanlychuoikhachsan.Application.Common;
 using Quanlychuoikhachsan.Infrastructure.Persistence;
 
 namespace Quanlychuoikhachsan.Api.Controllers;
@@ -19,7 +20,11 @@ public sealed class PagedResourcesController(HotelDbContext db) : ApiControllerB
     public async Task<ActionResult<PageResponse<BookingListItem>>> Bookings([FromQuery] PageQuery query, CancellationToken ct)
     {
         var offset = Decode(query.PageToken); var size = Normalize(query.PageSize);
-        var rows = await db.DatPhongs.AsNoTracking().OrderBy(x => x.Id).Where(x => x.Id > offset).Take(size + 1).Select(x => new BookingListItem(x.Id, $"bookings/{x.Id}", x.MaDatPhong, x.TrangThai, x.DuKienNhan, x.DuKienTra, x.TongTienDuKien)).ToListAsync(ct);
+        // S-09: giờ nhận / trả trả về theo giờ Việt Nam (DB lưu UTC) – App hiện đúng 14:00 / 12:00.
+        var rows = (await db.DatPhongs.AsNoTracking().OrderBy(x => x.Id).Where(x => x.Id > offset).Take(size + 1)
+                .Select(x => new { x.Id, x.MaDatPhong, x.TrangThai, x.DuKienNhan, x.DuKienTra, x.TongTienDuKien }).ToListAsync(ct))
+            .Select(x => new BookingListItem(x.Id, $"bookings/{x.Id}", x.MaDatPhong, x.TrangThai, HotelTime.Local(x.DuKienNhan), HotelTime.Local(x.DuKienTra), x.TongTienDuKien))
+            .ToList();
         return OkResponse(new PageResponse<BookingListItem>(rows.Take(size).ToList(), rows.Count > size ? Encode(rows[size - 1].Id) : null));
     }
 
@@ -48,6 +53,6 @@ public sealed class PagedResourcesController(HotelDbContext db) : ApiControllerB
     }
 
     private static int Normalize(int value) => Math.Clamp(value <= 0 ? 20 : value, 1, 100);
-    private static long Decode(string? token) { if (string.IsNullOrWhiteSpace(token)) return 0; try { var text = Encoding.UTF8.GetString(Convert.FromBase64String(token)); return long.TryParse(text, out var id) && id >= 0 ? id : throw new FormatException(); } catch (FormatException) { throw new Application.Common.InvalidArgumentException("page_token is invalid."); } }
+    private static long Decode(string? token) { if (string.IsNullOrWhiteSpace(token)) return 0; try { var text = Encoding.UTF8.GetString(Convert.FromBase64String(token)); return long.TryParse(text, out var id) && id >= 0 ? id : throw new FormatException(); } catch (FormatException) { throw new Application.Common.InvalidArgumentException("Mã trang (page_token) không hợp lệ."); } }
     private static string Encode(long id) => Convert.ToBase64String(Encoding.UTF8.GetBytes(id.ToString()));
 }

@@ -43,7 +43,7 @@ public sealed class CustomersController(HotelDbContext dbContext) : ApiControlle
     public async Task<ActionResult<CustomerResponse>> Get(long id, CancellationToken cancellationToken)
     {
         var customer = await dbContext.KhachHangs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
-            ?? throw new ResourceNotFoundException($"Customer customers/{id} was not found.");
+            ?? throw new ResourceNotFoundException($"Không tìm thấy khách hàng (mã {id}).");
         return OkResponse(AccountService.ToCustomerResponse(customer));
     }
 
@@ -57,7 +57,7 @@ public sealed class CustomersController(HotelDbContext dbContext) : ApiControlle
     {
         var customer = await dbContext.KhachHangs.Include(x => x.TaiKhoan)
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
-            ?? throw new ResourceNotFoundException($"Customer customers/{id} was not found.");
+            ?? throw new ResourceNotFoundException($"Không tìm thấy khách hàng (mã {id}).");
 
         var email = Normalize(request.Email);
         var phone = Normalize(request.PhoneNumber);
@@ -68,7 +68,7 @@ public sealed class CustomersController(HotelDbContext dbContext) : ApiControlle
             var duplicateAccount = await dbContext.TaiKhoans.AnyAsync(x => x.Id != customer.TaiKhoanId &&
                 ((email != null && x.Email == email) || (phone != null && x.SoDienThoai == phone)), cancellationToken);
             if (duplicateCustomer || duplicateAccount)
-                throw new AlreadyExistsException("The email or phone_number is already registered.");
+                throw new AlreadyExistsException("Email hoặc số điện thoại đã được đăng ký.");
         }
 
         if (request.FullName is not null) customer.HoTen = request.FullName.Trim();
@@ -105,7 +105,7 @@ public sealed class CustomersController(HotelDbContext dbContext) : ApiControlle
         }
         catch (Exception exception) when (exception is FormatException or JsonException)
         {
-            throw new InvalidArgumentException("page_token is invalid.");
+            throw new InvalidArgumentException("Mã trang (page_token) không hợp lệ.");
         }
     }
 

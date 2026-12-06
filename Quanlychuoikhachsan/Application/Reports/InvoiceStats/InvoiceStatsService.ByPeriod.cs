@@ -30,10 +30,9 @@ public sealed partial class InvoiceStatsService
             periods.Add(new InvoicePeriodRow(p.Key, p.Label, p.Year, inPeriod.Count, room, service, room + service));
         }
 
-        // B4. Tổng tiền chi = phiếu nhập hàng + phiếu hoàn tiền (cùng cách tính với tab Doanh thu – R-02)
+        // B4. Tổng tiền chi = phiếu nhập hàng (cùng cách tính với tab Doanh thu; hoàn cọc / hoàn tiền là trả lại tiền của khách, không phải chi)
         var purchases = await LoadPurchasesAsync(scope, ct);
-        var refunds = await LoadRefundsAsync(scope, ct);
-        var expense = purchases.Sum(x => x.Amount) + refunds.Sum(x => x.Amount);
+        var expense = purchases.Sum(x => x.Amount);
 
         // B5. Loại phòng có doanh thu cao nhất (cũng áp dụng "so sánh cùng kỳ" – R-03)
         var best = await TopRoomTypeAsync(scope, ct);

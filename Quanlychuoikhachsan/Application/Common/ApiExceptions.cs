@@ -18,10 +18,10 @@ public abstract class ApiException : Exception
 public sealed class InvalidArgumentException(string message, IReadOnlyList<object>? details = null)
     : ApiException(StatusCodes.Status400BadRequest, "INVALID_ARGUMENT", message, details);
 
-public sealed class UnauthenticatedException(string message = "Authentication is required.")
+public sealed class UnauthenticatedException(string message = "Vui lòng đăng nhập.")
     : ApiException(StatusCodes.Status401Unauthorized, "UNAUTHENTICATED", message);
 
-public sealed class PermissionDeniedException(string message = "You do not have permission to perform this operation.")
+public sealed class PermissionDeniedException(string message = "Bạn không có quyền thực hiện thao tác này.")
     : ApiException(StatusCodes.Status403Forbidden, "PERMISSION_DENIED", message);
 
 public sealed class ResourceNotFoundException(string message)

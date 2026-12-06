@@ -28,7 +28,7 @@ public sealed class RoomTypesController(HotelDbContext dbContext) : ApiControlle
     public async Task<ActionResult<RoomTypeResponse>> Get(long id, CancellationToken cancellationToken)
     {
         var type = await dbContext.LoaiPhongs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
-            ?? throw new ResourceNotFoundException($"Room type room-types/{id} was not found.");
+            ?? throw new ResourceNotFoundException($"Không tìm thấy loại phòng (mã {id}).");
         return OkResponse(new RoomTypeResponse(type.Id, type.MaLoaiPhong, type.TenLoaiPhong, type.SoNguoiLonToiDa, type.SoTreEmToiDa, type.GiaCoBanDem, type.TrangThai));
     }
 
@@ -38,9 +38,9 @@ public sealed class RoomTypesController(HotelDbContext dbContext) : ApiControlle
     public async Task<ActionResult<ApiResponse<RoomTypeResponse>>> Create(CreateRoomTypeRequest request, CancellationToken cancellationToken)
     {
         if (request.MaxAdults < 1 || request.MaxChildren < 0 || request.BaseNightlyPrice < 0)
-            throw new InvalidArgumentException("Room capacity and price values are invalid.");
+            throw new InvalidArgumentException("Sức chứa hoặc giá của loại phòng không hợp lệ.");
         if (await dbContext.LoaiPhongs.AnyAsync(x => x.MaLoaiPhong == request.Code, cancellationToken))
-            throw new AlreadyExistsException("The room type code already exists.");
+            throw new AlreadyExistsException("Mã loại phòng đã tồn tại.");
         var type = new LoaiPhong
         {
             MaLoaiPhong = request.Code.Trim(),

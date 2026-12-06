@@ -296,12 +296,15 @@ public sealed class DlgCreateBooking : DialogBase
     {
         if (loadedFor == SelectedCustomerId) return;
         var keep = PromotionId;
+        var codeBefore = VoucherCode;
         await LoadPromotionsAsync();
         var index = 0;
         for (var i = 0; i < promotion.Items.Count; i++)
             if (promotion.Items[i] is Choice<long?> c && c.Value == keep) { index = i; break; }
         promotion.SelectedIndex = index;
-        if (keep is not null) await RecalcAsync();
+        // S-13: đổi khách làm mất voucher trong ví của khách cũ (hoặc mất ưu đãi riêng) → tính lại giá và tiền cọc,
+        // nếu không màn hình vẫn hiện giá đã giảm theo voucher không còn dùng được.
+        if (keep is not null || codeBefore != VoucherCode) await RecalcAsync();
     }
 
     /// <summary>

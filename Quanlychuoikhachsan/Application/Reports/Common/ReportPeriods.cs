@@ -100,7 +100,8 @@ public static class ReportPeriods
         if (!options.IncludeCurrent)
         {
             var currentIndex = all.FindIndex(x => x.Key == Key(today, groupBy));
-            if (currentIndex > 0)
+            // S-07: kỳ hiện tại là kỳ đầu tiên (vd chỉ chọn năm nay, gộp theo năm) cũng phải bỏ (trước đây giữ lại).
+            if (currentIndex >= 0)
             {
                 all = all.Take(currentIndex).ToList();
                 end = HotelTime.ToUtc(PeriodStart(today, groupBy));

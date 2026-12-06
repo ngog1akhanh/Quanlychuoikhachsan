@@ -62,22 +62,22 @@ public sealed class ReviewsController(HotelDbContext db, CurrentActor actor) : C
     public async Task<IActionResult> Create(ReviewRequest r, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        var booking = await db.DatPhongs.SingleOrDefaultAsync(x => x.Id == r.BookingId && x.KhachHang.TaiKhoanId == actor.AccountId, ct) ?? throw new ResourceNotFoundException("Booking was not found.");
-        if (booking.TrangThai != "DA_TRA") throw new InvalidArgumentException("Only completed stays can be reviewed.");
-        if (await db.Set<DanhGia>().AnyAsync(x => x.DatPhongId == booking.Id, ct)) throw new AlreadyExistsException("This booking already has a review.");
+        var booking = await db.DatPhongs.SingleOrDefaultAsync(x => x.Id == r.BookingId && x.KhachHang.TaiKhoanId == actor.AccountId, ct) ?? throw new ResourceNotFoundException("Không tìm thấy booking.");
+        if (booking.TrangThai != "DA_TRA") throw new InvalidArgumentException("Chỉ đánh giá được sau khi đã trả phòng.");
+        if (await db.Set<DanhGia>().AnyAsync(x => x.DatPhongId == booking.Id, ct)) throw new AlreadyExistsException("Booking này đã có đánh giá.");
         var row = new DanhGia { MaDanhGia = $"DG{Guid.NewGuid():N}", DatPhongId = booking.Id, KhachHangId = booking.KhachHangId, DiemTong = r.Rating, DiemPhong = r.RoomRating, DiemDichVu = r.ServiceRating, NoiDung = r.Content, NgayDanhGia = DateTime.UtcNow, TrangThai = "HIEN_THI" };
         db.Add(row); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return Created($"/v1/reviews/{row.Id}", row);
     }
     [HttpPut("{id:long}/reply"), RequirePermission("REVIEW_MANAGE")]
     public async Task<IActionResult> Reply(long id, ReviewReplyRequest r, CancellationToken ct)
     {
-        var x = await db.Set<DanhGia>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Review was not found.");
+        var x = await db.Set<DanhGia>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy đánh giá.");
         x.PhanHoiKhachSan = r.Reply; x.NhanVienPhanHoiId = await actor.EmployeeIdAsync(ct); x.NgayPhanHoi = DateTime.UtcNow; await db.SaveChangesAsync(ct); return Ok(x);
     }
     [HttpPatch("{id:long}/status"), RequirePermission("REVIEW_MANAGE")]
     public async Task<IActionResult> Visibility(long id, StatusRequest r, CancellationToken ct)
     {
-        Input.OneOf(r.Status, "HIEN_THI", "AN"); var x = await db.Set<DanhGia>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Review was not found.");
+        Input.OneOf(r.Status, "HIEN_THI", "AN"); var x = await db.Set<DanhGia>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy đánh giá.");
         x.TrangThai = r.Status; await db.SaveChangesAsync(ct); return Ok(x);
     }
 }

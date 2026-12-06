@@ -39,6 +39,18 @@ public static class PromotionRules
     /// <summary>Booking ở các trạng thái này không tính là đã dùng khuyến mãi (trả lại lượt / voucher tặng dùng lại được).</summary>
     public static readonly string[] ReleasedBookingStatuses = ["DA_HUY", "HET_HAN", "NO_SHOW"];
 
+    /// <summary>
+    /// Trạng thái HIỂN THỊ của voucher tặng: DA_THU_HOI / DA_DUNG / HET_HAN / CHUA_DUNG.
+    /// Cột voucher_tang.trang_thai chỉ lưu trạng thái quản lý (HOAT_DONG / DA_THU_HOI); "đã dùng" và "hết hạn" luôn tính lại
+    /// từ booking đang dùng voucher và hạn dùng, nên booking bị hủy / hết hạn giữ chỗ / không đến thì voucher tự rảnh lại.
+    /// </summary>
+    public static string GiftDisplayStatus(string giftStatus, DateOnly expiresOn, string? usedBookingStatus, DateOnly today)
+    {
+        if (giftStatus == "DA_THU_HOI") return "DA_THU_HOI";
+        if (usedBookingStatus is not null && !ReleasedBookingStatuses.Contains(usedBookingStatus)) return "DA_DUNG";
+        return expiresOn < today ? "HET_HAN" : "CHUA_DUNG";
+    }
+
     public const string PublicScope = "CONG_KHAI";
     public const string InternalScope = "NOI_BO";
     public static readonly string[] Scopes = [PublicScope, InternalScope];

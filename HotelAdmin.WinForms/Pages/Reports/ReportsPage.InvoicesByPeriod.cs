@@ -42,10 +42,14 @@ public sealed partial class ReportsPage
             var scope = f.Scope(labels);
             total.Value = AppTheme.Money(J.Dec(data, "total"));
             total.Note = scope;
+            total.Detail = J.MoneyVnd(J.Dec(data, "total"));
             rooms.Value = AppTheme.Money(J.Dec(data, "room_total"));
+            rooms.Detail = J.MoneyVnd(J.Dec(data, "room_total"));
             services.Value = AppTheme.Money(J.Dec(data, "service_total"));
+            services.Detail = J.MoneyVnd(J.Dec(data, "service_total"));
             expense.Value = AppTheme.Money(J.Dec(data, "expense_total"));
-            expense.Note = "Nhập hàng + hoàn tiền cho khách";
+            expense.Note = "Tiền nhập hàng";
+            expense.Detail = $"{J.MoneyVnd(J.Dec(data, "expense_total"))}\nHoàn tiền cho khách không tính là chi";
             topType.Value = J.StrOrNull(data, "top_room_type") ?? "—";
             topType.Note = J.StrOrNull(data, "top_room_type") is null ? "" : AppTheme.Money(J.Dec(data, "top_room_type_revenue"));
             count.Value = J.Int(data, "invoice_count").ToString("#,0");

@@ -24,7 +24,7 @@ public sealed class DepositPaymentsController(DepositPaymentService service, Hot
     [HttpPost("deposit-payments/{orderId}:simulate-paid")]
     public async Task<IActionResult> SimulatePaid(string orderId, CancellationToken ct)
     {
-        if (!env.IsDevelopment()) throw new ResourceNotFoundException("Simulated payment is not available.");
+        if (!env.IsDevelopment()) throw new ResourceNotFoundException("Không dùng được thanh toán giả lập.");
         return Ok(await service.ViewAsync(await service.SimulatePaidAsync(orderId, ct), ct));
     }
 

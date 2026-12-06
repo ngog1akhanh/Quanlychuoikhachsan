@@ -76,8 +76,9 @@ public sealed class BookingDetailView : Panel
 
         if (s.Status is "HOLD" or "CHO_COC" && !d.CanConfirmDeposit && !string.IsNullOrWhiteSpace(d.DepositBlockedReason))
             flow.Controls.Add(Banner(d.DepositBlockedReason!, AppTheme.WarningBg, AppTheme.WarningFg));
+        // S-03: API đã trả giờ Việt Nam nên hiện thẳng, không ToLocalTime() nữa (trước bị cộng thêm 7 giờ).
         else if (d.HoldExpiresAt is { } hold && s.Status is "HOLD" or "CHO_COC")
-            flow.Controls.Add(Banner($"Đang giữ chỗ chờ cọc đến {hold.ToLocalTime():dd/MM HH:mm}. Quá hạn, phòng có thể bị người khác đặt.", AppTheme.WarningBg, AppTheme.WarningFg));
+            flow.Controls.Add(Banner($"Đang giữ chỗ chờ cọc đến {hold:dd/MM HH:mm}. Quá hạn, phòng có thể bị người khác đặt.", AppTheme.WarningBg, AppTheme.WarningFg));
         if (s.Status == "CHO_DUYET_HUY")
             flow.Controls.Add(Banner("Booking đang chờ quản lý duyệt yêu cầu hủy.", AppTheme.WarningBg, AppTheme.WarningFg));
         if (!string.IsNullOrWhiteSpace(d.SpecialRequest))

@@ -1,8 +1,8 @@
 -- ============================================================
 -- HOTEL MANAGEMENT DATABASE - BASED ON LATEST REQUIREMENTS
 -- MySQL 8.x / MariaDB 10.4+
--- IMPORTANT: No promotion/coupon module. Seasonal/holiday/weekend
--- price changes are handled only by CHINH_SACH_GIA.
+-- Giá theo mùa / lễ / cuối tuần: CHINH_SACH_GIA. Khuyến mãi (đợt, ưu đãi, voucher, quà tặng,
+-- đơn nhóm) thêm ở add_promotions.sql, add_promotion_campaigns.sql, add_promotion_scope.sql.
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS hotel_management
@@ -1135,39 +1135,7 @@ GROUP BY
     lh.danh_muc_hang_hoa_id, h.ma_hang, h.ten_hang,
     lh.ngay_san_xuat, lh.han_su_dung;
 
-CREATE OR REPLACE VIEW vw_hang_sap_het_han AS
-SELECT
-    lh.id AS lo_hang_id,
-    lh.ma_lo,
-    h.ma_hang,
-    h.ten_hang,
-    k.ma_kho,
-    lh.han_su_dung,
-    DATEDIFF(lh.han_su_dung, CURDATE()) AS so_ngay_con_lai,
-    tk.so_luong_con
-FROM lo_hang lh
-JOIN danh_muc_hang_hoa h ON h.id = lh.danh_muc_hang_hoa_id
-JOIN kho k ON k.id = lh.kho_id
-JOIN vw_ton_kho_theo_lo tk ON tk.lo_hang_id = lh.id
-WHERE lh.han_su_dung IS NOT NULL
-  AND tk.so_luong_con > 0
-  AND DATEDIFF(lh.han_su_dung, CURDATE()) <= 7;
-
-CREATE OR REPLACE VIEW vw_cong_no_hoa_don_phong AS
-SELECT hd.id hoa_don_phong_id, hd.ma_hoa_don, hd.dat_phong_id, hd.tong_tien,
-       COALESCE(c.tien_coc_ap_dung,0) tien_coc_ap_dung,
-       COALESCE(t.tien_da_thanh_toan,0) tien_da_thanh_toan,
-       GREATEST(hd.tong_tien-COALESCE(c.tien_coc_ap_dung,0)-COALESCE(t.tien_da_thanh_toan,0),0) con_phai_thu
-FROM hoa_don_phong hd
-LEFT JOIN (SELECT hoa_don_phong_id,SUM(so_tien_ap_dung) tien_coc_ap_dung FROM ap_dung_coc_hoa_don GROUP BY hoa_don_phong_id) c ON c.hoa_don_phong_id=hd.id
-LEFT JOIN (SELECT hoa_don_phong_id,SUM(so_tien) tien_da_thanh_toan FROM thanh_toan_hoa_don_phong WHERE trang_thai='THANH_CONG' GROUP BY hoa_don_phong_id) t ON t.hoa_don_phong_id=hd.id;
-
-CREATE OR REPLACE VIEW vw_cong_no_hoa_don_dich_vu AS
-SELECT hd.id hoa_don_dich_vu_id, hd.ma_hoa_don, hd.dat_phong_id, hd.tong_tien,
-       COALESCE(t.tien_da_thanh_toan,0) tien_da_thanh_toan,
-       GREATEST(hd.tong_tien-COALESCE(t.tien_da_thanh_toan,0),0) con_phai_thu
-FROM hoa_don_dich_vu hd
-LEFT JOIN (SELECT hoa_don_dich_vu_id,SUM(so_tien) tien_da_thanh_toan FROM thanh_toan_dich_vu WHERE trang_thai='THANH_CONG' GROUP BY hoa_don_dich_vu_id) t ON t.hoa_don_dich_vu_id=hd.id;
+-- vw_hang_sap_het_han, vw_cong_no_hoa_don_phong, vw_cong_no_hoa_don_dich_vu: định nghĩa trong add_operational_api_support.sql.
 
 
 -- STARTER MASTER DATA CHO KHO -------------------------------------------------
@@ -1198,7 +1166,7 @@ INSERT IGNORE INTO kho (ma_kho, ten_kho, loai_kho, vi_tri) VALUES
 
 -- Critical rule: KHOA_LICH_PHONG.UNIQUE(phong_id, ngay_luu_tru) prevents two
 -- bookings from occupying the same physical room on the same stay date.
--- There is intentionally NO KHUYEN_MAI / MA_KHUYEN_MAI table. Seasonal/holiday
--- pricing is represented only by CHINH_SACH_GIA and snapshotted in GIA_DEM_DAT_PHONG.
+-- Giá từng đêm (kể cả phần giảm của khuyến mãi) được chốt vào GIA_DEM_DAT_PHONG lúc đặt;
+-- khuyến mãi dùng CHINH_SACH_GIA + DOT_KHUYEN_MAI (xem các file add_promotion*.sql).
 -- Food, drinks, supplies, linen and assets share DANH_MUC_HANG_HOA. Food/drinks may
 -- use LO_HANG for expiry tracking; individually managed assets use TAI_SAN_CA_THE.

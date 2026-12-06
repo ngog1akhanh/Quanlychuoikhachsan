@@ -50,7 +50,7 @@ public sealed class NotificationsController(HotelDbContext db, CurrentActor acto
     public async Task<IActionResult> MarkRead(long id, CancellationToken ct)
     {
         var rows = await db.Set<ThongBaoTaiKhoan>().Where(x => x.ThongBaoId == id && x.TaiKhoanId == actor.AccountId).ToListAsync(ct);
-        if (rows.Count == 0) throw new ResourceNotFoundException("Notification was not found.");
+        if (rows.Count == 0) throw new ResourceNotFoundException("Không tìm thấy thông báo.");
         foreach (var x in rows) { x.DaDoc = true; x.DaDocLuc ??= DateTime.UtcNow; } await db.SaveChangesAsync(ct); return NoContent();
     }
 
@@ -93,7 +93,7 @@ public sealed class NotificationsController(HotelDbContext db, CurrentActor acto
     {
         var accountIds = (r.AccountIds ?? []).Distinct().ToArray();
         if (accountIds.Length > 0 && await db.TaiKhoans.CountAsync(x => accountIds.Contains(x.Id) && x.TrangThai == "HOAT_DONG", ct) != accountIds.Length)
-            throw new InvalidArgumentException("One or more active recipients were not found.");
+            throw new InvalidArgumentException("Có người nhận không tồn tại hoặc đã bị khóa.");
         var recipients = accountIds.ToList();
         var roleIds = (r.RoleIds ?? []).Distinct().ToArray();
         if (roleIds.Length > 0)

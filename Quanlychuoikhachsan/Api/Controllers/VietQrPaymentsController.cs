@@ -43,7 +43,7 @@ public sealed class VietQrPaymentsController(IVietQrPaymentService paymentServic
     {
         var value = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         if (!long.TryParse(value, out var accountId))
-            throw new UnauthenticatedException("The authenticated token does not contain a valid account id.");
+            throw new UnauthenticatedException("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.");
         return accountId;
     }
 }

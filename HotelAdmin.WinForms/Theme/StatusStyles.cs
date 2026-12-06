@@ -15,6 +15,7 @@ public static class StatusStyles
         ["CHO_DUYET_HUY"] = new("Chờ duyệt hủy", AppTheme.WarningBg, AppTheme.WarningFg),
         ["DA_HUY"] = new("Đã hủy", AppTheme.DangerBg, AppTheme.DangerFg),
         ["NO_SHOW"] = new("Không đến", AppTheme.DangerBg, AppTheme.DangerFg),
+        ["HET_HAN"] = new("Hết hạn giữ chỗ", AppTheme.NeutralBg, AppTheme.NeutralFg),
     };
 
     private static readonly Dictionary<string, StatusStyle> Room = new(StringComparer.OrdinalIgnoreCase)

@@ -142,6 +142,8 @@ public sealed class SimpleXlsx
         }
         var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" " +
             "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
+        // S-08: bật "Fit to page" – thiếu dòng này thì Excel bỏ qua fitToWidth ở pageSetup, bảng rộng bị in ra nhiều trang.
+        sb.Append("<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>");
         sb.Append("<sheetViews><sheetView workbookViewId=\"0\" showGridLines=\"0\">");
         if (sheet.FreezeRow > 0)
             sb.Append($"<pane ySplit=\"{sheet.FreezeRow}\" topLeftCell=\"A{sheet.FreezeRow + 1}\" activePane=\"bottomLeft\" state=\"frozen\"/>");

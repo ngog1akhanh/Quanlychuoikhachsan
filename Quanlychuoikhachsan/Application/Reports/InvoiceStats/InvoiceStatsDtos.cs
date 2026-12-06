@@ -13,7 +13,7 @@ public sealed record InvoicePeriodRow(
     int InvoiceCount, decimal RoomTotal, decimal ServiceTotal, decimal Total);
 
 /// <summary>Kết quả thống kê hóa đơn theo kỳ.</summary>
-/// <param name="ExpenseTotal">Tổng tiền CHI = phiếu nhập hàng đã xác nhận + phiếu hoàn tiền đã chi (khớp tab Doanh thu).</param>
+/// <param name="ExpenseTotal">Tổng tiền CHI = phiếu nhập hàng đã xác nhận (khớp tab Doanh thu; tiền hoàn cho khách không phải chi phí).</param>
 /// <param name="TopRoomType">Loại phòng có doanh thu cao nhất trong cùng khoảng thời gian.</param>
 public sealed record InvoicePeriodStats(
     string GroupBy, int FromYear, int ToYear,
@@ -60,15 +60,19 @@ public sealed record ProductStats(
 //  - Thu: tổng tiền hóa đơn phòng + hóa đơn dịch vụ đã lập (giống "HĐ theo thời gian").
 //  - Chi: phiếu nhập hàng đã xác nhận (theo ngày xác nhận) + phiếu hoàn tiền đã chi cho khách (THANH_CONG, theo thời gian hoàn).
 
-/// <summary>Doanh thu – chi của một kỳ. Profit = Revenue − Expense.</summary>
+/// <summary>
+/// Doanh thu – chi của một kỳ. Revenue = phòng + dịch vụ + RetainedDeposit (phí hủy / cọc giữ); Expense = PurchaseExpense;
+/// Profit = Revenue − Expense; Collected = thanh toán + DepositsReceived − RefundExpense (RefundExpense: tiền hoàn cho khách, chỉ tham khảo).
+/// </summary>
 public sealed record RevenuePeriodRow(
     string Period, string Label, int Year,
     decimal RoomRevenue, decimal ServiceRevenue, decimal Revenue, decimal Collected,
-    decimal PurchaseExpense, decimal RefundExpense, decimal Expense, decimal Profit);
+    decimal PurchaseExpense, decimal RefundExpense, decimal Expense, decimal Profit,
+    decimal RetainedDeposit = 0, decimal DepositsReceived = 0);
 
 /// <summary>Kết quả thống kê doanh thu – chi.</summary>
 public sealed record RevenueStats(
     string GroupBy, int FromYear, int ToYear, int Months,
     decimal RoomRevenue, decimal ServiceRevenue, decimal Revenue, decimal Collected,
     decimal PurchaseExpense, int PurchaseCount, decimal RefundExpense, int RefundCount, decimal Expense, decimal Profit,
-    IReadOnlyList<RevenuePeriodRow> Periods);
+    IReadOnlyList<RevenuePeriodRow> Periods, decimal RetainedDeposit = 0, decimal DepositsReceived = 0);

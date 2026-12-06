@@ -17,8 +17,8 @@ SET SQL_BIG_SELECTS = 1;
 -- ============================================================
 -- HOTEL MANAGEMENT DATABASE - BASED ON LATEST REQUIREMENTS
 -- MySQL 8.x / MariaDB 10.4+
--- IMPORTANT: No promotion/coupon module. Seasonal/holiday/weekend
--- price changes are handled only by CHINH_SACH_GIA.
+-- Giá theo mùa / lễ / cuối tuần: CHINH_SACH_GIA. Khuyến mãi (đợt, ưu đãi, voucher, quà tặng,
+-- đơn nhóm) thêm ở add_promotions.sql, add_promotion_campaigns.sql, add_promotion_scope.sql.
 -- ============================================================
 
 
@@ -1147,39 +1147,7 @@ GROUP BY
     lh.danh_muc_hang_hoa_id, h.ma_hang, h.ten_hang,
     lh.ngay_san_xuat, lh.han_su_dung;
 
-CREATE OR REPLACE VIEW vw_hang_sap_het_han AS
-SELECT
-    lh.id AS lo_hang_id,
-    lh.ma_lo,
-    h.ma_hang,
-    h.ten_hang,
-    k.ma_kho,
-    lh.han_su_dung,
-    DATEDIFF(lh.han_su_dung, CURDATE()) AS so_ngay_con_lai,
-    tk.so_luong_con
-FROM lo_hang lh
-JOIN danh_muc_hang_hoa h ON h.id = lh.danh_muc_hang_hoa_id
-JOIN kho k ON k.id = lh.kho_id
-JOIN vw_ton_kho_theo_lo tk ON tk.lo_hang_id = lh.id
-WHERE lh.han_su_dung IS NOT NULL
-  AND tk.so_luong_con > 0
-  AND DATEDIFF(lh.han_su_dung, CURDATE()) <= 7;
-
-CREATE OR REPLACE VIEW vw_cong_no_hoa_don_phong AS
-SELECT hd.id hoa_don_phong_id, hd.ma_hoa_don, hd.dat_phong_id, hd.tong_tien,
-       COALESCE(c.tien_coc_ap_dung,0) tien_coc_ap_dung,
-       COALESCE(t.tien_da_thanh_toan,0) tien_da_thanh_toan,
-       GREATEST(hd.tong_tien-COALESCE(c.tien_coc_ap_dung,0)-COALESCE(t.tien_da_thanh_toan,0),0) con_phai_thu
-FROM hoa_don_phong hd
-LEFT JOIN (SELECT hoa_don_phong_id,SUM(so_tien_ap_dung) tien_coc_ap_dung FROM ap_dung_coc_hoa_don GROUP BY hoa_don_phong_id) c ON c.hoa_don_phong_id=hd.id
-LEFT JOIN (SELECT hoa_don_phong_id,SUM(so_tien) tien_da_thanh_toan FROM thanh_toan_hoa_don_phong WHERE trang_thai='THANH_CONG' GROUP BY hoa_don_phong_id) t ON t.hoa_don_phong_id=hd.id;
-
-CREATE OR REPLACE VIEW vw_cong_no_hoa_don_dich_vu AS
-SELECT hd.id hoa_don_dich_vu_id, hd.ma_hoa_don, hd.dat_phong_id, hd.tong_tien,
-       COALESCE(t.tien_da_thanh_toan,0) tien_da_thanh_toan,
-       GREATEST(hd.tong_tien-COALESCE(t.tien_da_thanh_toan,0),0) con_phai_thu
-FROM hoa_don_dich_vu hd
-LEFT JOIN (SELECT hoa_don_dich_vu_id,SUM(so_tien) tien_da_thanh_toan FROM thanh_toan_dich_vu WHERE trang_thai='THANH_CONG' GROUP BY hoa_don_dich_vu_id) t ON t.hoa_don_dich_vu_id=hd.id;
+-- vw_hang_sap_het_han, vw_cong_no_hoa_don_phong, vw_cong_no_hoa_don_dich_vu: định nghĩa trong add_operational_api_support.sql.
 
 
 -- STARTER MASTER DATA CHO KHO -------------------------------------------------
@@ -1210,8 +1178,8 @@ INSERT IGNORE INTO kho (ma_kho, ten_kho, loai_kho, vi_tri) VALUES
 
 -- Critical rule: KHOA_LICH_PHONG.UNIQUE(phong_id, ngay_luu_tru) prevents two
 -- bookings from occupying the same physical room on the same stay date.
--- There is intentionally NO KHUYEN_MAI / MA_KHUYEN_MAI table. Seasonal/holiday
--- pricing is represented only by CHINH_SACH_GIA and snapshotted in GIA_DEM_DAT_PHONG.
+-- Giá từng đêm (kể cả phần giảm của khuyến mãi) được chốt vào GIA_DEM_DAT_PHONG lúc đặt;
+-- khuyến mãi dùng CHINH_SACH_GIA + DOT_KHUYEN_MAI (xem các file add_promotion*.sql).
 -- Food, drinks, supplies, linen and assets share DANH_MUC_HANG_HOA. Food/drinks may
 -- use LO_HANG for expiry tracking; individually managed assets use TAI_SAN_CA_THE.
 
@@ -1248,30 +1216,7 @@ INSERT INTO phuong_thuc_thanh_toan (ma_phuong_thuc, ten_phuong_thuc, trang_thai)
 VALUES ('VIETQR', 'VietQR', 'HOAT_DONG')
 ON DUPLICATE KEY UPDATE ten_phuong_thuc = VALUES(ten_phuong_thuc);
 
--- Khai báo quyền VietQR trước khi liên kết các quyền theo vai trò.
-INSERT INTO quyen (ma_quyen, ten_quyen, nhom_quyen, mo_ta)
-VALUES
-  ('VIETQR_PAYMENT_READ', 'Xem yêu cầu thanh toán VietQR', 'PAYMENT', 'Xem danh sách yêu cầu thanh toán VietQR.'),
-  ('VIETQR_PAYMENT_NOTE_WRITE', 'Cập nhật ghi chú VietQR', 'PAYMENT', 'Cập nhật ghi chú của yêu cầu VietQR.'),
-  ('VIETQR_PAYMENT_STATUS_WRITE', 'Cập nhật trạng thái VietQR', 'PAYMENT', 'Quản lý trạng thái không được xác nhận PAID thủ công.')
-ON DUPLICATE KEY UPDATE ten_quyen = VALUES(ten_quyen), nhom_quyen = VALUES(nhom_quyen), mo_ta = VALUES(mo_ta);
-
--- ADMIN được quản lý trạng thái; MANAGER chỉ đọc và sửa ghi chú.
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT roles.id, permissions.id
-FROM vai_tro roles
-JOIN quyen permissions ON permissions.ma_quyen IN (
-  'VIETQR_PAYMENT_READ', 'VIETQR_PAYMENT_NOTE_WRITE', 'VIETQR_PAYMENT_STATUS_WRITE'
-)
-WHERE roles.ma_vai_tro = 'ADMIN';
-
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT roles.id, permissions.id
-FROM vai_tro roles
-JOIN quyen permissions ON permissions.ma_quyen IN (
-  'VIETQR_PAYMENT_READ', 'VIETQR_PAYMENT_NOTE_WRITE'
-)
-WHERE roles.ma_vai_tro = 'MANAGER';
+-- Quyền VietQR (VIETQR_PAYMENT_*) được khai báo và gán cho vai trò trong seed_api_permissions.sql.
 
 -- SOURCE: add_operational_api_support.sql
 -- Chạy sau schema chính và add_vietqr_payment_order.sql. Không sửa dữ liệu kho hiện hữu.
@@ -1486,6 +1431,9 @@ CREATE TABLE IF NOT EXISTS voucher_tang (
   han_dung DATE NOT NULL,
   tai_khoan_tang_id BIGINT NULL,
   dat_phong_su_dung_id BIGINT NULL,
+  -- Trạng thái QUẢN LÝ: HOAT_DONG / DA_THU_HOI (nhân viên thu hồi). Trạng thái hiển thị Chưa dùng / Đã dùng / Hết hạn
+  -- KHÔNG lưu ở đây mà tính khi đọc (PromotionRules.GiftDisplayStatus) từ han_dung và booking đang dùng
+  -- (booking bị hủy / hết hạn giữ chỗ / không đến thì voucher tự rảnh lại, không cần cập nhật cột này).
   trang_thai VARCHAR(20) NOT NULL DEFAULT 'HOAT_DONG',
   UNIQUE KEY uq_vt_ma (ma_voucher),
   FOREIGN KEY (chinh_sach_gia_id) REFERENCES chinh_sach_gia(id) ON DELETE RESTRICT,
@@ -1621,51 +1569,52 @@ PREPARE vt_stmt FROM @vt_sql; EXECUTE vt_stmt; DEALLOCATE PREPARE vt_stmt;
 
 -- SOURCE: seed_api_permissions.sql
 -- Chạy trên database hotel_management sau schema chính. Có thể chạy lại.
+-- Sinh bởi scripts/generate_api_permissions.py – sửa script rồi sinh lại, không sửa tay.
 -- Không tạo tài khoản hoặc mật khẩu mặc định. Gán tài khoản đầu tiên vào ADMIN bằng quy trình quản trị hiện có.
 START TRANSACTION;
 INSERT INTO quyen (ma_quyen, ten_quyen, nhom_quyen) VALUES
-  ('ACCOUNT_MANAGE', 'ACCOUNT_MANAGE', 'ACCOUNT'),
-  ('ASSET_WRITE', 'ASSET_WRITE', 'ASSET'),
-  ('AUDIT_READ', 'AUDIT_READ', 'AUDIT'),
-  ('BILLING_PAYMENT_WRITE', 'BILLING_PAYMENT_WRITE', 'BILLING'),
-  ('BILLING_READ', 'BILLING_READ', 'BILLING'),
-  ('BILLING_WRITE', 'BILLING_WRITE', 'BILLING'),
-  ('BOOKING_READ', 'BOOKING_READ', 'BOOKING'),
-  ('BOOKING_WRITE', 'BOOKING_WRITE', 'BOOKING'),
-  ('CANCELLATION_APPROVE', 'CANCELLATION_APPROVE', 'CANCELLATION'),
-  ('CUSTOMER_READ', 'CUSTOMER_READ', 'CUSTOMER'),
-  ('CUSTOMER_WRITE', 'CUSTOMER_WRITE', 'CUSTOMER'),
-  ('HOTEL_WRITE', 'HOTEL_WRITE', 'HOTEL'),
-  ('HOUSEKEEPING_ASSIGN', 'HOUSEKEEPING_ASSIGN', 'HOUSEKEEPING'),
-  ('HOUSEKEEPING_READ', 'HOUSEKEEPING_READ', 'HOUSEKEEPING'),
-  ('HOUSEKEEPING_WRITE', 'HOUSEKEEPING_WRITE', 'HOUSEKEEPING'),
-  ('INVENTORY_READ', 'INVENTORY_READ', 'INVENTORY'),
-  ('INVENTORY_WRITE', 'INVENTORY_WRITE', 'INVENTORY'),
-  ('NOTIFICATION_WRITE', 'NOTIFICATION_WRITE', 'NOTIFICATION'),
-  ('PRICING_WRITE', 'PRICING_WRITE', 'PRICING'),
-  ('PURCHASE_CONFIRM', 'PURCHASE_CONFIRM', 'PURCHASE'),
-  ('PURCHASE_WRITE', 'PURCHASE_WRITE', 'PURCHASE'),
-  ('REFUND_CONFIRM', 'REFUND_CONFIRM', 'REFUND'),
-  ('REFUND_WRITE', 'REFUND_WRITE', 'REFUND'),
-  ('REPORT_READ', 'REPORT_READ', 'REPORT'),
-  ('REVIEW_MANAGE', 'REVIEW_MANAGE', 'REVIEW'),
-  ('ROLE_READ', 'ROLE_READ', 'ROLE'),
-  ('ROLE_WRITE', 'ROLE_WRITE', 'ROLE'),
-  ('ROOM_READ', 'ROOM_READ', 'ROOM'),
-  ('ROOM_TYPE_READ', 'ROOM_TYPE_READ', 'ROOM'),
-  ('ROOM_TYPE_WRITE', 'ROOM_TYPE_WRITE', 'ROOM'),
-  ('ROOM_WRITE', 'ROOM_WRITE', 'ROOM'),
-  ('SERVICE_CATALOG_WRITE', 'SERVICE_CATALOG_WRITE', 'SERVICE'),
-  ('SERVICE_READ', 'SERVICE_READ', 'SERVICE'),
-  ('SERVICE_WRITE', 'SERVICE_WRITE', 'SERVICE'),
-  ('STAFF_READ', 'STAFF_READ', 'STAFF'),
-  ('STAFF_WRITE', 'STAFF_WRITE', 'STAFF'),
-  ('STOCK_ADJUST', 'STOCK_ADJUST', 'STOCK'),
-  ('STOCK_ISSUE_CONFIRM', 'STOCK_ISSUE_CONFIRM', 'STOCK'),
-  ('STOCK_ISSUE_WRITE', 'STOCK_ISSUE_WRITE', 'STOCK'),
-  ('VIETQR_PAYMENT_NOTE_WRITE', 'VIETQR_PAYMENT_NOTE_WRITE', 'VIETQR'),
-  ('VIETQR_PAYMENT_READ', 'VIETQR_PAYMENT_READ', 'VIETQR'),
-  ('VIETQR_PAYMENT_STATUS_WRITE', 'VIETQR_PAYMENT_STATUS_WRITE', 'VIETQR')
+  ('ACCOUNT_MANAGE', 'Quản lý tài khoản đăng nhập', 'ACCOUNT'),
+  ('ASSET_WRITE', 'Quản lý tài sản', 'ASSET'),
+  ('AUDIT_READ', 'Xem nhật ký thao tác', 'AUDIT'),
+  ('BILLING_PAYMENT_WRITE', 'Thu tiền hóa đơn', 'BILLING'),
+  ('BILLING_READ', 'Xem hóa đơn, cọc, thanh toán', 'BILLING'),
+  ('BILLING_WRITE', 'Lập / sửa hóa đơn', 'BILLING'),
+  ('BOOKING_READ', 'Xem đặt phòng', 'BOOKING'),
+  ('BOOKING_WRITE', 'Tạo / sửa đặt phòng, nhận - trả phòng', 'BOOKING'),
+  ('CANCELLATION_APPROVE', 'Duyệt yêu cầu hủy', 'CANCELLATION'),
+  ('CUSTOMER_READ', 'Xem khách hàng', 'CUSTOMER'),
+  ('CUSTOMER_WRITE', 'Thêm / sửa khách hàng', 'CUSTOMER'),
+  ('HOTEL_WRITE', 'Cập nhật thông tin khách sạn, nội dung web', 'HOTEL'),
+  ('HOUSEKEEPING_ASSIGN', 'Phân công buồng phòng', 'HOUSEKEEPING'),
+  ('HOUSEKEEPING_READ', 'Xem công việc buồng phòng', 'HOUSEKEEPING'),
+  ('HOUSEKEEPING_WRITE', 'Cập nhật công việc buồng phòng, sự cố', 'HOUSEKEEPING'),
+  ('INVENTORY_READ', 'Xem kho, tồn kho', 'INVENTORY'),
+  ('INVENTORY_WRITE', 'Quản lý kho, hàng hóa, nhà cung cấp', 'INVENTORY'),
+  ('NOTIFICATION_WRITE', 'Gửi thông báo', 'NOTIFICATION'),
+  ('PRICING_WRITE', 'Quản lý giá phòng, khuyến mãi', 'PRICING'),
+  ('PURCHASE_CONFIRM', 'Xác nhận phiếu nhập', 'PURCHASE'),
+  ('PURCHASE_WRITE', 'Lập phiếu nhập', 'PURCHASE'),
+  ('REFUND_CONFIRM', 'Xác nhận đã hoàn tiền', 'REFUND'),
+  ('REFUND_WRITE', 'Lập phiếu hoàn tiền', 'REFUND'),
+  ('REPORT_READ', 'Xem báo cáo', 'REPORT'),
+  ('REVIEW_MANAGE', 'Phản hồi / ẩn đánh giá', 'REVIEW'),
+  ('ROLE_READ', 'Xem vai trò, quyền', 'ROLE'),
+  ('ROLE_WRITE', 'Phân quyền vai trò', 'ROLE'),
+  ('ROOM_READ', 'Xem phòng', 'ROOM'),
+  ('ROOM_TYPE_READ', 'Xem loại phòng', 'ROOM'),
+  ('ROOM_TYPE_WRITE', 'Quản lý loại phòng', 'ROOM'),
+  ('ROOM_WRITE', 'Quản lý phòng', 'ROOM'),
+  ('SERVICE_CATALOG_WRITE', 'Quản lý danh mục dịch vụ', 'SERVICE'),
+  ('SERVICE_READ', 'Xem dịch vụ', 'SERVICE'),
+  ('SERVICE_WRITE', 'Ghi nhận sử dụng dịch vụ', 'SERVICE'),
+  ('STAFF_READ', 'Xem nhân viên', 'STAFF'),
+  ('STAFF_WRITE', 'Thêm / sửa nhân viên', 'STAFF'),
+  ('STOCK_ADJUST', 'Điều chỉnh tồn kho', 'STOCK'),
+  ('STOCK_ISSUE_CONFIRM', 'Xác nhận phiếu xuất', 'STOCK'),
+  ('STOCK_ISSUE_WRITE', 'Lập phiếu xuất', 'STOCK'),
+  ('VIETQR_PAYMENT_NOTE_WRITE', 'Cập nhật ghi chú VietQR', 'VIETQR'),
+  ('VIETQR_PAYMENT_READ', 'Xem yêu cầu thanh toán VietQR', 'VIETQR'),
+  ('VIETQR_PAYMENT_STATUS_WRITE', 'Cập nhật trạng thái VietQR', 'VIETQR')
 ON DUPLICATE KEY UPDATE ten_quyen = VALUES(ten_quyen), nhom_quyen = VALUES(nhom_quyen);
 
 INSERT IGNORE INTO vai_tro (ma_vai_tro, ten_vai_tro, trang_thai) VALUES
@@ -1705,26 +1654,6 @@ INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
 SELECT r.id, p.id FROM vai_tro r JOIN quyen p ON p.ma_quyen IN (
   'INVENTORY_READ', 'INVENTORY_WRITE', 'PURCHASE_WRITE', 'PURCHASE_CONFIRM', 'STOCK_ISSUE_WRITE', 'STOCK_ISSUE_CONFIRM', 'STOCK_ADJUST', 'ASSET_WRITE')
 WHERE r.ma_vai_tro = 'WAREHOUSE';
-
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT r.id, p.id FROM vai_tro r JOIN quyen p ON p.ma_quyen IN (
-  'BOOKING_READ', 'BOOKING_WRITE', 'CUSTOMER_READ', 'CUSTOMER_WRITE', 'ROOM_READ', 'ROOM_TYPE_READ', 'BILLING_READ', 'BILLING_WRITE', 'BILLING_PAYMENT_WRITE', 'HOUSEKEEPING_READ', 'HOUSEKEEPING_WRITE', 'SERVICE_READ', 'SERVICE_WRITE')
-WHERE r.ma_vai_tro = 'LE_TAN';
-
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT r.id, p.id FROM vai_tro r JOIN quyen p ON p.ma_quyen IN (
-  'ROOM_READ', 'HOUSEKEEPING_READ', 'HOUSEKEEPING_WRITE', 'INVENTORY_READ')
-WHERE r.ma_vai_tro = 'BUONG_PHONG';
-
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT r.id, p.id FROM vai_tro r JOIN quyen p ON p.ma_quyen IN (
-  'SERVICE_READ', 'SERVICE_WRITE', 'BILLING_READ', 'BILLING_PAYMENT_WRITE')
-WHERE r.ma_vai_tro = 'DICH_VU';
-
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT r.id, p.id FROM vai_tro r JOIN quyen p ON p.ma_quyen IN (
-  'INVENTORY_READ', 'INVENTORY_WRITE', 'PURCHASE_WRITE', 'PURCHASE_CONFIRM', 'STOCK_ISSUE_WRITE', 'STOCK_ISSUE_CONFIRM', 'STOCK_ADJUST', 'ASSET_WRITE')
-WHERE r.ma_vai_tro = 'KHO';
 COMMIT;
 
 -- ===== DEMO DATA BELOW =====
@@ -2366,11 +2295,11 @@ FROM dat_phong dp
 WHERE dp.ma_dat_phong LIKE 'DEMO-%' AND dp.trang_thai IN ('BOOKED', 'DANG_O', 'DA_TRA');
 
 -- Hóa đơn phòng
--- DA_TRA: đã thanh toán đủ (VAT 10%), cọc trừ vào hóa đơn, phần còn lại thu khi trả phòng
+-- DA_TRA: đã thanh toán đủ (VAT 10%), cọc trừ vào hóa đơn, phần còn lại thu khi trả phòng (gồm DPDEMO0001/0002 khách web đã trả phòng)
 INSERT IGNORE INTO hoa_don_phong (ma_hoa_don, dat_phong_id, nhan_vien_lap_id, ngay_lap, tien_phong, tien_phu_thu, tien_boi_thuong, tien_thue, tong_tien, trang_thai)
 SELECT CONCAT('HD-', dp.ma_dat_phong), dp.id, (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV002'),
        dp.du_kien_tra, dp.tong_tien_du_kien, 0, 0, ROUND(dp.tong_tien_du_kien * 0.1, 0), ROUND(dp.tong_tien_du_kien * 1.1, 0), 'DA_THANH_TOAN'
-FROM dat_phong dp WHERE dp.ma_dat_phong LIKE 'DEMO-%' AND dp.trang_thai = 'DA_TRA';
+FROM dat_phong dp WHERE (dp.ma_dat_phong LIKE 'DEMO-%' OR dp.ma_dat_phong LIKE 'DPDEMO%') AND dp.trang_thai = 'DA_TRA';
 
 -- DANG_O: hóa đơn nháp như lúc check-in; khi trả phòng app sẽ chốt -> thu tiền -> trả phòng
 INSERT IGNORE INTO hoa_don_phong (ma_hoa_don, dat_phong_id, nhan_vien_lap_id, ngay_lap, tien_phong, tong_tien, trang_thai)
@@ -2383,7 +2312,7 @@ SELECT h.id, pc.id, pc.so_tien
 FROM hoa_don_phong h
 JOIN dat_phong dp ON dp.id = h.dat_phong_id AND dp.trang_thai = 'DA_TRA'
 JOIN phieu_coc pc ON pc.dat_phong_id = dp.id AND pc.trang_thai = 'DA_THANH_TOAN'
-WHERE h.ma_hoa_don LIKE 'HD-DEMO-%';
+WHERE h.ma_hoa_don LIKE 'HD-DEMO-%' OR h.ma_hoa_don LIKE 'HD-DPDEMO%';
 
 INSERT IGNORE INTO thanh_toan_hoa_don_phong (ma_thanh_toan, hoa_don_phong_id, nhan_vien_thu_id, phuong_thuc_id, so_tien, thoi_gian_thanh_toan, cong_thanh_toan, ma_giao_dich, trang_thai)
 SELECT CONCAT('TT-', dp.ma_dat_phong), h.id, (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV002'),
@@ -2392,7 +2321,7 @@ SELECT CONCAT('TT-', dp.ma_dat_phong), h.id, (SELECT id FROM nhan_vien WHERE ma_
 FROM hoa_don_phong h
 JOIN dat_phong dp ON dp.id = h.dat_phong_id AND dp.trang_thai = 'DA_TRA'
 JOIN phieu_coc pc ON pc.dat_phong_id = dp.id
-WHERE h.ma_hoa_don LIKE 'HD-DEMO-%';
+WHERE h.ma_hoa_don LIKE 'HD-DEMO-%' OR h.ma_hoa_don LIKE 'HD-DPDEMO%';
 
 -- Lịch sử trạng thái
 INSERT INTO lich_su_trang_thai_dat_phong (dat_phong_id, trang_thai_cu, trang_thai_moi, tai_khoan_thuc_hien_id, ly_do, created_at)
@@ -2419,13 +2348,13 @@ SELECT h.id, g.chi_tiet_dat_phong_id, 'TIEN_PHONG', CONCAT('Tiền phòng đêm 
 FROM hoa_don_phong h
 JOIN chi_tiet_dat_phong ct ON ct.dat_phong_id = h.dat_phong_id
 JOIN gia_dem_dat_phong g ON g.chi_tiet_dat_phong_id = ct.id
-WHERE h.ma_hoa_don LIKE 'HD-DEMO-%' AND h.trang_thai = 'DA_THANH_TOAN'
+WHERE (h.ma_hoa_don LIKE 'HD-DEMO-%' OR h.ma_hoa_don LIKE 'HD-DPDEMO%') AND h.trang_thai = 'DA_THANH_TOAN'
   AND NOT EXISTS (SELECT 1 FROM chi_tiet_hoa_don_phong x WHERE x.hoa_don_phong_id = h.id);
 
 INSERT INTO chi_tiet_hoa_don_phong (hoa_don_phong_id, loai_dong, noi_dung, so_luong, don_gia, thanh_tien)
 SELECT h.id, 'THUE', 'VAT 10%', 1, h.tien_thue, h.tien_thue
 FROM hoa_don_phong h
-WHERE h.ma_hoa_don LIKE 'HD-DEMO-%' AND h.trang_thai = 'DA_THANH_TOAN' AND h.tien_thue > 0
+WHERE (h.ma_hoa_don LIKE 'HD-DEMO-%' OR h.ma_hoa_don LIKE 'HD-DPDEMO%') AND h.trang_thai = 'DA_THANH_TOAN' AND h.tien_thue > 0
   AND NOT EXISTS (SELECT 1 FROM chi_tiet_hoa_don_phong x WHERE x.hoa_don_phong_id = h.id AND x.loai_dong = 'THUE');
 
 -- 7c. DANH MUC DICH VU ----------------------------------------------------------
@@ -2718,141 +2647,6 @@ COMMIT;
 SELECT h.ma_hang, h.ten_hang, h.muc_ton_toi_thieu AS toi_thieu, COALESCE(SUM(g.so_luong_thay_doi), 0) AS ton
 FROM danh_muc_hang_hoa h LEFT JOIN giao_dich_kho g ON g.danh_muc_hang_hoa_id = h.id AND g.kho_id = (SELECT id FROM kho WHERE ma_kho = 'KHO_CHINH')
 GROUP BY h.id, h.ma_hang, h.ten_hang, h.muc_ton_toi_thieu ORDER BY h.id;
-
--- SOURCE: seed_thong_ke.sql
-SET NAMES utf8mb4;
-SET SQL_SAFE_UPDATES = 0;
--- ============================================================
--- DỮ LIỆU LỊCH SỬ CHO THỐNG KÊ HÓA ĐƠN (tùy chọn)
--- Chạy SAU seed_demo.sql. Chạy lại được (INSERT IGNORE / NOT EXISTS), mọi mã đều bắt đầu bằng "TK-".
---
--- seed_demo.sql chỉ có ~200 ngày gần đây, 1 nhân viên lập hóa đơn và chưa có hóa đơn dịch vụ,
--- nên tab "HĐ theo thời gian / theo nhân viên / Sản phẩm theo năm" gần như trống. Script này thêm:
---   - ~270 booking đã trả phòng từ 01/01/2024 đến 31/03/2026 (cách nhau 3 ngày, 1–3 đêm)
---   - Hóa đơn phòng (VAT 10%) + dòng chi tiết + thanh toán; người lập luân phiên NV001 / NV002 / NV003
---   - Hóa đơn dịch vụ cho 1/2 số booking (buffet, giặt ủi, spa, đưa đón...), người lập NV005 / NV002
--- Không tạo khóa lịch phòng (booking đã ở quá khứ) nên không ảnh hưởng sơ đồ phòng / đặt phòng mới.
--- Xóa dữ liệu này: xem cuối file.
--- ============================================================
--- Chọn database demo ở client (--database=...), không đổi database tại đây.
-SET NAMES utf8mb4;
-SET time_zone = '+00:00';
-SET SQL_SAFE_UPDATES = 0;
-START TRANSACTION;
-
--- Dãy số 1..300 -> ngày nhận phòng; số đêm, phòng, khách, nhân viên chọn theo phần dư
--- (mã TK-xxxx tính trực tiếp bằng LPAD trong từng câu, không lưu chuỗi trong bảng tạm để tránh lỗi lệch collation)
-DROP TEMPORARY TABLE IF EXISTS tk_seq;
-CREATE TEMPORARY TABLE tk_seq AS
-WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 300)
-SELECT n,
-       DATE_ADD('2024-01-01', INTERVAL (n - 1) * 3 DAY) AS ngay_nhan,
-       1 + (n * 7) % 3 AS so_dem
-FROM s
-WHERE DATE_ADD('2024-01-01', INTERVAL (n - 1) * 3 DAY) <= '2026-03-28';
-
-DROP TEMPORARY TABLE IF EXISTS tk_phong;
-CREATE TEMPORARY TABLE tk_phong AS
-SELECT p.id, p.loai_phong_id, l.gia_co_ban_dem, ROW_NUMBER() OVER (ORDER BY p.id) - 1 AS stt
-FROM phong p JOIN loai_phong l ON l.id = p.loai_phong_id;
-
-DROP TEMPORARY TABLE IF EXISTS tk_khach;
-CREATE TEMPORARY TABLE tk_khach AS
-SELECT id, ROW_NUMBER() OVER (ORDER BY id) - 1 AS stt FROM khach_hang;
-
-SET @so_phong = (SELECT COUNT(*) FROM tk_phong);
-SET @so_khach = (SELECT COUNT(*) FROM tk_khach);
-
--- 1. Booking đã trả phòng ------------------------------------------------------
-INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien)
-SELECT CONCAT('TK-', LPAD(s.n, 4, '0')), k.id,
-       CONCAT(DATE_SUB(s.ngay_nhan, INTERVAL 5 DAY), ' 03:00:00'),
-       CONCAT(s.ngay_nhan, ' 07:00:00'),                                 -- 14:00 giờ VN
-       CONCAT(DATE_ADD(s.ngay_nhan, INTERVAL s.so_dem DAY), ' 05:00:00'), -- 12:00 giờ VN
-       2, 0, ELT(1 + s.n % 3, 'WEB', 'QUAY', 'DIEN_THOAI'), 'DA_TRA',
-       p.gia_co_ban_dem * s.so_dem, p.gia_co_ban_dem * s.so_dem
-FROM tk_seq s
-JOIN tk_phong p ON p.stt = (s.n * 5) % @so_phong
-JOIN tk_khach k ON k.stt = s.n % @so_khach;
-
-INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, nhan_phong_luc, tra_phong_luc, trang_thai)
-SELECT d.id, p.id, 2, 0, d.tong_tien_du_kien, d.du_kien_nhan, d.du_kien_tra, 'DA_TRA'
-FROM tk_seq s
-JOIN dat_phong d ON d.ma_dat_phong = CONCAT('TK-', LPAD(s.n, 4, '0'))
-JOIN tk_phong p ON p.stt = (s.n * 5) % @so_phong;
-
--- 2. Hóa đơn phòng: người lập luân phiên NV002 (lễ tân) / NV003 (quản lý) / NV001 (admin) -----------
-INSERT IGNORE INTO hoa_don_phong (ma_hoa_don, dat_phong_id, nhan_vien_lap_id, ngay_lap, tien_phong, tien_phu_thu, tien_boi_thuong, tien_thue, tong_tien, trang_thai)
-SELECT CONCAT('HD-TK-', LPAD(s.n, 4, '0')), d.id,
-       (SELECT id FROM nhan_vien WHERE ma_nhan_vien = ELT(1 + s.n % 3, 'NV002', 'NV003', 'NV001')),
-       d.du_kien_tra, d.tong_tien_du_kien, 0, 0, ROUND(d.tong_tien_du_kien * 0.1, 0), ROUND(d.tong_tien_du_kien * 1.1, 0), 'DA_THANH_TOAN'
-FROM tk_seq s JOIN dat_phong d ON d.ma_dat_phong = CONCAT('TK-', LPAD(s.n, 4, '0'));
-
-INSERT INTO chi_tiet_hoa_don_phong (hoa_don_phong_id, chi_tiet_dat_phong_id, loai_dong, noi_dung, ngay_ap_dung, so_luong, don_gia, thanh_tien)
-SELECT h.id, ct.id, 'TIEN_PHONG', CONCAT('Tiền phòng ', s.so_dem, ' đêm'), s.ngay_nhan, s.so_dem, ct.tien_phong_du_kien / s.so_dem, ct.tien_phong_du_kien
-FROM tk_seq s
-JOIN hoa_don_phong h ON h.ma_hoa_don = CONCAT('HD-TK-', LPAD(s.n, 4, '0'))
-JOIN chi_tiet_dat_phong ct ON ct.dat_phong_id = h.dat_phong_id
-WHERE NOT EXISTS (SELECT 1 FROM chi_tiet_hoa_don_phong x WHERE x.hoa_don_phong_id = h.id AND x.loai_dong = 'TIEN_PHONG');
-
-INSERT INTO chi_tiet_hoa_don_phong (hoa_don_phong_id, loai_dong, noi_dung, so_luong, don_gia, thanh_tien)
-SELECT h.id, 'THUE', 'VAT 10%', 1, h.tien_thue, h.tien_thue
-FROM hoa_don_phong h
-WHERE h.ma_hoa_don LIKE 'HD-TK-%' AND h.tien_thue > 0
-  AND NOT EXISTS (SELECT 1 FROM chi_tiet_hoa_don_phong x WHERE x.hoa_don_phong_id = h.id AND x.loai_dong = 'THUE');
-
-INSERT IGNORE INTO thanh_toan_hoa_don_phong (ma_thanh_toan, hoa_don_phong_id, nhan_vien_thu_id, phuong_thuc_id, so_tien, thoi_gian_thanh_toan, cong_thanh_toan, ma_giao_dich, trang_thai)
-SELECT CONCAT('TT-', h.ma_hoa_don), h.id, h.nhan_vien_lap_id,
-       (SELECT id FROM phuong_thuc_thanh_toan WHERE ma_phuong_thuc = ELT(1 + h.id % 3, 'TIEN_MAT', 'THE', 'CHUYEN_KHOAN')),
-       h.tong_tien, h.ngay_lap, 'MANUAL', CONCAT('TT-', h.ma_hoa_don), 'THANH_CONG'
-FROM hoa_don_phong h WHERE h.ma_hoa_don LIKE 'HD-TK-%';
-
--- 3. Dịch vụ cho booking chẵn: 1 lần sử dụng + 1 hóa đơn dịch vụ đã thanh toán --------------------
-INSERT IGNORE INTO su_dung_dich_vu (ma_su_dung, dat_phong_id, phong_id, dich_vu_id, thoi_gian_yeu_cau, thoi_gian_phuc_vu, so_luong, don_gia, thanh_tien, trang_thai)
-SELECT CONCAT('SD-TK-', LPAD(s.n, 4, '0')), d.id, ct.phong_id, dv.id,
-       DATE_ADD(d.du_kien_nhan, INTERVAL 18 HOUR), DATE_ADD(d.du_kien_nhan, INTERVAL 19 HOUR),
-       1 + s.n % 3, dv.don_gia, dv.don_gia * (1 + s.n % 3), 'HOAN_THANH'
-FROM tk_seq s
-JOIN dat_phong d ON d.ma_dat_phong = CONCAT('TK-', LPAD(s.n, 4, '0'))
-JOIN chi_tiet_dat_phong ct ON ct.dat_phong_id = d.id
-JOIN dich_vu dv ON dv.ma_dich_vu = ELT(1 + (s.n DIV 2) % 5, 'AN_SANG', 'GIAT_UI', 'SPA_60', 'DUA_DON', 'ROOM_SERVICE')
-WHERE s.n % 2 = 0;
-
-INSERT IGNORE INTO hoa_don_dich_vu (ma_hoa_don, dat_phong_id, nhan_vien_lap_id, ngay_lap, tong_tien, trang_thai)
-SELECT CONCAT('HDV-TK-', SUBSTRING(u.ma_su_dung, 7)), u.dat_phong_id,
-       (SELECT id FROM nhan_vien WHERE ma_nhan_vien = IF(u.id % 2 = 0, 'NV005', 'NV002')),
-       u.thoi_gian_phuc_vu, u.thanh_tien, 'DA_THANH_TOAN'
-FROM su_dung_dich_vu u WHERE u.ma_su_dung LIKE 'SD-TK-%';
-
-INSERT IGNORE INTO chi_tiet_hoa_don_dich_vu (hoa_don_dich_vu_id, su_dung_dich_vu_id, thanh_tien)
-SELECT h.id, u.id, u.thanh_tien
-FROM su_dung_dich_vu u
-JOIN hoa_don_dich_vu h ON h.ma_hoa_don = CONCAT('HDV-TK-', SUBSTRING(u.ma_su_dung, 7))
-WHERE u.ma_su_dung LIKE 'SD-TK-%';
-
-INSERT IGNORE INTO thanh_toan_dich_vu (ma_thanh_toan, hoa_don_dich_vu_id, nhan_vien_thu_id, phuong_thuc_id, so_tien, thoi_gian_thanh_toan, ma_giao_dich, trang_thai)
-SELECT CONCAT('TT-', h.ma_hoa_don), h.id, h.nhan_vien_lap_id,
-       (SELECT id FROM phuong_thuc_thanh_toan WHERE ma_phuong_thuc = IF(h.id % 2 = 0, 'TIEN_MAT', 'THE')),
-       h.tong_tien, h.ngay_lap, CONCAT('TT-', h.ma_hoa_don), 'THANH_CONG'
-FROM hoa_don_dich_vu h WHERE h.ma_hoa_don LIKE 'HDV-TK-%';
-
-DROP TEMPORARY TABLE IF EXISTS tk_seq;
-DROP TEMPORARY TABLE IF EXISTS tk_phong;
-DROP TEMPORARY TABLE IF EXISTS tk_khach;
-
--- Kiểm tra nhanh
-COMMIT;
-SELECT YEAR(ngay_lap) AS nam, COUNT(*) AS so_hd_phong, SUM(tong_tien) AS tong_hd_phong
-FROM hoa_don_phong WHERE trang_thai NOT IN ('NHAP', 'DA_HUY') GROUP BY YEAR(ngay_lap) ORDER BY nam;
-
--- ------------------------------------------------------------
--- XÓA DỮ LIỆU THỐNG KÊ (nếu cần): bỏ comment và chạy theo thứ tự
--- DELETE FROM thanh_toan_dich_vu WHERE ma_thanh_toan LIKE 'TT-HDV-TK-%';
--- DELETE FROM hoa_don_dich_vu WHERE ma_hoa_don LIKE 'HDV-TK-%';          -- cascade chi_tiet_hoa_don_dich_vu
--- DELETE FROM su_dung_dich_vu WHERE ma_su_dung LIKE 'SD-TK-%';
--- DELETE FROM thanh_toan_hoa_don_phong WHERE ma_thanh_toan LIKE 'TT-HD-TK-%';
--- DELETE FROM hoa_don_phong WHERE ma_hoa_don LIKE 'HD-TK-%';             -- cascade chi_tiet_hoa_don_phong
--- DELETE FROM dat_phong WHERE ma_dat_phong LIKE 'TK-%';                  -- cascade chi_tiet_dat_phong
 
 -- SOURCE: seed_bo_sung.sql
 SET NAMES utf8mb4;
@@ -3151,6 +2945,18 @@ INSERT INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em,
 SELECT d.id, p.id, 2, 0, d.tong_tien_du_kien, 'DA_HUY'
 FROM bs_huy h JOIN dat_phong d ON d.ma_dat_phong = h.ma COLLATE utf8mb4_unicode_ci JOIN phong p ON p.so_phong = h.so_phong COLLATE utf8mb4_unicode_ci
 WHERE NOT EXISTS (SELECT 1 FROM chi_tiet_dat_phong c WHERE c.dat_phong_id = d.id);
+-- Giá từng đêm (giá cơ bản loại phòng) + lịch sử trạng thái Đặt → Hủy, để màn hình chi tiết booking có đủ dữ liệu.
+INSERT INTO gia_dem_dat_phong (chi_tiet_dat_phong_id, ngay_luu_tru, gia_co_ban, phu_thu_phong, tien_dieu_chinh, gia_sau_dieu_chinh)
+SELECT c.id, DATE_ADD(DATE(d.du_kien_nhan), INTERVAL n.n DAY), l.gia_co_ban_dem, 0, 0, l.gia_co_ban_dem
+FROM bs_huy h JOIN dat_phong d ON d.ma_dat_phong = h.ma COLLATE utf8mb4_unicode_ci
+JOIN chi_tiet_dat_phong c ON c.dat_phong_id = d.id JOIN phong p ON p.id = c.phong_id JOIN loai_phong l ON l.id = p.loai_phong_id
+JOIN (SELECT 0 AS n UNION ALL SELECT 1) n
+WHERE NOT EXISTS (SELECT 1 FROM gia_dem_dat_phong g WHERE g.chi_tiet_dat_phong_id = c.id);
+INSERT INTO lich_su_trang_thai_dat_phong (dat_phong_id, trang_thai_cu, trang_thai_moi, ly_do, created_at)
+SELECT d.id, x.cu, x.moi, x.ly_do, IF(x.moi = 'BOOKED', d.ngay_dat, d.ngay_dat + INTERVAL 2 DAY + INTERVAL 1 HOUR)
+FROM bs_huy h JOIN dat_phong d ON d.ma_dat_phong = h.ma COLLATE utf8mb4_unicode_ci
+JOIN (SELECT NULL AS cu, 'BOOKED' AS moi, 'Tạo đặt phòng' AS ly_do UNION ALL SELECT 'BOOKED', 'DA_HUY', 'Duyệt yêu cầu hủy của khách') x
+WHERE NOT EXISTS (SELECT 1 FROM lich_su_trang_thai_dat_phong t WHERE t.dat_phong_id = d.id AND t.trang_thai_moi = x.moi COLLATE utf8mb4_unicode_ci);
 
 INSERT INTO phieu_coc (ma_phieu_coc, dat_phong_id, nhan_vien_xac_nhan_id, phuong_thuc_id, so_tien, cong_thanh_toan, ma_giao_dich, thoi_gian_coc, trang_thai)
 SELECT CONCAT('PC-', h.ma), d.id, @bs_letan, @bs_bank, h.coc, 'MANUAL', CONCAT('PC-', h.ma), d.ngay_dat + INTERVAL 1 HOUR, 'DA_THANH_TOAN'
@@ -3397,7 +3203,7 @@ CREATE TABLE _ls_kh (n INT PRIMARY KEY, ho_ten VARCHAR(120), gioi_tinh VARCHAR(2
 CREATE TABLE _ls_bk (k INT PRIMARY KEY, off INT, nights INT, r DOUBLE, st VARCHAR(20), kenh VARCHAR(20), cust INT, lead_days INT,
     nv VARCHAR(20), pt VARCHAR(30), promo TINYINT, late TINYINT, rv TINYINT, rv_room TINYINT, rv_svc TINYINT, rv_text INT, rv_reply TINYINT,
     ngay_nhan DATE NULL, keep_it TINYINT DEFAULT 0, dp_id BIGINT NULL, km_id BIGINT NULL, km_pct DECIMAL(5,2) DEFAULT 0,
-    km_loai VARCHAR(20) NULL, gift_k INT NULL, tour TINYINT DEFAULT 0,
+    km_loai VARCHAR(20) NULL, gift_k INT NULL, tour TINYINT DEFAULT 0, huy_luc DATETIME NULL, hoan_pct DECIMAL(5,2) NULL,
     KEY (dp_id)) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 CREATE TABLE _ls_bkr (k INT, room_stt INT, adults INT, kids INT, phong_id BIGINT NULL, ct_id BIGINT NULL, PRIMARY KEY (k, room_stt))
     ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
@@ -37259,7 +37065,8 @@ INSERT INTO _ls_gift_pick SELECT k_use, MIN(k_src) FROM _ls_gift WHERE k_use IS 
 UPDATE _ls_gift g JOIN _ls_gift_pick p ON p.k_use = g.k_use SET g.k_use = NULL WHERE g.k_src > 0 AND p.k_src <> g.k_src;
 DROP TABLE _ls_gift_pick;
 UPDATE _ls_bk b JOIN _ls_gift g ON g.k_use = b.k
-SET b.km_id = g.vc_id, b.km_pct = g.pct, b.km_loai = 'VOUCHER', b.gift_k = g.k_src
+SET b.km_id = g.vc_id, b.km_pct = g.pct, b.km_loai = 'VOUCHER', b.gift_k = g.k_src,
+    b.lead_days = LEAST(b.lead_days, DATEDIFF(b.ngay_nhan, DATE(g.ngay_tang)) - 1)  -- đặt phòng sau ngày được tặng voucher
 WHERE b.k > 0;
 
 -- 4. Đặt phòng -------------------------------------------------------------------------------------------------
@@ -37276,6 +37083,21 @@ FROM _ls_bk b
 JOIN (SELECT id, ho_ten, so_dien_thoai, email, ROW_NUMBER() OVER (ORDER BY id) - 1 AS stt FROM khach_hang WHERE ma_khach_hang NOT LIKE 'KHTOUR%') kh
   ON kh.stt = b.cust % (SELECT COUNT(*) FROM khach_hang WHERE ma_khach_hang NOT LIKE 'KHTOUR%');
 UPDATE _ls_bk b JOIN dat_phong d ON d.ma_dat_phong = CONCAT('LS-', LPAD(b.k, 5, '0')) SET b.dp_id = d.id;
+-- Chính sách hủy của khách sạn (Hủy linh hoạt: từ 48 giờ trước giờ nhận phòng hoàn 100%, từ 24 giờ hoàn 50%, sau đó 0%).
+SET @ls_csh = (SELECT MIN(id) FROM chinh_sach_huy WHERE trang_thai = 'HOAT_DONG');
+UPDATE dat_phong d JOIN _ls_bk b ON b.dp_id = d.id SET d.chinh_sach_huy_id = @ls_csh WHERE d.id > 0 AND d.chinh_sach_huy_id IS NULL;
+-- Thời điểm hủy: trước giờ nhận phòng 1–5 ngày nhưng luôn SAU lúc đặt + cọc (đặt sát ngày thì hủy giữa lúc đặt và giờ nhận).
+UPDATE _ls_bk b JOIN dat_phong d ON d.id = b.dp_id
+SET b.huy_luc = IF(DATE_SUB(d.du_kien_nhan, INTERVAL 1 + b.k % 5 DAY) > DATE_ADD(d.ngay_dat, INTERVAL 1 HOUR),
+                   DATE_SUB(d.du_kien_nhan, INTERVAL 1 + b.k % 5 DAY),
+                   DATE_ADD(d.ngay_dat, INTERVAL GREATEST(50, TIMESTAMPDIFF(MINUTE, d.ngay_dat, d.du_kien_nhan) DIV 2) MINUTE))
+WHERE b.st = 'DA_HUY';
+-- % hoàn theo đúng quy tắc backend (BookingOperations): bậc có so_gio_truoc_toi_thieu <= số giờ còn lại, lấy bậc cao nhất.
+UPDATE _ls_bk b JOIN dat_phong d ON d.id = b.dp_id
+SET b.hoan_pct = IFNULL((SELECT c.phan_tram_hoan FROM chi_tiet_chinh_sach_huy c
+                         WHERE c.chinh_sach_huy_id = d.chinh_sach_huy_id AND c.so_gio_truoc_toi_thieu <= TIMESTAMPDIFF(HOUR, b.huy_luc, d.du_kien_nhan)
+                         ORDER BY c.so_gio_truoc_toi_thieu DESC LIMIT 1), 0)
+WHERE b.st = 'DA_HUY';
 -- Đoàn của công ty tour: khách đặt là công ty, người liên hệ là hướng dẫn viên
 UPDATE dat_phong d JOIN _ls_bk b ON b.dp_id = d.id
 JOIN khach_hang kh ON kh.ma_khach_hang = IF(b.tour = 2, 'KHTOUR02', 'KHTOUR01')
@@ -37308,6 +37130,11 @@ FROM _ls_bk b JOIN _ls_bkr r ON r.k = b.k JOIN phong p ON p.id = r.phong_id JOIN
 WHERE b.dp_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM chi_tiet_dat_phong x WHERE x.dat_phong_id = b.dp_id AND x.phong_id = r.phong_id);
 UPDATE _ls_bkr r JOIN _ls_bk b ON b.k = r.k JOIN chi_tiet_dat_phong ct ON ct.dat_phong_id = b.dp_id AND ct.phong_id = r.phong_id SET r.ct_id = ct.id;
+-- Số khách ở đầu booking = tổng các phòng (chi tiết đã giới hạn theo sức chứa loại phòng).
+UPDATE dat_phong d JOIN _ls_bk b ON b.dp_id = d.id
+JOIN (SELECT dat_phong_id, SUM(so_nguoi_lon) AS nl, SUM(so_tre_em) AS te FROM chi_tiet_dat_phong GROUP BY dat_phong_id) s ON s.dat_phong_id = d.id
+SET d.so_nguoi_lon = s.nl, d.so_tre_em = s.te
+WHERE d.id > 0;
 
 -- 5. Giá từng đêm: giá cơ bản loại phòng, +15% tối T6/T7, +10% tháng 6–8 và 12, năm trước rẻ hơn ~4%/năm, trừ khuyến mãi
 CREATE TABLE _ls_num (n INT PRIMARY KEY) ENGINE = InnoDB;
@@ -37349,7 +37176,7 @@ UNION ALL
 SELECT d.id, 'DANG_O', 'DA_TRA', 'Trả phòng', d.du_kien_tra FROM dat_phong d JOIN _ls_bk b ON b.dp_id = d.id WHERE b.st = 'DA_TRA'
 UNION ALL
 SELECT d.id, 'BOOKED', b.st, IF(b.st = 'DA_HUY', 'Khách hủy đặt phòng', 'Khách không đến nhận phòng'),
-       IF(b.st = 'DA_HUY', DATE_SUB(d.du_kien_nhan, INTERVAL 1 + b.k % 5 DAY), DATE_ADD(d.du_kien_nhan, INTERVAL 17 HOUR))
+       IF(b.st = 'DA_HUY', b.huy_luc, DATE_ADD(d.du_kien_nhan, INTERVAL 17 HOUR))
 FROM dat_phong d JOIN _ls_bk b ON b.dp_id = d.id WHERE b.st <> 'DA_TRA') x
 WHERE NOT EXISTS (SELECT 1 FROM lich_su_trang_thai_dat_phong h WHERE h.dat_phong_id = x.id AND h.trang_thai_moi = x.moi);
 
@@ -37388,8 +37215,9 @@ FROM hoa_don_phong h WHERE h.ma_hoa_don LIKE 'HD-LS-%' AND h.tien_thue > 0
 -- Đặt qua web: cọc 30% lúc đặt (chuyển khoản / VietQR), cấn trừ vào hóa đơn khi trả phòng.
 INSERT IGNORE INTO phieu_coc (ma_phieu_coc, dat_phong_id, nhan_vien_xac_nhan_id, phuong_thuc_id, so_tien, cong_thanh_toan, ma_giao_dich, thoi_gian_coc, trang_thai, ghi_chu)
 SELECT CONCAT('PC-LS-', LPAD(b.k, 5, '0')), d.id, NULL, pt.id, GREATEST(ROUND(d.tong_tien_du_kien * 0.3, -4), 100000),
-       IF(b.k % 3 = 0, 'VIETQR', 'MANUAL'), CONCAT('COC', LPAD(d.id, 8, '0')), DATE_ADD(d.ngay_dat, INTERVAL 15 MINUTE), 'DA_THANH_TOAN', 'Cọc 30% khi đặt online'
-FROM _ls_bk b JOIN dat_phong d ON d.id = b.dp_id JOIN phuong_thuc_thanh_toan pt ON pt.ma_phuong_thuc = IF(b.k % 3 = 0, 'VIETQR', 'CHUYEN_KHOAN')
+       IF(pt.ma_phuong_thuc = 'VIETQR', 'VietQR', 'MANUAL'), CONCAT('COC', LPAD(d.id, 8, '0')), DATE_ADD(d.ngay_dat, INTERVAL 15 MINUTE), 'DA_THANH_TOAN', 'Cọc 30% khi đặt online'
+FROM _ls_bk b JOIN dat_phong d ON d.id = b.dp_id
+JOIN phuong_thuc_thanh_toan pt ON pt.ma_phuong_thuc = IF(b.k % 3 = 0 AND d.tai_khoan_tao_id IS NOT NULL, 'VIETQR', 'CHUYEN_KHOAN')
 WHERE b.st = 'DA_TRA' AND b.kenh = 'WEB';
 INSERT IGNORE INTO ap_dung_coc_hoa_don (hoa_don_phong_id, phieu_coc_id, so_tien_ap_dung)
 SELECT h.id, c.id, LEAST(c.so_tien, h.tong_tien)
@@ -37402,27 +37230,30 @@ INSERT IGNORE INTO thanh_toan_hoa_don_phong (ma_thanh_toan, hoa_don_phong_id, nh
                                              cong_thanh_toan, ma_giao_dich, trang_thai)
 SELECT CONCAT('TT-', h.ma_hoa_don), h.id, h.nhan_vien_lap_id, pt.id,
        h.tong_tien - IFNULL((SELECT SUM(a.so_tien_ap_dung) FROM ap_dung_coc_hoa_don a WHERE a.hoa_don_phong_id = h.id), 0), DATE_ADD(h.ngay_lap, INTERVAL 3 MINUTE),
-       IF(b.pt = 'VIETQR', 'VIETQR', 'MANUAL'), IF(b.pt = 'TIEN_MAT', NULL, CONCAT('GD', LPAD(h.id, 8, '0'))), 'THANH_CONG'
+       IF(b.pt = 'VIETQR', 'VietQR', 'MANUAL'), IF(b.pt = 'TIEN_MAT', NULL, CONCAT('GD', LPAD(h.id, 8, '0'))), 'THANH_CONG'
 FROM hoa_don_phong h
 JOIN _ls_bk b ON h.ma_hoa_don = CONCAT('HD-LS-', LPAD(b.k, 5, '0'))
 JOIN phuong_thuc_thanh_toan pt ON pt.ma_phuong_thuc = b.pt;
 
--- 7. Hủy phòng: cọc 30% -> yêu cầu hủy được duyệt -> hoàn cọc (hủy trước ≥3 ngày hoàn 100%, sát ngày hoàn 50%) ----------
+-- 7. Hủy phòng: cọc 30% -> yêu cầu hủy được duyệt -> hoàn cọc theo chính sách hủy (≥ 48 giờ: 100%, ≥ 24 giờ: 50%, < 24 giờ: 0%)
 --    Không đến (NO_SHOW): giữ tiền cọc, không hoàn.
 INSERT IGNORE INTO phieu_coc (ma_phieu_coc, dat_phong_id, nhan_vien_xac_nhan_id, phuong_thuc_id, so_tien, cong_thanh_toan, ma_giao_dich, thoi_gian_coc, trang_thai, ghi_chu)
 SELECT CONCAT('PC-LS-', LPAD(b.k, 5, '0')), d.id, (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV002'), pt.id,
        GREATEST(ROUND(d.tong_tien_du_kien * 0.3, -4), 100000), 'MANUAL', CONCAT('COC', LPAD(d.id, 8, '0')),
        DATE_ADD(d.ngay_dat, INTERVAL 40 MINUTE), 'DA_THANH_TOAN', 'Cọc 30% khi đặt phòng'
-FROM _ls_bk b JOIN dat_phong d ON d.id = b.dp_id JOIN phuong_thuc_thanh_toan pt ON pt.ma_phuong_thuc = IF(b.pt = 'TIEN_MAT', 'CHUYEN_KHOAN', b.pt)
+FROM _ls_bk b JOIN dat_phong d ON d.id = b.dp_id JOIN phuong_thuc_thanh_toan pt ON pt.ma_phuong_thuc = IF(b.pt IN ('TIEN_MAT', 'VIETQR'), 'CHUYEN_KHOAN', b.pt)
 WHERE b.st IN ('DA_HUY', 'NO_SHOW');
 
 INSERT IGNORE INTO yeu_cau_huy_dat_phong (ma_yeu_cau, dat_phong_id, khach_hang_id, ly_do, thoi_gian_yeu_cau, so_tien_hoan_du_kien, trang_thai,
                                          nhan_vien_xu_ly_id, thoi_gian_xu_ly, so_tien_hoan_duyet, ghi_chu_xu_ly)
 SELECT CONCAT('YCH-LS-', LPAD(b.k, 5, '0')), d.id, d.khach_hang_id,
        ELT(1 + b.k % 4, 'Thay đổi lịch công tác', 'Gia đình có việc đột xuất', 'Chuyến bay bị hủy', 'Đổi kế hoạch du lịch'),
-       DATE_SUB(d.du_kien_nhan, INTERVAL 1 + b.k % 5 DAY), c.so_tien * IF(1 + b.k % 5 >= 3, 1, 0.5), 'DA_DUYET',
-       (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV003'), DATE_ADD(DATE_SUB(d.du_kien_nhan, INTERVAL 1 + b.k % 5 DAY), INTERVAL 2 HOUR),
-       c.so_tien * IF(1 + b.k % 5 >= 3, 1, 0.5), IF(1 + b.k % 5 >= 3, 'Hủy trước 3 ngày – hoàn 100% cọc', 'Hủy sát ngày – hoàn 50% cọc')
+       b.huy_luc, ROUND(c.so_tien * b.hoan_pct / 100, 0), 'DA_DUYET',
+       (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV003'), LEAST(DATE_ADD(b.huy_luc, INTERVAL 2 HOUR), DATE_SUB(d.du_kien_nhan, INTERVAL 5 MINUTE)),
+       ROUND(c.so_tien * b.hoan_pct / 100, 0),
+       CASE WHEN b.hoan_pct >= 100 THEN 'Hủy trước 48 giờ – hoàn 100% cọc'
+            WHEN b.hoan_pct > 0 THEN CONCAT('Hủy trước 24–48 giờ – hoàn ', ROUND(b.hoan_pct), '% cọc')
+            ELSE 'Hủy trong vòng 24 giờ trước giờ nhận phòng – không hoàn cọc' END
 FROM _ls_bk b JOIN dat_phong d ON d.id = b.dp_id JOIN phieu_coc c ON c.ma_phieu_coc = CONCAT('PC-LS-', LPAD(b.k, 5, '0'))
 WHERE b.st = 'DA_HUY';
 
@@ -37702,7 +37533,8 @@ FROM chi_tiet_dat_phong ct
 JOIN dat_phong d ON d.id = ct.dat_phong_id
 JOIN _vh_hk_slot sl ON sl.slot = ct.id % 6 AND TIMESTAMPDIFF(MONTH, @ls_base, DATE(ct.tra_phong_luc)) BETWEEN sl.tu AND sl.den
 JOIN nhan_vien hk ON hk.ma_nhan_vien = sl.ma
-WHERE d.ma_dat_phong LIKE 'LS-%' AND ct.trang_thai = 'DA_TRA' AND ct.tra_phong_luc IS NOT NULL;
+WHERE ct.trang_thai = 'DA_TRA' AND ct.tra_phong_luc IS NOT NULL  -- mọi phòng đã trả (LS + demo) đều có công việc dọn
+  AND NOT EXISTS (SELECT 1 FROM cong_viec_buong_phong x WHERE x.dat_phong_id = d.id AND x.phong_id = ct.phong_id AND x.loai_cong_viec = 'DON_CHECKOUT');
 
 -- Kiểm tra định kỳ mỗi tháng và bảo trì (~40 ngày / phòng)
 INSERT IGNORE INTO cong_viec_buong_phong (ma_cong_viec, phong_id, dat_phong_id, loai_cong_viec, nhan_vien_duoc_giao_id, nhan_vien_phan_cong_id,
@@ -37758,7 +37590,7 @@ JOIN _vh_num n ON n.n < ct.so_nguoi_lon
 JOIN _vh_ten t ON t.stt = (ct.id * 3 + n.n * 7) % 20
 JOIN _vh_ten t2 ON t2.stt = (ct.id * 11 + n.n * 5) % 20
 JOIN _vh_ten t3 ON t3.stt = kh.id % 20
-WHERE d.ma_dat_phong LIKE 'LS-%' AND ct.trang_thai = 'DA_TRA'
+WHERE ct.trang_thai = 'DA_TRA'  -- mọi phòng đã trả (LS + demo) đều có khách lưu trú đại diện
   AND NOT EXISTS (SELECT 1 FROM khach_luu_tru x WHERE x.chi_tiet_dat_phong_id = ct.id);
 INSERT INTO khach_luu_tru (chi_tiet_dat_phong_id, ho_ten, ngay_sinh, gioi_tinh, loai_giay_to, so_giay_to, quoc_tich, la_khach_dai_dien)
 SELECT ct.id, CONCAT(SUBSTRING_INDEX(kh.ho_ten, ' ', 1), ' ', IF((ct.id + n.n) % 2 = 0, 'Gia', 'Bảo'), ' ', IF((ct.id + n.n) % 2 = 0, t.ten_nam, t.ten_nu)),
@@ -37770,7 +37602,7 @@ JOIN khach_hang kh ON kh.id = d.khach_hang_id
 JOIN _vh_num n ON n.n < ct.so_tre_em
 JOIN _vh_ten t ON t.stt = (ct.id + n.n * 3) % 20
 JOIN _vh_ten t3 ON t3.stt = kh.id % 20
-WHERE d.ma_dat_phong LIKE 'LS-%' AND ct.trang_thai = 'DA_TRA'
+WHERE ct.trang_thai = 'DA_TRA'
   AND NOT EXISTS (SELECT 1 FROM khach_luu_tru x WHERE x.chi_tiet_dat_phong_id = ct.id AND x.loai_giay_to IS NULL);
 
 -- Đổi phòng lúc nhận phòng (~3%): phòng cũ cùng loại gặp sự cố
@@ -38012,8 +37844,11 @@ INSERT IGNORE INTO phieu_nhap (ma_phieu_nhap, nha_cung_cap_id, kho_id, nhan_vien
 SELECT CONCAT('LS-PN-', DATE_FORMAT(MIN(s.ngay), '%Y%m%d'), '-TAISAN'), (SELECT id FROM nha_cung_cap WHERE ma_nha_cung_cap = 'NCC_DIENMAY'),
        (SELECT id FROM kho WHERE ma_kho = 'KHO_CHINH'), (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV018'), (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV003'),
        MIN(s.ngay), MIN(s.ngay) + INTERVAL 3 HOUR, CONCAT('HĐĐM', DATE_FORMAT(MIN(s.ngay), '%y%m')), DATE(MIN(s.ngay)),
-       SUM(s.so_luong * s.don_gia), ROUND(SUM(s.so_luong * s.don_gia) * 0.03, -3), ROUND(SUM(s.so_luong * s.don_gia) * 0.97 * 0.1, 0),
-       ROUND(SUM(s.so_luong * s.don_gia) * 0.97 * 1.1, 0), 'DA_XAC_NHAN', 'Mua sắm tài sản thay mới hằng năm', MIN(s.ngay), MIN(s.ngay) + INTERVAL 3 HOUR
+       SUM(s.so_luong * s.don_gia), ROUND(SUM(s.so_luong * s.don_gia) * 0.03, -3),
+       ROUND((SUM(s.so_luong * s.don_gia) - ROUND(SUM(s.so_luong * s.don_gia) * 0.03, -3)) * 0.1, 0),
+       -- tổng thanh toán = tiền hàng − chiết khấu + thuế (tính từ đúng các số đã làm tròn ở trên)
+       SUM(s.so_luong * s.don_gia) - ROUND(SUM(s.so_luong * s.don_gia) * 0.03, -3)
+         + ROUND((SUM(s.so_luong * s.don_gia) - ROUND(SUM(s.so_luong * s.don_gia) * 0.03, -3)) * 0.1, 0), 'DA_XAC_NHAN', 'Mua sắm tài sản thay mới hằng năm', MIN(s.ngay), MIN(s.ngay) + INTERVAL 3 HOUR
 FROM _vh_ts s GROUP BY s.n;
 UPDATE _vh_ts s JOIN phieu_nhap p ON p.ma_phieu_nhap = CONCAT('LS-PN-', DATE_FORMAT(s.ngay, '%Y%m%d'), '-TAISAN') SET s.pn_id = p.id WHERE s.id > 0;
 INSERT INTO chi_tiet_phieu_nhap (phieu_nhap_id, danh_muc_hang_hoa_id, so_luong, don_gia_nhap, thanh_tien, ghi_chu)
@@ -38074,7 +37909,7 @@ INSERT IGNORE INTO vietqr_deposit_order (order_id, booking_id, account_id, amoun
 SELECT CONCAT('VQR-COC-', c.id), d.id, d.tai_khoan_tao_id, c.so_tien, CONCAT('Coc ', d.ma_dat_phong),
        CONCAT('00020101021238570010A000000727012700069704360113LSC', c.id), '', 'PAID', c.ma_giao_dich, c.thoi_gian_coc - INTERVAL 3 MINUTE, c.thoi_gian_coc
 FROM phieu_coc c JOIN dat_phong d ON d.id = c.dat_phong_id
-WHERE c.ma_phieu_coc LIKE 'PC-LS-%' AND c.cong_thanh_toan = 'VIETQR' AND d.tai_khoan_tao_id IS NOT NULL
+WHERE c.ma_phieu_coc LIKE 'PC-LS-%' AND c.cong_thanh_toan = 'VietQR' AND d.tai_khoan_tao_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM vietqr_deposit_order o WHERE o.order_id = CONCAT('VQR-COC-', c.id));
 
 -- 7. THÔNG BÁO + NHẬT KÝ HỆ THỐNG -----------------------------------------------------------------------------
@@ -38172,6 +38007,54 @@ WHERE tk.id > 0 AND (tk.lan_dang_nhap_cuoi IS NULL OR tk.lan_dang_nhap_cuoi < c.
 
 DROP TABLE IF EXISTS _vh_digit, _vh_num, _vh_nv, _vh_slot, _vh_ca, _vh_hk_slot, _vh_ten, _vh_item, _vh_th, _vh_line, _vh_asset, _vh_ts;
 SET SQL_SAFE_UPDATES = 1;
+
+-- SOURCE: seed_chuan_hoa.sql
+SET NAMES utf8mb4;
+SET SQL_SAFE_UPDATES = 0;
+-- ============================================================
+-- CHUẨN HÓA DỮ LIỆU DEMO (06/12/2026) – chạy CUỐI CÙNG, sau mọi seed khác. Chạy lại được.
+-- Sửa các chỗ dữ liệu mẫu lệch nhau do được sinh từ nhiều file seed khác nhau:
+--   1. Trạng thái lô hàng theo hạn dùng tại ngày cài đặt.
+--   2. Ngày tạo hồ sơ khách không được muộn hơn lần đặt phòng đầu tiên của khách.
+--   3. Phòng Cần dọn / Đang dọn phải có công việc buồng phòng đang mở.
+-- ============================================================
+SET @ch_today = DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR);
+
+-- 1. Lô hàng: hết hạn / sắp hết hạn (≤ 7 ngày, giống view vw_hang_sap_het_han) / còn hạn.
+--    Lô đã ngừng dùng thủ công (trạng thái khác 3 giá trị này) giữ nguyên.
+UPDATE lo_hang
+SET trang_thai = CASE WHEN han_su_dung < @ch_today THEN 'HET_HAN'
+                      WHEN han_su_dung <= DATE_ADD(@ch_today, INTERVAL 7 DAY) THEN 'SAP_HET_HAN'
+                      ELSE 'CON_HAN' END
+WHERE id > 0 AND han_su_dung IS NOT NULL AND trang_thai IN ('CON_HAN', 'SAP_HET_HAN', 'HET_HAN');
+
+-- 2. Hồ sơ khách tạo trước lần đặt phòng đầu tiên (báo cáo Khách hàng: khách mới / quay lại).
+UPDATE khach_hang kh
+JOIN (SELECT khach_hang_id, MIN(ngay_dat) AS dat_dau FROM dat_phong GROUP BY khach_hang_id) d ON d.khach_hang_id = kh.id
+SET kh.created_at = DATE_SUB(d.dat_dau, INTERVAL 10 MINUTE)
+WHERE kh.id > 0 AND kh.created_at > d.dat_dau;
+
+-- 3. Phòng Cần dọn chưa có việc: tạo việc dọn Chờ xử lý (chưa giao). Phòng Đang dọn: việc Đang thực hiện.
+INSERT IGNORE INTO cong_viec_buong_phong (ma_cong_viec, phong_id, dat_phong_id, loai_cong_viec, nhan_vien_duoc_giao_id, nhan_vien_phan_cong_id,
+                                          muc_do_uu_tien, bat_dau_du_kien, bat_dau_thuc_te, hoan_thanh_luc, trang_thai, ghi_chu)
+SELECT CONCAT('CH-DON-', p.so_phong), p.id, NULL, 'DON_CHECKOUT',
+       IF(p.trang_thai = 'DANG_DON', (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV004'), NULL),
+       (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV003'),
+       'BINH_THUONG', UTC_TIMESTAMP() - INTERVAL 40 MINUTE,
+       IF(p.trang_thai = 'DANG_DON', UTC_TIMESTAMP() - INTERVAL 20 MINUTE, NULL), NULL,
+       IF(p.trang_thai = 'DANG_DON', 'DANG_THUC_HIEN', 'CHO_XU_LY'), 'Dọn phòng sau khi khách trả phòng'
+FROM phong p
+WHERE p.trang_thai IN ('CAN_DON', 'DANG_DON')
+  AND NOT EXISTS (SELECT 1 FROM cong_viec_buong_phong c WHERE c.phong_id = p.id AND c.loai_cong_viec <> 'KIEM_TRA'
+                                                         AND c.trang_thai NOT IN ('HOAN_THANH', 'DA_HUY'));
+
+-- 4. Cọc VietQR của khách web demo (DPDEMO) chưa có đơn cọc VietQR tương ứng: tạo đơn đã thanh toán.
+INSERT IGNORE INTO vietqr_deposit_order (order_id, booking_id, account_id, amount, description, qr_code, qr_data_url, status, transaction_id, created_at, paid_at)
+SELECT CONCAT('VQR-COC-', c.id), d.id, d.tai_khoan_tao_id, c.so_tien, CONCAT('Coc ', d.ma_dat_phong),
+       CONCAT('00020101021238570010A000000727012700069704360113DEMO', c.id), '', 'PAID', c.ma_giao_dich, c.thoi_gian_coc - INTERVAL 3 MINUTE, c.thoi_gian_coc
+FROM phieu_coc c JOIN dat_phong d ON d.id = c.dat_phong_id
+WHERE c.cong_thanh_toan = 'VietQR' AND c.trang_thai = 'DA_THANH_TOAN' AND d.tai_khoan_tao_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM vietqr_deposit_order o WHERE o.booking_id = d.id);
 
 -- Database và dữ liệu demo đã sẵn sàng.
 SET SQL_SAFE_UPDATES = 1;

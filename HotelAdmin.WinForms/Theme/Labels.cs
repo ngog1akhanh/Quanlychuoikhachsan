@@ -29,6 +29,10 @@ public static class Labels
         ["FAILED"] = ("Thất bại", Tone.Danger),
         ["REFUND_REQUIRED"] = ("Cần hoàn tiền", Tone.Danger),
         ["REFUNDED"] = ("Đã hoàn", Tone.Neutral),
+        // Yêu cầu hủy / thay đổi đặt phòng (báo cáo Đặt phòng, file xuất Excel/CSV)
+        ["CHO_DUYET"] = ("Chờ duyệt", Tone.Warning),
+        ["DA_DUYET"] = ("Đã duyệt", Tone.Success),
+        ["TU_CHOI"] = ("Từ chối", Tone.Danger),
         // Buồng phòng
         ["DANG_THUC_HIEN"] = ("Đang làm", Tone.Info),
         ["DON_CHECKOUT"] = ("Dọn sau trả phòng", Tone.Neutral),

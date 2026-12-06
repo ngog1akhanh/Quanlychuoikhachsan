@@ -11,7 +11,7 @@ namespace Quanlychuoikhachsan.Application.Reports;
 ///  - InvoiceStatsService.ByPeriod.cs : 1. hóa đơn theo kỳ
 ///  - InvoiceStatsService.ByStaff.cs  : 2. hóa đơn theo nhân viên
 ///  - InvoiceStatsService.ByProduct.cs: 3. doanh thu theo sản phẩm
-///  - InvoiceStatsService.Revenue.cs  : 4. doanh thu – chi
+///  - InvoiceStatsService.Revenue.cs  : 4. doanh thu – chi (doanh thu gồm phí hủy / cọc giữ; chi = nhập hàng)
 /// Quy ước:
 ///  - "Tổng tiền hóa đơn" = tong_tien của hóa đơn phòng + hóa đơn dịch vụ đã lập (bỏ NHAP và DA_HUY).
 ///  - Nhóm theo ngày lập tính bằng giờ Việt Nam (ngay_lap lưu UTC).
@@ -62,7 +62,7 @@ public sealed partial class InvoiceStatsService(HotelDbContext db) : IInvoiceSta
             .ToList();
     }
 
-    /// <summary>Đọc phiếu hoàn tiền đã chi cho khách trong khoảng (CHI loại 2: hoàn cọc, hoàn thanh toán).</summary>
+    /// <summary>Đọc phiếu hoàn tiền đã chi cho khách trong khoảng (hoàn cọc, hoàn thanh toán) – trừ vào Tiền đã thu, không tính là chi.</summary>
     private async Task<List<(DateTime Local, decimal Amount)>> LoadRefundsAsync(ReportScope scope, CancellationToken ct)
     {
         var rows = await db.Set<PhieuHoanTien>().AsNoTracking()

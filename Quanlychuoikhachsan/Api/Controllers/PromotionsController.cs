@@ -503,7 +503,7 @@ public sealed class PromotionsController(HotelDbContext db, CurrentActor actor, 
             var p = policies.GetValueOrDefault(g.ChinhSachGiaId);
             var usedBooking = g.DatPhongSuDungId is { } ub ? bookings.GetValueOrDefault(ub) : null;
             var inUse = usedBooking is not null && !PromotionRules.ReleasedBookingStatuses.Contains(usedBooking.TrangThai);
-            var status = g.TrangThai == "DA_THU_HOI" ? "DA_THU_HOI" : inUse ? "DA_DUNG" : g.HanDung < today ? "HET_HAN" : "CHUA_DUNG";
+            var status = PromotionRules.GiftDisplayStatus(g.TrangThai, g.HanDung, usedBooking?.TrangThai, today);
             var customer = g.KhachHangId is { } cid ? customers.GetValueOrDefault(cid) : null;
             return new GiftView(g.Id, g.MaVoucher, g.ChinhSachGiaId, p?.DotKhuyenMaiId, p?.DotKhuyenMai?.MaDot ?? "", p?.DotKhuyenMai?.TenDot ?? p?.TenChinhSach ?? "",
                 p is null ? "" : PromotionMailer.DiscountText(p, g), g.KhachHangId, customer?.HoTen, customer?.SoDienThoai,

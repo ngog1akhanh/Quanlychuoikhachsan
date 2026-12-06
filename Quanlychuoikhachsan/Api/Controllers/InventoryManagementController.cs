@@ -18,7 +18,7 @@ public sealed class InventoryManagementController(HotelDbContext db, InventorySe
         .OrderBy(x => x.Id).PageAsync(q, ct));
 
     [HttpGet("suppliers/{id:long}"), RequirePermission("INVENTORY_READ")]
-    public async Task<IActionResult> Supplier(long id, CancellationToken ct) => Ok(await db.NhaCungCaps.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Supplier was not found."));
+    public async Task<IActionResult> Supplier(long id, CancellationToken ct) => Ok(await db.NhaCungCaps.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy nhà cung cấp."));
 
     [HttpPost("suppliers"), RequirePermission("INVENTORY_WRITE")]
     public async Task<IActionResult> CreateSupplier(SupplierRequest r, CancellationToken ct)
@@ -29,7 +29,7 @@ public sealed class InventoryManagementController(HotelDbContext db, InventorySe
     [HttpPut("suppliers/{id:long}"), RequirePermission("INVENTORY_WRITE")]
     public async Task<IActionResult> UpdateSupplier(long id, SupplierRequest r, CancellationToken ct)
     {
-        var row = await db.NhaCungCaps.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Supplier was not found.");
+        var row = await db.NhaCungCaps.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy nhà cung cấp.");
         Apply(row, r); await db.SaveChangesAsync(ct); return Ok(row);
     }
     private static void Apply(NhaCungCap x, SupplierRequest r)
@@ -50,14 +50,14 @@ public sealed class InventoryManagementController(HotelDbContext db, InventorySe
     [HttpPut("warehouses/{id:long}"), RequirePermission("INVENTORY_WRITE")]
     public async Task<IActionResult> UpdateWarehouse(long id, WarehouseRequest r, CancellationToken ct)
     {
-        var row = await db.Khos.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Warehouse was not found.");
+        var row = await db.Khos.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy kho.");
         Apply(row, r); await db.SaveChangesAsync(ct); return Ok(row);
     }
     private static void Apply(Kho x, WarehouseRequest r)
     {
         Input.OneOf(r.Type, "KHO_CHINH", "KHO_THUC_PHAM", "KHO_MAT", "KHO_DONG", "KHO_DO_UONG", "KHO_BUONG_PHONG", "KHO_TAI_SAN");
         Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG"); Input.Optional(r.Location, 255, "location");
-        if (r.MaximumTemperature < r.MinimumTemperature || r.MinimumTemperature is < -999.99m or > 999.99m || r.MaximumTemperature is < -999.99m or > 999.99m) throw new InvalidArgumentException("Invalid temperature range.");
+        if (r.MaximumTemperature < r.MinimumTemperature || r.MinimumTemperature is < -999.99m or > 999.99m || r.MaximumTemperature is < -999.99m or > 999.99m) throw new InvalidArgumentException("Khoảng nhiệt độ không hợp lệ.");
         x.MaKho = Input.Text(r.Code, 30, "code"); x.TenKho = Input.Text(r.Name, 100, "name"); x.LoaiKho = r.Type; x.ViTri = r.Location; x.NhietDoTu = r.MinimumTemperature; x.NhietDoDen = r.MaximumTemperature; x.TrangThai = r.Status; x.UpdatedAt = DateTime.UtcNow;
     }
 
@@ -76,7 +76,7 @@ public sealed class InventoryManagementController(HotelDbContext db, InventorySe
     public async Task<IActionResult> UpdateUnit(long id, LookupRequest r, CancellationToken ct)
     {
         Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG"); Input.Optional(r.Description, 255, "description");
-        var x = await db.DonViTinhs.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Unit was not found.");
+        var x = await db.DonViTinhs.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy đơn vị tính.");
         x.MaDonVi = Input.Text(r.Code, 30, "code"); x.TenDonVi = Input.Text(r.Name, 80, "name"); x.MoTa = r.Description; x.TrangThai = r.Status;
         await db.SaveChangesAsync(ct); return Ok(x);
     }
@@ -84,7 +84,7 @@ public sealed class InventoryManagementController(HotelDbContext db, InventorySe
     public async Task<IActionResult> UpdateGroup(long id, LookupRequest r, CancellationToken ct)
     {
         Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG"); Input.Optional(r.Description, 500, "description");
-        var x = await db.NhomHangs.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Group was not found.");
+        var x = await db.NhomHangs.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy nhóm hàng.");
         x.MaNhom = Input.Text(r.Code, 30, "code"); x.TenNhom = Input.Text(r.Name, 100, "name"); x.MoTa = r.Description; x.TrangThai = r.Status;
         await db.SaveChangesAsync(ct); return Ok(x);
     }
@@ -96,12 +96,12 @@ public sealed class InventoryManagementController(HotelDbContext db, InventorySe
         db.Add(x); await db.SaveChangesAsync(ct); return base.Created($"/v1/inventory-groups/{x.Id}", x);
     }
     [HttpGet("inventory-items/{id:long}"), RequirePermission("INVENTORY_READ")]
-    public async Task<IActionResult> Item(long id, CancellationToken ct) => Ok(await db.DanhMucHangHoas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Item was not found."));
+    public async Task<IActionResult> Item(long id, CancellationToken ct) => Ok(await db.DanhMucHangHoas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy mặt hàng."));
     [HttpPatch("inventory-items/{id:long}/status"), RequirePermission("INVENTORY_WRITE")]
     public async Task<IActionResult> ItemStatus(long id, StatusRequest r, CancellationToken ct)
     {
         Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG");
-        var x = await db.DanhMucHangHoas.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Item was not found.");
+        var x = await db.DanhMucHangHoas.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy mặt hàng.");
         x.TrangThai = r.Status; x.UpdatedAt = DateTime.UtcNow; await db.SaveChangesAsync(ct); return Ok(x);
     }
     [HttpPut("inventory-items/{id:long}"), RequirePermission("INVENTORY_WRITE")]
@@ -116,7 +116,7 @@ public sealed class InventoryManagementController(HotelDbContext db, InventorySe
             .OrderByDescending(x => x.Id).PageAsync(q, ct));
     }
     [HttpGet("purchase-orders/{id:long}"), RequirePermission("INVENTORY_READ")]
-    public async Task<IActionResult> Purchase(long id, CancellationToken ct) => Ok(await db.PhieuNhaps.AsNoTracking().Include(x => x.ChiTiet).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Purchase was not found."));
+    public async Task<IActionResult> Purchase(long id, CancellationToken ct) => Ok(await db.PhieuNhaps.AsNoTracking().Include(x => x.ChiTiet).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy phiếu nhập."));
     [HttpPut("purchase-orders/{id:long}"), RequirePermission("PURCHASE_WRITE")]
     public async Task<IActionResult> UpdatePurchase(long id, UpdatePurchaseRequest r, CancellationToken ct) => Ok(await inventory.UpdatePurchaseAsync(id, r, ct));
     [HttpPost("purchase-orders/{id:long}:cancel"), RequirePermission("PURCHASE_WRITE")]
@@ -125,7 +125,7 @@ public sealed class InventoryManagementController(HotelDbContext db, InventorySe
     public async Task<IActionResult> Issues([FromQuery] ListQuery q, long? warehouseId, CancellationToken ct) => Ok(await db.PhieuXuats.AsNoTracking()
         .Where(x => (q.Status == null || x.TrangThai == q.Status) && (!warehouseId.HasValue || x.KhoId == warehouseId)).OrderByDescending(x => x.Id).PageAsync(q, ct));
     [HttpGet("stock-issues/{id:long}"), RequirePermission("INVENTORY_READ")]
-    public async Task<IActionResult> Issue(long id, CancellationToken ct) => Ok(await db.PhieuXuats.AsNoTracking().Include(x => x.ChiTiet).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Issue was not found."));
+    public async Task<IActionResult> Issue(long id, CancellationToken ct) => Ok(await db.PhieuXuats.AsNoTracking().Include(x => x.ChiTiet).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy phiếu xuất."));
     [HttpPost("stock-issues/{id:long}:cancel"), RequirePermission("STOCK_ISSUE_WRITE")]
     public async Task<IActionResult> CancelIssue(long id, ReasonRequest r, CancellationToken ct) { await inventory.CancelDocumentAsync(id, false, r.Reason, ct); return NoContent(); }
     [HttpPut("stock-issues/{id:long}"), RequirePermission("STOCK_ISSUE_WRITE")]
@@ -143,7 +143,7 @@ public sealed class InventoryManagementController(HotelDbContext db, InventorySe
     [HttpGet("inventory-alerts"), RequirePermission("INVENTORY_READ")]
     public async Task<IActionResult> Alerts(long warehouseId, CancellationToken ct)
     {
-        if (!await db.Khos.AnyAsync(x => x.Id == warehouseId, ct)) throw new ResourceNotFoundException("Warehouse was not found.");
+        if (!await db.Khos.AnyAsync(x => x.Id == warehouseId, ct)) throw new ResourceNotFoundException("Không tìm thấy kho.");
         return Ok(await db.DanhMucHangHoas.Where(x => x.TrangThai == "HOAT_DONG").Select(x => new { x.Id, x.TenHang, Minimum = x.MucTonToiThieu,
             Balance = db.GiaoDichKhos.Where(g => g.KhoId == warehouseId && g.DanhMucHangHoaId == x.Id).Sum(g => (decimal?)g.SoLuongThayDoi) ?? 0 }).Where(x => x.Balance < x.Minimum).ToListAsync(ct));
     }

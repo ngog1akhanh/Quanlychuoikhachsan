@@ -11,8 +11,8 @@ public sealed partial class BookingService
     {
         Input.Text(reason, 1000, "reason");
         await using var tx = await BookingTransaction.BeginAsync(dbContext, ct);
-        var x = await dbContext.YeuCauHuyDatPhongs.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Cancellation request was not found.");
-        if (x.TrangThai != "CHO_DUYET") throw new InvalidArgumentException("Request is already resolved.");
+        var x = await dbContext.YeuCauHuyDatPhongs.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Không tìm thấy yêu cầu hủy.");
+        if (x.TrangThai != "CHO_DUYET") throw new InvalidArgumentException("Yêu cầu này đã được xử lý.");
         var b = await dbContext.DatPhongs.SingleAsync(b => b.Id == x.DatPhongId, ct);
         var hasDeposit = await dbContext.PhieuCocs.AnyAsync(p => p.DatPhongId == b.Id && p.TrangThai == "DA_THANH_TOAN", ct);
         var details = await dbContext.ChiTietDatPhongs.Where(d => d.DatPhongId == b.Id).ToListAsync(ct);

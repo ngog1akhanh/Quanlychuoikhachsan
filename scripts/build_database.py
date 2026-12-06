@@ -27,11 +27,11 @@ DEMO_SEEDS = (
     "seed_demo.sql",
     "seed_operations_demo.sql",
     "seed_kho_demo.sql",
-    "seed_thong_ke.sql",
     "seed_bo_sung.sql",   # sự cố, dịch vụ gần đây, ca thu ngân, phiếu hoàn, chính sách giá, nội dung web
     "seed_khuyen_mai.sql",  # voucher và giảm giá đoàn mẫu
     "seed_lich_su_3_nam.sql",  # ~3 năm lịch sử cho báo cáo (sinh bởi scripts/gen_seed_lich_su.py)
     "seed_lich_su_van_hanh.sql",  # nhân viên, ca làm, buồng phòng, lưu trú, kho, thông báo, nhật ký 3 năm
+    "seed_chuan_hoa.sql",  # 06/12/2026: chuẩn hóa trạng thái lô hàng, ngày tạo khách, việc dọn phòng (chạy cuối)
 )
 # Mốc để test MySQL cắt lấy phần cấu trúc (không dữ liệu demo); đừng đổi nội dung dòng này.
 DEMO_MARKER = "-- ===== DEMO DATA BELOW ====="

@@ -67,13 +67,23 @@ public sealed partial class ReportsPage
             var index = 0;
             foreach (DataGridViewRow row in grid.Rows)
             {
-                var cells = columns.Select(c => TypedCell(row.Cells[c.Index].Value?.ToString() ?? "")).ToList();
+                var cells = columns.Select(c => TextColumn(c.HeaderText)
+                    ? SimpleXlsx.Cell.Of((row.Cells[c.Index].Value?.ToString() ?? "").Trim())
+                    : TypedCell(row.Cells[c.Index].Value?.ToString() ?? "")).ToList();
                 var first = cells.Count > 0 ? cells[0].Text ?? "" : "";
                 var total = first.StartsWith("Tổng", StringComparison.OrdinalIgnoreCase) || first.StartsWith("Cộng", StringComparison.OrdinalIgnoreCase);
                 sheet.Row(cells, total, striped: !total && index++ % 2 == 1);
             }
         }
         return book;
+    }
+
+    /// <summary>S-08: cột kỳ / thời gian / mã luôn giữ dạng chữ (năm "2024" không thành số 2.024, mã "0012" giữ số 0).</summary>
+    private static bool TextColumn(string header)
+    {
+        var h = header.Trim();
+        return h is "Kỳ" or "Năm" or "Tháng" or "Quý" or "Ngày" or "Giờ" or "Số phòng" or "SĐT" or "Số điện thoại"
+            || h.StartsWith("Mã", StringComparison.OrdinalIgnoreCase) || h.StartsWith("Ngày ", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Đổi chữ hiển thị trên bảng thành ô Excel: "8.283.582.500 đ" → số 8283582500 (#,##0); "72,5%" → 0,725 (0.0%).</summary>
@@ -93,7 +103,8 @@ public sealed partial class ReportsPage
     /// <summary>CSV: dấu phân cách theo cài đặt vùng của Windows, số ghi dạng số, chặn chèn công thức.</summary>
     private static string BuildCsv(ReportView view, string title)
     {
-        var culture = CultureInfo.CurrentCulture;
+        // S-04: App hiển thị kiểu Việt Nam, còn CSV vẫn theo vùng Windows (Program.WindowsCulture) để Excel trên máy mở đúng.
+        var culture = Program.WindowsCulture;
         var sep = culture.TextInfo.ListSeparator is { Length: 1 } ls ? ls : ",";
         var sb = new StringBuilder();
         sb.AppendLine(Csv(title, sep));

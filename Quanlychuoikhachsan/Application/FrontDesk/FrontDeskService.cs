@@ -292,9 +292,12 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         }
         var n = request.NewCustomer ?? throw new InvalidArgumentException("Chọn khách hàng hoặc nhập khách mới.");
         if (string.IsNullOrWhiteSpace(n.FullName)) throw new InvalidArgumentException("Họ tên khách không được trống.");
+        // S-11: khách mới tại quầy phải có ít nhất SĐT hoặc email để liên hệ / gửi thông báo, voucher.
+        if (Clean(n.Phone) is null && Clean(n.Email) is null)
+            throw new InvalidArgumentException("Khách mới cần có số điện thoại hoặc email.");
         var customer = new KhachHang
         {
-            MaKhachHang = $"KH{Guid.NewGuid():N}"[..30],
+            MaKhachHang = await CustomerCode.NewAsync(db, ct),
             HoTen = Input.Text(n.FullName, 120, "full_name"),
             SoDienThoai = Clean(n.Phone),
             Email = Clean(n.Email)?.ToLowerInvariant(),

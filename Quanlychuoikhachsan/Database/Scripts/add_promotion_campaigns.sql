@@ -69,6 +69,9 @@ CREATE TABLE IF NOT EXISTS voucher_tang (
   han_dung DATE NOT NULL,
   tai_khoan_tang_id BIGINT NULL,
   dat_phong_su_dung_id BIGINT NULL,
+  -- Trạng thái QUẢN LÝ: HOAT_DONG / DA_THU_HOI (nhân viên thu hồi). Trạng thái hiển thị Chưa dùng / Đã dùng / Hết hạn
+  -- KHÔNG lưu ở đây mà tính khi đọc (PromotionRules.GiftDisplayStatus) từ han_dung và booking đang dùng
+  -- (booking bị hủy / hết hạn giữ chỗ / không đến thì voucher tự rảnh lại, không cần cập nhật cột này).
   trang_thai VARCHAR(20) NOT NULL DEFAULT 'HOAT_DONG',
   UNIQUE KEY uq_vt_ma (ma_voucher),
   FOREIGN KEY (chinh_sach_gia_id) REFERENCES chinh_sach_gia(id) ON DELETE RESTRICT,

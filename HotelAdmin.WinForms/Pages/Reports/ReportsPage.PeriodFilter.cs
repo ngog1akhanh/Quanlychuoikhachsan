@@ -81,7 +81,16 @@ public sealed partial class ReportsPage
         public string Scope(IReadOnlyList<string> labels)
             => Custom ? $"{FromDate.Value:dd/MM/yyyy} – {ToDate.Value:dd/MM/yyyy}"
                 : Months > 0 ? $"{Months} tháng gần nhất ({labels.FirstOrDefault()} – {labels.LastOrDefault()})"
-                : (From == To ? $"năm {From}" : $"{From} – {To}") + (SameSpan ? $" (cùng kỳ 1/1 – {DateTime.Today.AddDays(-1):dd/MM})" : "");
+                : YearScope(labels) + (SameSpan ? $" (cùng kỳ 1/1 – {DateTime.Today.AddDays(-1):dd/MM})" : "");
+
+        /// <summary>S-07: ghi phạm vi theo các kỳ thật API trả về (vd bỏ kỳ đang chạy thì "01/2024 – 11/2026"), không theo ô năm.</summary>
+        private string YearScope(IReadOnlyList<string> labels)
+        {
+            if (labels.Count == 0) return From == To ? $"năm {From}" : $"{From} – {To}";
+            var first = labels[0]; var last = labels[^1];
+            if (first == last) return first.Length == 4 ? $"năm {first}" : first;
+            return $"{first} – {last}";
+        }
 
         /// <summary>Mô tả khoảng ngày (tab theo ngày).</summary>
         public string DateScope { get { var (f, t) = Dates; return $"{f:dd/MM/yyyy} – {t:dd/MM/yyyy}"; } }
@@ -159,8 +168,13 @@ public sealed partial class ReportsPage
             }
             await Changed();
         }
-        fromYear.ValueChanged += async (_, _) => await YearsChanged();
-        toYear.ValueChanged += async (_, _) => await YearsChanged();
+        // S-07: gõ năm (vd 2024) thì chờ gõ xong 450 ms mới tải, tránh tải ở "2", "20", "202"...
+        var yearTimer = new System.Windows.Forms.Timer { Interval = 450 };
+        yearTimer.Tick += async (_, _) => { yearTimer.Stop(); await YearsChanged(); };
+        r.Disposed += (_, _) => yearTimer.Dispose();
+        void YearTyped() { yearTimer.Stop(); yearTimer.Start(); }
+        fromYear.ValueChanged += (_, _) => YearTyped();
+        toYear.ValueChanged += (_, _) => YearTyped();
         if (groupBy is not null) groupBy.SelectionChangeCommitted += async (_, _) => await Changed();
         if (current is not null) current.CheckedChanged += async (_, _) => await Changed();
         if (sameSpan is not null) sameSpan.CheckedChanged += async (_, _) => await Changed();

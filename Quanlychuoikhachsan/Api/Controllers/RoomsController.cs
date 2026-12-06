@@ -28,7 +28,7 @@ public sealed class RoomsController(HotelDbContext dbContext, IBookingService bo
     public async Task<ActionResult<RoomResponse>> Get(long id, CancellationToken cancellationToken)
     {
         var room = await dbContext.Phongs.AsNoTracking().Include(x => x.LoaiPhong).SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
-            ?? throw new ResourceNotFoundException($"Room rooms/{id} was not found.");
+            ?? throw new ResourceNotFoundException($"Không tìm thấy phòng (mã {id}).");
         return OkResponse(new RoomResponse(room.Id, $"rooms/{room.Id}", room.MaPhong, room.SoPhong, room.LoaiPhongId, room.LoaiPhong.MaLoaiPhong, room.TrangThai));
     }
 
@@ -45,11 +45,11 @@ public sealed class RoomsController(HotelDbContext dbContext, IBookingService bo
     public async Task<ActionResult<ApiResponse<RoomResponse>>> Create(CreateRoomRequest request, CancellationToken cancellationToken)
     {
         if (request.DefaultNightSurcharge < 0)
-            throw new InvalidArgumentException("default_night_surcharge cannot be negative.");
+            throw new InvalidArgumentException("Phụ thu mặc định mỗi đêm không được âm.");
         var roomType = await dbContext.LoaiPhongs.FindAsync([request.RoomTypeId], cancellationToken)
-            ?? throw new ResourceNotFoundException($"Room type room-types/{request.RoomTypeId} was not found.");
+            ?? throw new ResourceNotFoundException($"Không tìm thấy loại phòng (mã {request.RoomTypeId}).");
         if (await dbContext.Phongs.AnyAsync(x => x.MaPhong == request.RoomCode || x.SoPhong == request.RoomNumber, cancellationToken))
-            throw new AlreadyExistsException("The room code or room number already exists.");
+            throw new AlreadyExistsException("Mã phòng hoặc số phòng đã tồn tại.");
         var room = new Phong
         {
             MaPhong = request.RoomCode.Trim(),

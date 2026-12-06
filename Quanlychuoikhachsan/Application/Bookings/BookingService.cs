@@ -45,7 +45,7 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
 
         var booking = await dbContext.DatPhongs.SingleOrDefaultAsync(
             x => x.Id == bookingId && x.KhachHang.TaiKhoanId == accountId, ct)
-            ?? throw new ResourceNotFoundException($"Booking bookings/{bookingId} was not found.");
+            ?? throw new ResourceNotFoundException($"Không tìm thấy booking (mã {bookingId}).");
 
         if (booking.TrangThai is not ("HOLD" or "BOOKED"))
             throw new InvalidArgumentException("Chỉ sửa yêu cầu đặc biệt trước khi nhận phòng.");
@@ -88,8 +88,8 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         var invoice = await dbContext.HoaDonPhongs.SingleOrDefaultAsync(x => x.DatPhongId == bookingId && x.TrangThai != "DA_HUY", ct)
             ?? throw new InvalidArgumentException("Hãy lập hóa đơn phòng trước khi trả phòng.");
         var response = await InvoiceResponseAsync(invoice, ct);
-        if (invoice.TrangThai == "NHAP" || response.Due > 0) throw new InvalidArgumentException("Issue and settle the invoice before checkout using /bookings/{id}/invoice:prepare and /invoices/{id}:pay.");
-        if (request.EarlyOrLateSurcharge != 0) throw new InvalidArgumentException("Set surcharges when preparing the invoice.");
+        if (invoice.TrangThai == "NHAP" || response.Due > 0) throw new InvalidArgumentException("Hãy lập hóa đơn và thu đủ tiền trước khi trả phòng.");
+        if (request.EarlyOrLateSurcharge != 0) throw new InvalidArgumentException("Phụ thu nhận sớm / trả trễ nhập lúc lập hóa đơn.");
         foreach (var detail in booking.ChiTietDatPhongs)
         {
             detail.TraPhongLuc = DateTime.UtcNow; detail.TrangThai = "DA_TRA";
@@ -101,7 +101,7 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         booking.TrangThai = "DA_TRA"; booking.UpdatedAt = DateTime.UtcNow;
         // Đợt khuyến mãi có "tự tặng voucher khi ở từ N đêm": tặng khách một voucher riêng.
         var gift = await IssueStayVoucherAsync(booking, ct);
-        await notifications.BookingAsync(booking, actor.AccountId, "DANG_O", gift is null ? "Khách đã trả phòng." : $"Khách đã trả phòng. Tặng voucher {gift.MaVoucher}.", ct);
+        await notifications.BookingAsync(booking, actor.AccountId, "DANG_O", gift is null ? "Khách đã trả phòng." : "Khách đã trả phòng. Khách được tặng 1 voucher (xem mục Voucher của tôi).", ct);
         await dbContext.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         if (gift is not null && promotionMailer is not null) await promotionMailer.NotifyGiftAsync(dbContext, notifications, gift, actor.AccountId, ct);
         return response;
@@ -112,14 +112,14 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         var employee = await actor.EmployeeIdAsync(ct);
         if (request.Amount <= 0) throw new InvalidArgumentException("Số tiền thanh toán phải lớn hơn 0.");
         if (string.Equals(request.PaymentGateway?.Trim(), "VietQR", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidArgumentException("VietQR payments can only be recorded after a verified inquiry.");
+            throw new InvalidArgumentException("Thanh toán VietQR chỉ được ghi nhận sau khi đã kiểm tra giao dịch với ngân hàng.");
         await using var tx = await BookingTransaction.BeginAsync(dbContext, ct);
         if (dbContext.Database.IsRelational()) await dbContext.HoaDonPhongs.FromSqlInterpolated($"SELECT * FROM hoa_don_phong WHERE id = {invoiceId} FOR UPDATE").ToListAsync(ct);
         var invoice = await dbContext.HoaDonPhongs.Include(x => x.ChiTiet).SingleOrDefaultAsync(x => x.Id == invoiceId, ct) ?? throw new ResourceNotFoundException("Không tìm thấy hóa đơn phòng.");
         var existing = await dbContext.ThanhToanHoaDonPhongs.SingleOrDefaultAsync(x => x.HoaDonPhongId == invoiceId && x.MaGiaoDich == request.TransactionId, ct);
         if (existing is not null)
         {
-            if (existing.SoTien != request.Amount || existing.PhuongThucId != request.PaymentMethodId) throw new AlreadyExistsException("Payment reference was used with different data.");
+            if (existing.SoTien != request.Amount || existing.PhuongThucId != request.PaymentMethodId) throw new AlreadyExistsException("Mã giao dịch này đã được dùng cho một khoản thanh toán khác.");
             return await InvoiceResponseAsync(invoice, ct);
         }
         if (invoice.TrangThai is not ("DA_PHAT_HANH" or "TT_MOT_PHAN")) throw new InvalidArgumentException("Chỉ hóa đơn đã lập và chưa thanh toán đủ mới nhận thanh toán.");
@@ -127,12 +127,12 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         var shiftId = await CashierShift.ResolveAsync(dbContext, request.ShiftId, employee, ct);
         if (await dbContext.YeuCauThanhToanVietQrs.AnyAsync(
             x => x.HoaDonPhongId == invoiceId && x.TrangThai != "PAID" && x.TrangThai != "REFUNDED", ct))
-            throw new InvalidArgumentException("Resolve the existing VietQR order before recording a manual invoice payment; changing its local status does not invalidate its QR code.");
+            throw new InvalidArgumentException("Hóa đơn đang có lệnh VietQR chưa xử lý. Hãy kiểm tra / hủy lệnh đó trước khi thu tiền bằng cách khác (đổi trạng thái tại máy không làm mã QR hết hiệu lực).");
         var paymentMethod = await dbContext.PhuongThucThanhToans.SingleOrDefaultAsync(
             x => x.Id == request.PaymentMethodId && x.TrangThai == "HOAT_DONG", ct)
             ?? throw new ResourceNotFoundException("Không tìm thấy phương thức thanh toán.");
         if (string.Equals(paymentMethod.MaPhuongThuc, "VIETQR", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidArgumentException("VietQR payments can only be recorded after a verified inquiry.");
+            throw new InvalidArgumentException("Thanh toán VietQR chỉ được ghi nhận sau khi đã kiểm tra giao dịch với ngân hàng.");
         Input.OneOf(paymentMethod.MaPhuongThuc, "TIEN_MAT", "CHUYEN_KHOAN", "THE", "CASH", "BANK_TRANSFER", "CARD");
         if (request.PaymentGateway is not null) Input.OneOf(request.PaymentGateway, "MANUAL", "CASH", "BANK_TRANSFER", "CARD");
         var paid = await dbContext.ThanhToanHoaDonPhongs.Where(x => x.HoaDonPhongId == invoiceId && x.TrangThai == "THANH_CONG").SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
@@ -323,7 +323,7 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         if (roomCount < 1 || roomCount > 100) throw new InvalidArgumentException("room_count phải từ 1 đến 100.");
         var room = await dbContext.Phongs.AsNoTracking().Include(x => x.LoaiPhong)
             .SingleOrDefaultAsync(x => x.Id == roomId, cancellationToken)
-            ?? throw new ResourceNotFoundException($"Room rooms/{roomId} was not found.");
+            ?? throw new ResourceNotFoundException($"Không tìm thấy phòng (mã {roomId}).");
         var chosen = await ResolvePromotionAsync(promotionId, voucherCode, [room.LoaiPhongId], checkIn, checkOut, roomCount, cancellationToken,
             customerId, internalAllowed);
         var prices = await CalculateNightsAsync(room, checkIn, checkOut, cancellationToken, chosen);

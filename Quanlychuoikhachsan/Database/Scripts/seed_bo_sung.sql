@@ -292,6 +292,18 @@ INSERT INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em,
 SELECT d.id, p.id, 2, 0, d.tong_tien_du_kien, 'DA_HUY'
 FROM bs_huy h JOIN dat_phong d ON d.ma_dat_phong = h.ma COLLATE utf8mb4_unicode_ci JOIN phong p ON p.so_phong = h.so_phong COLLATE utf8mb4_unicode_ci
 WHERE NOT EXISTS (SELECT 1 FROM chi_tiet_dat_phong c WHERE c.dat_phong_id = d.id);
+-- Giá từng đêm (giá cơ bản loại phòng) + lịch sử trạng thái Đặt → Hủy, để màn hình chi tiết booking có đủ dữ liệu.
+INSERT INTO gia_dem_dat_phong (chi_tiet_dat_phong_id, ngay_luu_tru, gia_co_ban, phu_thu_phong, tien_dieu_chinh, gia_sau_dieu_chinh)
+SELECT c.id, DATE_ADD(DATE(d.du_kien_nhan), INTERVAL n.n DAY), l.gia_co_ban_dem, 0, 0, l.gia_co_ban_dem
+FROM bs_huy h JOIN dat_phong d ON d.ma_dat_phong = h.ma COLLATE utf8mb4_unicode_ci
+JOIN chi_tiet_dat_phong c ON c.dat_phong_id = d.id JOIN phong p ON p.id = c.phong_id JOIN loai_phong l ON l.id = p.loai_phong_id
+JOIN (SELECT 0 AS n UNION ALL SELECT 1) n
+WHERE NOT EXISTS (SELECT 1 FROM gia_dem_dat_phong g WHERE g.chi_tiet_dat_phong_id = c.id);
+INSERT INTO lich_su_trang_thai_dat_phong (dat_phong_id, trang_thai_cu, trang_thai_moi, ly_do, created_at)
+SELECT d.id, x.cu, x.moi, x.ly_do, IF(x.moi = 'BOOKED', d.ngay_dat, d.ngay_dat + INTERVAL 2 DAY + INTERVAL 1 HOUR)
+FROM bs_huy h JOIN dat_phong d ON d.ma_dat_phong = h.ma COLLATE utf8mb4_unicode_ci
+JOIN (SELECT NULL AS cu, 'BOOKED' AS moi, 'Tạo đặt phòng' AS ly_do UNION ALL SELECT 'BOOKED', 'DA_HUY', 'Duyệt yêu cầu hủy của khách') x
+WHERE NOT EXISTS (SELECT 1 FROM lich_su_trang_thai_dat_phong t WHERE t.dat_phong_id = d.id AND t.trang_thai_moi = x.moi COLLATE utf8mb4_unicode_ci);
 
 INSERT INTO phieu_coc (ma_phieu_coc, dat_phong_id, nhan_vien_xac_nhan_id, phuong_thuc_id, so_tien, cong_thanh_toan, ma_giao_dich, thoi_gian_coc, trang_thai)
 SELECT CONCAT('PC-', h.ma), d.id, @bs_letan, @bs_bank, h.coc, 'MANUAL', CONCAT('PC-', h.ma), d.ngay_dat + INTERVAL 1 HOUR, 'DA_THANH_TOAN'

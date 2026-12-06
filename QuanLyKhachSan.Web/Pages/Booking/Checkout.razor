@@ -248,6 +248,12 @@
     private async Task CreateHoldAsync()
     {
         if (State.SelectedCount == 0) return;
+        // S-10: kiểm tra lại ở trang (phòng trường hợp form bị bỏ qua) – booking web phải có đủ thông tin liên hệ.
+        if (string.IsNullOrWhiteSpace(State.Guest.FullName) || string.IsNullOrWhiteSpace(State.Guest.PhoneNumber) || string.IsNullOrWhiteSpace(State.Guest.Email))
+        {
+            _error = "Vui lòng nhập đủ họ tên, số điện thoại và email của người đặt.";
+            return;
+        }
         var specialRequest = State.ComposeSpecialRequest();
         if (specialRequest?.Length > 1000)
         {

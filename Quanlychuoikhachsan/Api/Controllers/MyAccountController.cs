@@ -24,7 +24,7 @@ public sealed record ProfileRequest([param: Required, StringLength(120)] string 
 public sealed class MyAccountController(HotelDbContext db, CurrentActor actor, IPasswordHasher<TaiKhoan> hasher, PasswordRecovery recovery) : ControllerBase
 {
     [AllowAnonymous, HttpPost("auth/forgot-password"), EnableRateLimiting("auth")]
-    public async Task<IActionResult> Forgot(ForgotPasswordRequest r, CancellationToken ct) { await recovery.RequestAsync(r.Email, ct); return Accepted(new { Message = "If the account is eligible, a recovery email will be sent." }); }
+    public async Task<IActionResult> Forgot(ForgotPasswordRequest r, CancellationToken ct) { await recovery.RequestAsync(r.Email, ct); return Accepted(new { Message = "Nếu tài khoản hợp lệ, hệ thống sẽ gửi email khôi phục mật khẩu." }); }
     [AllowAnonymous, HttpPost("auth/reset-password"), EnableRateLimiting("auth")]
     public async Task<IActionResult> Reset(ResetPasswordRequest r, CancellationToken ct) { await recovery.ResetAsync(r.Token, r.Password, ct); return NoContent(); }
     [HttpPost("auth/logout")]
@@ -74,10 +74,10 @@ public sealed class MyAccountController(HotelDbContext db, CurrentActor actor, I
     [HttpPut("me")]
     public async Task<IActionResult> Profile(ProfileRequest r, CancellationToken ct)
     {
-        var x = await db.KhachHangs.Include(x => x.TaiKhoan).SingleOrDefaultAsync(x => x.TaiKhoanId == actor.AccountId, ct) ?? throw new ResourceNotFoundException("Customer profile was not found.");
-        if (r.BirthDate > DateOnly.FromDateTime(DateTime.UtcNow)) throw new InvalidArgumentException("Birth date cannot be in the future.");
-        if (!string.IsNullOrWhiteSpace(r.PhoneNumber) && await db.TaiKhoans.AnyAsync(a => a.Id != actor.AccountId && a.SoDienThoai == r.PhoneNumber, ct)) throw new AlreadyExistsException("Phone is already registered.");
-        if (string.IsNullOrWhiteSpace(r.PhoneNumber) && x.TaiKhoan!.Email is null) throw new InvalidArgumentException("At least one login contact must remain.");
+        var x = await db.KhachHangs.Include(x => x.TaiKhoan).SingleOrDefaultAsync(x => x.TaiKhoanId == actor.AccountId, ct) ?? throw new ResourceNotFoundException("Không tìm thấy hồ sơ khách hàng.");
+        if (r.BirthDate > DateOnly.FromDateTime(DateTime.UtcNow)) throw new InvalidArgumentException("Ngày sinh không được ở tương lai.");
+        if (!string.IsNullOrWhiteSpace(r.PhoneNumber) && await db.TaiKhoans.AnyAsync(a => a.Id != actor.AccountId && a.SoDienThoai == r.PhoneNumber, ct)) throw new AlreadyExistsException("Số điện thoại đã được đăng ký.");
+        if (string.IsNullOrWhiteSpace(r.PhoneNumber) && x.TaiKhoan!.Email is null) throw new InvalidArgumentException("Tài khoản phải còn ít nhất email hoặc số điện thoại để đăng nhập.");
         x.HoTen = Input.Text(r.FullName, 120, "full_name"); x.NgaySinh = r.BirthDate; x.GioiTinh = r.Gender; x.CccdHoChieu = r.IdentityNumber; x.DiaChi = r.Address; x.SoDienThoai = r.PhoneNumber; x.UpdatedAt = DateTime.UtcNow;
         x.TaiKhoan!.SoDienThoai = r.PhoneNumber; await db.SaveChangesAsync(ct); return Ok(AccountService.ToCustomerResponse(x));
     }
@@ -85,7 +85,7 @@ public sealed class MyAccountController(HotelDbContext db, CurrentActor actor, I
     public async Task<IActionResult> Password(ChangePasswordRequest r, CancellationToken ct)
     {
         var x = await db.TaiKhoans.SingleAsync(x => x.Id == actor.AccountId, ct);
-        if (hasher.VerifyHashedPassword(x, x.MatKhauHash, r.CurrentPassword) == PasswordVerificationResult.Failed) throw new InvalidArgumentException("Current password is incorrect.");
+        if (hasher.VerifyHashedPassword(x, x.MatKhauHash, r.CurrentPassword) == PasswordVerificationResult.Failed) throw new InvalidArgumentException("Mật khẩu hiện tại không đúng.");
         x.MatKhauHash = hasher.HashPassword(x, r.NewPassword); x.UpdatedAt = DateTime.UtcNow; await db.SaveChangesAsync(ct); return NoContent();
     }
     /// <summary>Voucher của tôi: voucher được tặng (tự động sau khi ở đủ đêm, hoặc khách sạn tặng). Status: CHUA_DUNG / DA_DUNG / HET_HAN / DA_THU_HOI.</summary>
@@ -114,7 +114,7 @@ public sealed class MyAccountController(HotelDbContext db, CurrentActor actor, I
                 UsedBookingCode = inUse && booking!.KhachHangId == customerId ? booking.MaDatPhong : null,
                 UsedByOther = inUse && booking!.KhachHangId != customerId,
                 Transferable = g.ChoPhepChuyenNhuong,
-                Status = g.TrangThai == "DA_THU_HOI" ? "DA_THU_HOI" : inUse ? "DA_DUNG" : g.HanDung < today ? "HET_HAN" : "CHUA_DUNG"
+                Status = Application.Promotions.PromotionRules.GiftDisplayStatus(g.TrangThai, g.HanDung, booking?.TrangThai, today)
             };
         }).ToList());
     }

@@ -43,7 +43,7 @@ Thư mục trong `Quanlychuoikhachsan/`:
 
 > Người mới, máy chưa có database: xem hướng dẫn từng bước [HUONG_DAN_CAI_DAT_TU_DAU.md](HUONG_DAN_CAI_DAT_TU_DAU.md).
 
-Dựng database **mới**: chạy **một file** `Quanlychuoikhachsan/Database/Install/hotel_management_full.sql` (Workbench: File → Open SQL Script → ⚡ Execute all). File tạo database `hotel_management` gồm schema, bảng VietQR, quyền, ràng buộc (67 bảng, 5 view, 6 vai trò, 42 quyền) **và toàn bộ dữ liệu demo**: `seed_demo`, `seed_operations_demo`, `seed_kho_demo`, `seed_thong_ke`. Không chạy thêm script nguồn sau file này.
+Dựng database **mới**: chạy **một file** `Quanlychuoikhachsan/Database/Install/hotel_management_full.sql` (Workbench: File → Open SQL Script → ⚡ Execute all). File tạo database `hotel_management` gồm schema, bảng VietQR, quyền, ràng buộc (71 bảng, 5 view, 6 vai trò, 42 quyền) **và toàn bộ dữ liệu demo**: `seed_demo`, `seed_operations_demo`, `seed_kho_demo`, `seed_bo_sung`, `seed_khuyen_mai`, `seed_lich_su_3_nam`, `seed_lich_su_van_hanh`, `seed_chuan_hoa` (thứ tự trong `scripts/build_database.py`). Không chạy thêm script nguồn sau file này.
 
 - Database tên này đã tồn tại thì import dừng ở dòng đầu; muốn dựng lại thì `DROP DATABASE hotel_management;` trước.
 - Tài khoản demo nằm trong `tai khoan test demo.txt`, mật khẩu chung `12345`.

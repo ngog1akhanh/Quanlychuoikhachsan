@@ -279,3 +279,10 @@ h1, h2 { border: 0 !important; outline: 0 !important; box-shadow: none !importan
 .date-wrap:focus-within .form-control, .date-wrap:focus-within .form-control::-webkit-datetime-edit { color: inherit; }
 .date-display { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--tx); font-size: 15px; }
 .date-wrap:focus-within .date-display { display: none; }
+
+/* S-14 (06/12): màn hẹp (ô tìm phòng xuống 2 / 1 cột) – gợi ý "Từ 14:00 / Trước 12:00" chiếm chỗ riêng
+   dưới ô ngày, không còn đè lên nhãn của ô ở hàng dưới. */
+@media (max-width: 1100px) {
+  .search-box.search-has-hints .search-grid { margin-bottom: 0; }
+  .field-hint { position: static; display: block; margin-top: 4px; white-space: normal; }
+}

@@ -20,11 +20,11 @@ public static class SessionValidation
         var stamp = context.Principal?.FindFirstValue("credential_stamp");
         var jti = context.Principal?.FindFirstValue("jti");
         if (account is null || account.TrangThai != "HOAT_DONG" || stamp != Hash(account.MatKhauHash) || string.IsNullOrEmpty(jti))
-        { context.Fail("Account or session is no longer active."); return; }
+        { context.Fail("Tài khoản đã bị khóa hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."); return; }
         var hash = Hash(jti);
         var version = await db.Set<MaXacThuc>().Where(x => x.TaiKhoanId == id && x.Loai == "SESSION_VERSION").Select(x => (long?)x.Id).MaxAsync(context.HttpContext.RequestAborted) ?? 0;
         var tokenVersion = context.Principal?.FindFirstValue("session_version") ?? "0";
-        if (tokenVersion != version.ToString()) { context.Fail("Session has been revoked."); return; }
-        if (await db.Set<MaXacThuc>().AnyAsync(x => x.TaiKhoanId == id && x.Loai == "JWT_REVOKED" && x.MaHash == hash && x.HetHanLuc > DateTime.UtcNow, context.HttpContext.RequestAborted)) context.Fail("Session has been logged out.");
+        if (tokenVersion != version.ToString()) { context.Fail("Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại."); return; }
+        if (await db.Set<MaXacThuc>().AnyAsync(x => x.TaiKhoanId == id && x.Loai == "JWT_REVOKED" && x.MaHash == hash && x.HetHanLuc > DateTime.UtcNow, context.HttpContext.RequestAborted)) context.Fail("Phiên đăng nhập đã đăng xuất. Vui lòng đăng nhập lại.");
     }
 }
