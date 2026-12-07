@@ -31,7 +31,7 @@ public sealed partial class MySqlDatabaseTests
         var highlights = await new RoomService(api).GetHighlightsAsync();
         Assert.Equal(4, highlights.Count);
         Assert.Equal(800000m, highlights.Single(x => x.RoomTypeCode == "STD").BaseNightlyPrice);
-        Assert.Contains(highlights, x => x.RoomTypeCode == "SUITE");
+        Assert.Contains(highlights, x => x.RoomTypeCode == "SUP"); // 4 hạng rẻ nhất: STD, SUP, DLX, FAM (07/12/2026)
 
         var search = new QuanLyKhachSan.Web.Models.Room.RoomSearchQuery
         { CheckIn = HotelTime.Today.AddDays(50), CheckOut = HotelTime.Today.AddDays(52), Adults = 1 };

@@ -30,7 +30,7 @@ public static class ReportPrinter
     private static readonly Font BodyFont = new("Segoe UI", 9.5f);
     private static readonly Font BoldFont = new("Segoe UI", 9.5f, FontStyle.Bold);
     private static readonly Font SmallFont = new("Segoe UI", 8f);
-    private static readonly Color HeadBack = ColorTranslator.FromHtml("#1E3A8A");
+    private static readonly Color HeadBack = HotelAdmin.Theme.AppTheme.Forest; // đồng bộ màu app (trước: xanh dương #1E3A8A)
     private static readonly Color LineColor = ColorTranslator.FromHtml("#D3D1C7");
     private static readonly Color Muted = ColorTranslator.FromHtml("#5F5E5A");
 

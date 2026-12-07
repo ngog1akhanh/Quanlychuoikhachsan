@@ -8,7 +8,7 @@ namespace HotelAdmin.Controls;
 ///  - mỗi dòng một đối tượng (sản phẩm / nhân viên / khách hàng), mỗi cột một kỳ, cột cuối "Tổng cộng";
 ///  - tiêu đề 2 tầng: tầng trên là năm ("Năm 2026") gộp qua các cột Q1..Q4 / T1..T12, tầng dưới là kỳ;
 ///  - ô tên vẽ 2 dòng: "1. Tên" in đậm + dòng phụ xám ("Loại phòng · Đã bán 64 đêm · Xem biểu đồ");
-///  - dòng cuối "Tổng trong kỳ" in đậm, nền xanh nhạt; cột tên được ghim khi cuộn ngang.
+///  - dòng cuối "Tổng trong kỳ" in đậm, nền lime (AppTheme.Lime); cột tên được ghim khi cuộn ngang.
 /// Bấm vào dòng phụ "Xem biểu đồ" → sự kiện <see cref="FocusToggled"/> (tab làm nổi đối tượng đó trên biểu đồ).
 /// Giá trị ô giữ dạng chữ "1.234.000" để nút Xuất Excel đổi lại thành số như các bảng khác.
 /// </summary>
@@ -17,12 +17,14 @@ public sealed class PivotGrid : ModernGrid
     /// <summary>Một dòng của bảng. Key = khóa đối tượng (null với dòng tổng).</summary>
     public sealed record Line(string Name, string? Sub, decimal[] Values, decimal Total, object? Key = null, bool IsTotal = false);
 
-    private static readonly Color HeadDark = ColorTranslator.FromHtml("#1E3A8A");
-    private static readonly Color HeadBand = ColorTranslator.FromHtml("#1E40AF");
-    private static readonly Color HeadLine = ColorTranslator.FromHtml("#3B5BC4");
-    private static readonly Color TotalBack = ColorTranslator.FromHtml("#E6F1FB");
-    private static readonly Color TotalText = ColorTranslator.FromHtml("#0C447C");
-    private static readonly Color Link = ColorTranslator.FromHtml("#185FA5");
+    // Màu theo AppTheme (đồng bộ với ModernGrid / toàn app: xanh mint – lime – forest), thay cho tông xanh dương cũ.
+    private static readonly Color HeadDark = AppTheme.MintSoft;   // nền tiêu đề (tầng dưới / tiêu đề 1 tầng)
+    private static readonly Color HeadBand = AppTheme.Mint;       // nền dải năm (tầng trên)
+    private static readonly Color HeadLine = AppTheme.MintDark;   // đường phân cách dải năm
+    private static readonly Color HeadText = AppTheme.Forest;     // chữ tiêu đề
+    private static readonly Color TotalBack = AppTheme.Lime;      // dòng "Tổng trong kỳ"
+    private static readonly Color TotalText = AppTheme.Text;
+    private static readonly Color Link = AppTheme.Forest;         // chữ "Xem biểu đồ" / "Bỏ chọn"
 
     private readonly List<Line> lines = [];
     private string?[] groups = [];
@@ -32,9 +34,9 @@ public sealed class PivotGrid : ModernGrid
         AutoGenerateColumns = false;
         RowTemplate.Height = 52;
         ColumnHeadersDefaultCellStyle.BackColor = HeadDark;
-        ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+        ColumnHeadersDefaultCellStyle.ForeColor = HeadText;
         ColumnHeadersDefaultCellStyle.SelectionBackColor = HeadDark;
-        ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.White;
+        ColumnHeadersDefaultCellStyle.SelectionForeColor = HeadText;
         CellPainting += PaintCell;
         CellMouseClick += ClickCell;
         CellMouseMove += (_, e) => Cursor = e.ColumnIndex == 0 && e.RowIndex >= 0 && e.Y > RowTemplate.Height / 2 && !LineAt(e.RowIndex).IsTotal ? Cursors.Hand : Cursors.Default;
@@ -141,7 +143,7 @@ public sealed class PivotGrid : ModernGrid
     private void PaintCell(object? sender, DataGridViewCellPaintingEventArgs e)
     {
         var g = e.Graphics!;
-        // ---- Tiêu đề: nền xanh đậm; cột kỳ có tầng trên (năm) được vẽ gộp ở OnPaint, tầng dưới là nhãn kỳ.
+        // ---- Tiêu đề: nền mint (AppTheme); cột kỳ có tầng trên (năm) được vẽ gộp ở OnPaint, tầng dưới là nhãn kỳ.
         if (e.RowIndex == -1 && e.ColumnIndex >= 0)
         {
             var band = HasGroups && e.ColumnIndex < groups.Length && groups[e.ColumnIndex] is not null;
@@ -151,11 +153,11 @@ public sealed class PivotGrid : ModernGrid
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
                         (e.ColumnIndex == 0 ? TextFormatFlags.Left : TextFormatFlags.Right);
             rect.Inflate(-10, 0);
-            TextRenderer.DrawText(g, text, AppTheme.SmallBold, rect, Color.White, flags);
+            TextRenderer.DrawText(g, text, AppTheme.SmallBold, rect, HeadText, flags);
             e.Handled = true;
             return;
         }
-        // ---- Ô tên: 2 dòng (tên đậm + dòng phụ có chữ "Xem biểu đồ" màu xanh).
+        // ---- Ô tên: 2 dòng (tên đậm + dòng phụ có chữ "Xem biểu đồ" màu Forest).
         if (e.RowIndex >= 0 && e.ColumnIndex == 0)
         {
             var line = LineAt(e.RowIndex);
@@ -209,7 +211,7 @@ public sealed class PivotGrid : ModernGrid
                         g.DrawLine(p, band.Left, 0, band.Left, ColumnHeadersHeight);
                         g.DrawLine(p, band.Left, half, band.Right, half);
                     }
-                    TextRenderer.DrawText(g, group, AppTheme.SmallBold, band, Color.White,
+                    TextRenderer.DrawText(g, group, AppTheme.SmallBold, band, HeadText,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 }
             }
