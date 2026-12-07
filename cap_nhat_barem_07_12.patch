@@ -1,0 +1,2477 @@
+diff --git a/HUONG_DAN_BUOC1_API_3_LOP.md b/HUONG_DAN_BUOC1_API_3_LOP.md
+index a16abaa..6794358 100644
+--- a/HUONG_DAN_BUOC1_API_3_LOP.md
++++ b/HUONG_DAN_BUOC1_API_3_LOP.md
+@@ -57,11 +57,12 @@ Cú pháp: `[MÃ-BƯỚC]`. Ví dụ `[DT-B4]` = báo cáo Doanh thu, bước 4
+ | **CS** | Công suất phòng, ADR, RevPAR | (Tổng quan, Đặt phòng) | ReportService.cs – `OccupancyAsync` | GET v1/reports/occupancy |
+ | **HD** | Hóa đơn theo thời gian | HĐ theo thời gian | InvoiceStatsService.ByPeriod.cs | GET …/invoice-stats/periods |
+ | **NV** | Hóa đơn theo nhân viên | HĐ theo nhân viên | InvoiceStatsService.ByStaff.cs | GET …/invoice-stats/staff |
++| **KH** | Hóa đơn theo khách hàng | HĐ theo khách hàng | InvoiceStatsService.ByCustomer.cs | GET …/invoice-stats/customers |
+ | **SP** | Doanh thu theo sản phẩm | Sản phẩm | InvoiceStatsService.ByProduct.cs | GET …/invoice-stats/products |
+ | **DT** | Doanh thu – chi | Doanh thu | InvoiceStatsService.Revenue.cs | GET …/invoice-stats/revenue |
+ | **DP** | Đặt phòng, hủy, cọc, hoàn | Đặt phòng & công suất | OperationalReportService.Bookings.cs | GET v1/reports/bookings |
+ | **CSK** | Công suất theo kỳ | Đặt phòng & công suất | OperationalReportService.Occupancy.cs | GET v1/reports/occupancy-periods |
+-| **DV** | Doanh thu từng dịch vụ | Dịch vụ | OperationalReportService.Services.cs | GET v1/reports/services |
++| **DV** | Doanh thu từng dịch vụ | (07/12/2026: tab đã gộp vào "Sản phẩm"; API vẫn giữ) | OperationalReportService.Services.cs | GET v1/reports/services |
+ | **KH** | Khách hàng | Khách hàng | OperationalReportService.Customers.cs | GET v1/reports/customers |
+ | **KHO** | Nhập – xuất – tồn | Kho | OperationalReportService.Inventory.cs – `InventoryAsync` | GET v1/reports/inventory |
+ | **KHOCT** | Chi tiết một mặt hàng | Kho (khung phải) | OperationalReportService.Inventory.cs – `InventoryItemAsync` | GET v1/reports/inventory/item |
+diff --git a/HUONG_DAN_CAP_NHAT_BAREM_07_12.md b/HUONG_DAN_CAP_NHAT_BAREM_07_12.md
+new file mode 100644
+index 0000000..816ec31
+--- /dev/null
++++ b/HUONG_DAN_CAP_NHAT_BAREM_07_12.md
+@@ -0,0 +1,53 @@
++# Cập nhật theo barem chấm – 07/12/2026
++
++Bản cập nhật bổ sung các mục còn thiếu của barem 10 mục. **Không đổi database**: không cần chạy thêm file SQL nào.
++
++## 1. Cách cài
++
++1. Giải nén file zip, rồi **chép toàn bộ nội dung bên trong thư mục `CapNhatBarem_07_12`** (các thư mục `HotelAdmin.WinForms`, `Quanlychuoikhachsan`, `docs` và các file .md) **đè lên thư mục gốc của repo** (thư mục có `HeThongQuanLyKhachSan.sln`), chọn "Replace" khi được hỏi.
++2. **Xóa file** `HotelAdmin.WinForms/Pages/Reports/ReportsPage.Services.cs` (ghi trong `FILE_CAN_XOA.txt`) (tab "Dịch vụ" đã gộp vào tab "Sản phẩm"). Nếu không xóa, project vẫn build nhưng file đó thừa.
++3. Mở `HeThongQuanLyKhachSan.sln` → **Rebuild Solution**. Chạy lại API (cổng 5005) và App WinForms.
++   - Dùng git: có thể thay bước 1–2 bằng `git apply cap_nhat_barem_07_12.patch`.
++
++## 2. Danh sách thay đổi
++
++### API (3 lớp) – thêm thống kê theo khách hàng
++| Lớp | File | Nội dung |
++|---|---|---|
++| API | `Api/Controllers/InvoiceStatsController.cs` | `GET /v1/reports/invoice-stats/customers` |
++| BLL | `Application/Reports/InvoiceStats/InvoiceStatsService.ByCustomer.cs` (mới) | `[KH]` tổng tiền hóa đơn theo khách, theo tháng / quý / năm |
++| BLL | `IInvoiceStatsService.cs`, `InvoiceStatsDtos.cs`, `InvoiceStatsService.cs` | khai báo hàm + DTO `CustomerStats` |
++| DAL | `Infrastructure/Persistence/Reports/InvoiceStatsRepository.cs`, `ReportRows.cs` | đọc hóa đơn phòng + dịch vụ kèm khách của booking |
++
++### App WinForms
++| Mục barem | File | Nội dung |
++|---|---|---|
++| 1. Main–sub | `Pages/InventoryPage.cs` | Tab **Phiếu nhập**, **Phiếu xuất**: trái danh sách phiếu, phải chi tiết + bảng dòng hàng (giống Hóa đơn, Khuyến mãi) |
++| 3. Tìm kiếm nâng cao | `Pages/AdvancedSearchPage.cs` (mới), `Forms/Dialogs/FrmLookup.cs` (mới), `Navigation/Modules.cs`, `Forms/FrmMain.cs` | Menu **Tìm kiếm nâng cao** (nhóm KHÁCH HÀNG): khách hàng, hóa đơn phòng, hóa đơn dịch vụ, mặt hàng, nhà cung cấp – nhiều điều kiện cùng lúc (từ khóa, họ tên, SĐT, CCCD, loại khách, khoảng tiền, khoảng ngày…), không phân biệt dấu |
++| 7. Thống kê | `Pages/Reports/ReportsPage.Ranking.cs` (mới), `Controls/PivotGrid.cs` (mới), `ReportsPage.ProductsByYear.cs`, `ReportsPage.InvoicesByStaff.cs`, `ReportsPage.InvoicesByCustomer.cs` (mới), `ReportsPage.cs`, `ReportsPage.PeriodFilter.cs`, `ReportView.cs`, `Controls/Charts/BarChart.cs` | 3 tab **Sản phẩm** (đổi tên từ "Sản phẩm theo năm", gộp tab Dịch vụ), **HĐ theo nhân viên**, **HĐ theo khách hàng** (mới): ô **Hiển thị Top 5 / Top 10 / Tất cả**; trái biểu đồ top 5, phải bảng mỗi dòng một đối tượng – mỗi cột một kỳ – tiêu đề 2 tầng "Năm 2026 / Q1..Q4", dòng tổng, nút "Xem thêm · Top N"; bấm "Xem biểu đồ" ở một dòng để làm nổi trên biểu đồ. Bỏ 2 ô "Gồm kỳ hiện tại" / "So sánh cùng kỳ" ở 3 tab này, bỏ thẻ "Loại phòng doanh thu cao nhất". Xuất Excel giữ tiêu đề 2 tầng |
++| 8. Đọc / ghi Excel | `Services/SimpleXlsx.Read.cs` (mới), `Services/SimpleXlsx.cs`, `Forms/Dialogs/ExcelImportDialog.cs` (mới), `Pages/InventoryPage.cs` | **Đọc** file .xlsx (tự viết, không cần NuGet): tab Mặt hàng có nút **Nhập từ Excel** và **Tải file mẫu**; hộp thoại Lập phiếu nhập có nút **Nhập dòng từ Excel…**. Có màn xem trước, dòng lỗi tô đỏ kèm lý do |
++| 9. In ấn | `Services/ReportPrinter.cs` (mới), `Pages/BillingPage.cs`, `ReportsPage.Export.cs`, `ReportsPage.PeriodFilter.cs` | **In hóa đơn** phòng / dịch vụ (xem trước → máy in hoặc "Microsoft Print to PDF"), có thông tin khách, bảng dòng, tổng tiền, chữ ký; nút **In** ở mọi tab Báo cáo in bảng số liệu đang xem. Nút "Bản HTML" cũ vẫn giữ |
++| 10. Nút "…" | `Forms/Dialogs/FrmLookup.cs`, `Forms/Dialogs/DlgCreateBooking.cs`, `Pages/InventoryPage.cs` | Nút **"…"** cạnh ô Tìm khách (Tạo booking tại quầy): tra cứu nâng cao → chọn → tự điền khách + dòng tóm tắt SĐT/email/CCCD. Hộp thoại phiếu nhập / xuất: **"… Tra cứu nhà cung cấp"** (tự chọn combo), **"… Tra cứu mặt hàng"** (thêm dòng, tự điền đơn giá vốn) |
++
++Tài liệu: `docs/API_ENDPOINTS.md`, `docs/BAN_DO_CODE_BAO_CAO.md`, `HUONG_DAN_BUOC1_API_3_LOP.md` đã thêm các file / endpoint mới.
++
++## 3. Kịch bản demo theo barem
++
++| # | Mục | Thao tác demo |
++|---|---|---|
++| 1 | Main–sub | Hóa đơn & thanh toán → Hóa đơn phòng (trái/phải). Khuyến mãi → Đợt khuyến mãi (Ưu đãi, Voucher, Đơn nhóm từ N phòng). Kho & tài sản → Phiếu nhập: chọn phiếu, bên phải hiện dòng hàng |
++| 2 | Cập nhật SL | Kho → Phiếu nhập → Xác nhận nhập kho → tab Mặt hàng & tồn: cột Tồn tăng; Phiếu xuất → Xác nhận → tồn giảm (FEFO) |
++| 3 | Tìm kiếm nâng cao | Menu Tìm kiếm nâng cao → Khách hàng: nhập "nguyen" + Loại khách "Đã từng ở" + Tổng chi tiêu từ 5.000.000 → Tìm |
++| 4 | Tiện dụng KH | Website (cổng 5100): đặt phòng, VietQR, ví voucher, đánh giá |
++| 5 | 3 lớp | Mở `InvoiceStatsController` → `InvoiceStatsService.ByCustomer` → `InvoiceStatsRepository.LoadInvoicesWithCustomerAsync` |
++| 6 | Hóa đơn | Hóa đơn phòng / dịch vụ, thu tiền, hoàn tiền, ca thu ngân |
++| 7 | Thống kê | Báo cáo → Doanh thu (Từ năm hiện tại−2 → thu/chi 3 năm); Sản phẩm (gộp theo Quý/Tháng, Hiển thị Top 5 → Top 10 → Tất cả); HĐ theo nhân viên; HĐ theo khách hàng; Xuất Excel |
++| 8 | Đọc/ghi Excel | Kho → Mặt hàng & tồn → Tải file mẫu → sửa → Nhập từ Excel. Báo cáo → Xuất Excel |
++| 9 | In ấn | Hóa đơn phòng → chọn hóa đơn → **In hóa đơn**; Báo cáo → nút **In** |
++| 10 | Nút "…" | Đặt phòng → Tạo booking → nút "…" cạnh ô tìm khách; Kho → Phiếu nhập → Lập phiếu nhập → "… Tra cứu mặt hàng" |
++
++## 4. Ghi chú
++- Không đổi database. Dữ liệu demo đã có 14 sản phẩm có doanh thu (4 loại phòng + 10 dịch vụ, gồm cả Gym, Minibar, Ăn tối, Tour từ dữ liệu lịch sử 3 năm) nên Top 5 / Top 10 / Tất cả ra kết quả khác nhau.
++- Mục "In bảng lương" của barem **không làm** (theo yêu cầu: hệ thống không tính lương).
++- Khuyến mãi "theo mức hóa đơn" **không làm**: đồ án dùng hình thức **Đơn nhóm** (từ N phòng giảm giá) thay thế.
++- Nhập mặt hàng từ Excel gọi đúng API "Thêm mặt hàng" cho từng dòng (cùng kiểm tra nghiệp vụ); dòng bị API từ chối được liệt kê sau khi nhập.
+diff --git a/HotelAdmin.WinForms/Controls/Charts/BarChart.cs b/HotelAdmin.WinForms/Controls/Charts/BarChart.cs
+index fd4d1ca..4dc4451 100644
+--- a/HotelAdmin.WinForms/Controls/Charts/BarChart.cs
++++ b/HotelAdmin.WinForms/Controls/Charts/BarChart.cs
+@@ -25,6 +25,11 @@ public class BarChart : ChartBase
+     /// <summary>Tự làm mờ kỳ đang chạy (tháng/quý/năm/ngày hiện tại). Tắt khi "So sánh cùng kỳ".</summary>
+     public bool FadeCurrent { get; set; } = true;
+ 
++    /// <summary>Chú thích nằm DƯỚI biểu đồ, tự xuống dòng (dùng cho các tab xếp hạng của Báo cáo). Mặc định: ở trên.</summary>
++    public bool LegendBottom { get; set; }
++
++    private int legendHeight;
++
+     /// <summary>Chỉ số kỳ bị làm mờ; -1 = không có.</summary>
+     public int FadedIndex { get; private set; } = -1;
+ 
+@@ -59,7 +64,25 @@ public class BarChart : ChartBase
+         return Array.FindIndex(labels, l => keys.Contains(l));
+     }
+ 
+-    private Rectangle Plot => new(46, 34, Math.Max(10, Width - 46 - 10), Math.Max(10, Height - 34 - (groups is null ? 28 : 50)));
++    private Rectangle Plot => LegendBottom
++        ? new(56, 12, Math.Max(10, Width - 56 - 10), Math.Max(10, Height - 12 - (groups is null ? 28 : 50) - legendHeight))
++        : new(46, 34, Math.Max(10, Width - 46 - 10), Math.Max(10, Height - 34 - (groups is null ? 28 : 50)));
++
++    /// <summary>Vị trí từng mục chú thích khi đặt dưới biểu đồ (xuống dòng khi hết bề rộng).</summary>
++    private List<(BarSeries Series, Point At)> BottomLegend(Graphics g)
++    {
++        var items = new List<(BarSeries, Point)>();
++        int x = 56, row = 0;
++        foreach (var s in series)
++        {
++            var w = TextRenderer.MeasureText(g, s.Name, Font).Width + 26;
++            if (x + w > Width - 6 && x > 56) { x = 56; row++; }
++            items.Add((s, new Point(x, row * 20)));
++            x += w;
++        }
++        legendHeight = series.Count == 0 ? 0 : (row + 1) * 20 + 8;
++        return items;
++    }
+ 
+     protected override void OnMouseMove(MouseEventArgs e)
+     {
+@@ -82,10 +105,21 @@ public class BarChart : ChartBase
+         AppTheme.HighQuality(g);
+         if (labels.Length == 0 || series.Count == 0) { PaintEmpty(g); return; }
+ 
+-        // [BDC-V6] Chú thích (chấm màu + tên chuỗi) ở trên cùng
+-        // Chú thích
++        // [BDC-V6] Chú thích (chấm màu + tên chuỗi) ở trên cùng – hoặc dưới cùng khi LegendBottom
+         var lx = 0;
+-        foreach (var s in series)
++        if (LegendBottom)
++        {
++            var items = BottomLegend(g);
++            var top = Height - legendHeight + 4;
++            foreach (var (s, at) in items)
++            {
++                using var b = new SolidBrush(s.Color);
++                using var dot = AppTheme.RoundedRect(new RectangleF(at.X, top + at.Y + 4, 10, 10), 2);
++                g.FillPath(b, dot);
++                TextRenderer.DrawText(g, s.Name, Font, new Point(at.X + 14, top + at.Y), AppTheme.TextSoft);
++            }
++        }
++        else foreach (var s in series)
+         {
+             using var b = new SolidBrush(s.Color);
+             g.FillEllipse(b, lx, 6, 9, 9);
+diff --git a/HotelAdmin.WinForms/Controls/PivotGrid.cs b/HotelAdmin.WinForms/Controls/PivotGrid.cs
+new file mode 100644
+index 0000000..3e4b84e
+--- /dev/null
++++ b/HotelAdmin.WinForms/Controls/PivotGrid.cs
+@@ -0,0 +1,219 @@
++using System.Text.RegularExpressions;
++using HotelAdmin.Theme;
++
++namespace HotelAdmin.Controls;
++
++/// <summary>
++/// Bảng "xoay" (pivot) cho các tab xếp hạng của Báo cáo (Sản phẩm, HĐ theo nhân viên, HĐ theo khách hàng):
++///  - mỗi dòng một đối tượng (sản phẩm / nhân viên / khách hàng), mỗi cột một kỳ, cột cuối "Tổng cộng";
++///  - tiêu đề 2 tầng: tầng trên là năm ("Năm 2026") gộp qua các cột Q1..Q4 / T1..T12, tầng dưới là kỳ;
++///  - ô tên vẽ 2 dòng: "1. Tên" in đậm + dòng phụ xám ("Loại phòng · Đã bán 64 đêm · Xem biểu đồ");
++///  - dòng cuối "Tổng trong kỳ" in đậm, nền xanh nhạt; cột tên được ghim khi cuộn ngang.
++/// Bấm vào dòng phụ "Xem biểu đồ" → sự kiện <see cref="FocusToggled"/> (tab làm nổi đối tượng đó trên biểu đồ).
++/// Giá trị ô giữ dạng chữ "1.234.000" để nút Xuất Excel đổi lại thành số như các bảng khác.
++/// </summary>
++public sealed class PivotGrid : ModernGrid
++{
++    /// <summary>Một dòng của bảng. Key = khóa đối tượng (null với dòng tổng).</summary>
++    public sealed record Line(string Name, string? Sub, decimal[] Values, decimal Total, object? Key = null, bool IsTotal = false);
++
++    private static readonly Color HeadDark = ColorTranslator.FromHtml("#1E3A8A");
++    private static readonly Color HeadBand = ColorTranslator.FromHtml("#1E40AF");
++    private static readonly Color HeadLine = ColorTranslator.FromHtml("#3B5BC4");
++    private static readonly Color TotalBack = ColorTranslator.FromHtml("#E6F1FB");
++    private static readonly Color TotalText = ColorTranslator.FromHtml("#0C447C");
++    private static readonly Color Link = ColorTranslator.FromHtml("#185FA5");
++
++    private readonly List<Line> lines = [];
++    private string?[] groups = [];
++
++    public PivotGrid()
++    {
++        AutoGenerateColumns = false;
++        RowTemplate.Height = 52;
++        ColumnHeadersDefaultCellStyle.BackColor = HeadDark;
++        ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
++        ColumnHeadersDefaultCellStyle.SelectionBackColor = HeadDark;
++        ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.White;
++        CellPainting += PaintCell;
++        CellMouseClick += ClickCell;
++        CellMouseMove += (_, e) => Cursor = e.ColumnIndex == 0 && e.RowIndex >= 0 && e.Y > RowTemplate.Height / 2 && !LineAt(e.RowIndex).IsTotal ? Cursors.Hand : Cursors.Default;
++        Scroll += (_, _) => Invalidate();
++    }
++
++    /// <summary>Có tiêu đề 2 tầng (nhiều kỳ trong một năm) hay không.</summary>
++    public bool HasGroups => groups.Any(g => g is not null);
++
++    /// <summary>Đối tượng đang được làm nổi trên biểu đồ (để đổi chữ "Xem biểu đồ" ↔ "Bỏ chọn").</summary>
++    public object? FocusKey { get; set; }
++
++    /// <summary>Bấm "Xem biểu đồ" / "Bỏ chọn" trên một dòng.</summary>
++    public event Action<object?>? FocusToggled;
++
++    /// <summary>Các nhóm của tiêu đề tầng trên (năm) theo thứ tự cột, kèm số cột gộp – dùng khi xuất Excel.</summary>
++    public IEnumerable<(string Text, int Span)> Bands()
++    {
++        var i = 0;
++        while (i < Columns.Count)
++        {
++            var g = i < groups.Length ? groups[i] : null;
++            var j = i + 1;
++            while (j < Columns.Count && g is not null && j < groups.Length && groups[j] == g) j++;
++            yield return (g ?? "", j - i);
++            i = j;
++        }
++    }
++
++    /// <summary>
++    /// Đổ dữ liệu. periodLabels: nhãn kỳ của API ("Q1/2026", "03/2026", "2026"…). Khi các kỳ thuộc nhiều tháng/quý của
++    /// một năm thì tách thành tiêu đề 2 tầng (tầng trên "Năm 2026", tầng dưới "Q1" / "T3").
++    /// </summary>
++    public void SetData(string firstHeader, IReadOnlyList<string> periodLabels, IEnumerable<Line> rows)
++    {
++        lines.Clear();
++        lines.AddRange(rows);
++        Rows.Clear();
++        Columns.Clear();
++
++        var split = periodLabels.Select(Split).ToList();
++        var twoTier = split.Count > 0 && split.All(s => s.Group is not null);
++        groups = [null, .. split.Select(s => twoTier ? s.Group : null), null];
++        ColumnHeadersHeight = twoTier ? 60 : 44;
++
++        var name = AddText("name", firstHeader, 220);
++        // Cột ghim không được ở chế độ Fill (DataGridView báo lỗi) → cố định bề rộng rồi mới ghim.
++        name.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
++        name.MinimumWidth = 200;
++        name.Width = 250;
++        name.Frozen = true;
++        for (var i = 0; i < periodLabels.Count; i++)
++        {
++            var c = AddText("p" + i, twoTier ? split[i].Short : periodLabels[i], 100, null, DataGridViewContentAlignment.MiddleRight);
++            c.MinimumWidth = 92;
++        }
++        var total = AddText("total", "Tổng cộng", 130, null, DataGridViewContentAlignment.MiddleRight);
++        total.MinimumWidth = 120;
++        total.DefaultCellStyle.Font = AppTheme.BodyBold;
++        foreach (DataGridViewColumn c in Columns) c.SortMode = DataGridViewColumnSortMode.NotSortable;
++        // Ít kỳ: giãn đều theo bề rộng; nhiều kỳ (12 tháng × nhiều năm): giữ bề rộng tối thiểu và cuộn ngang.
++        AutoSizeColumnsMode = periodLabels.Count <= 8 ? DataGridViewAutoSizeColumnsMode.Fill : DataGridViewAutoSizeColumnsMode.None;
++        if (AutoSizeColumnsMode == DataGridViewAutoSizeColumnsMode.None)
++            foreach (DataGridViewColumn c in Columns) if (c != name) c.Width = c.MinimumWidth;
++
++        foreach (var l in lines)
++        {
++            var i = Rows.Add([l.Name, .. l.Values.Select(v => (object)Fmt(v)), Fmt(l.Total) + " đ"]);
++            var row = Rows[i];
++            if (l.IsTotal)
++            {
++                row.DefaultCellStyle.BackColor = TotalBack;
++                row.DefaultCellStyle.SelectionBackColor = TotalBack;
++                row.DefaultCellStyle.ForeColor = TotalText;
++                row.DefaultCellStyle.SelectionForeColor = TotalText;
++                row.DefaultCellStyle.Font = AppTheme.BodyBold;
++                row.Height = 40;
++            }
++        }
++        ClearSelection();
++        Invalidate();
++    }
++
++    private Line LineAt(int row) => row >= 0 && row < lines.Count ? lines[row] : new Line("", null, [], 0, IsTotal: true);
++
++    private static string Fmt(decimal v) => v.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
++
++    /// <summary>"Q1/2026" → ("Q1", "Năm 2026"); "03/2026" → ("T3", "Năm 2026"); nhãn khác giữ nguyên, không có nhóm.</summary>
++    private static (string Short, string? Group) Split(string label)
++    {
++        if (Regex.IsMatch(label, @"^Q\d/\d{4}$")) return (label[..2], "Năm " + label[3..]);
++        if (Regex.IsMatch(label, @"^\d{2}/\d{4}$")) return ("T" + int.Parse(label[..2]), "Năm " + label[3..]);
++        return (label, null);
++    }
++
++    private void ClickCell(object? sender, DataGridViewCellMouseEventArgs e)
++    {
++        if (e.ColumnIndex != 0 || e.RowIndex < 0 || e.Button != MouseButtons.Left) return;
++        var line = LineAt(e.RowIndex);
++        if (line.IsTotal || line.Key is null || e.Y <= Rows[e.RowIndex].Height / 2) return;
++        FocusToggled?.Invoke(line.Key);
++    }
++
++    private void PaintCell(object? sender, DataGridViewCellPaintingEventArgs e)
++    {
++        var g = e.Graphics!;
++        // ---- Tiêu đề: nền xanh đậm; cột kỳ có tầng trên (năm) được vẽ gộp ở OnPaint, tầng dưới là nhãn kỳ.
++        if (e.RowIndex == -1 && e.ColumnIndex >= 0)
++        {
++            var band = HasGroups && e.ColumnIndex < groups.Length && groups[e.ColumnIndex] is not null;
++            using (var b = new SolidBrush(HeadDark)) g.FillRectangle(b, e.CellBounds);
++            var text = Columns[e.ColumnIndex].HeaderText;
++            var rect = band ? new Rectangle(e.CellBounds.X, e.CellBounds.Y + e.CellBounds.Height / 2, e.CellBounds.Width, e.CellBounds.Height / 2) : e.CellBounds;
++            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
++                        (e.ColumnIndex == 0 ? TextFormatFlags.Left : TextFormatFlags.Right);
++            rect.Inflate(-10, 0);
++            TextRenderer.DrawText(g, text, AppTheme.SmallBold, rect, Color.White, flags);
++            e.Handled = true;
++            return;
++        }
++        // ---- Ô tên: 2 dòng (tên đậm + dòng phụ có chữ "Xem biểu đồ" màu xanh).
++        if (e.RowIndex >= 0 && e.ColumnIndex == 0)
++        {
++            var line = LineAt(e.RowIndex);
++            if (line.IsTotal || line.Sub is null) return;
++            e.PaintBackground(e.CellBounds, true);
++            var r = e.CellBounds;
++            TextRenderer.DrawText(g, line.Name, AppTheme.BodyBold, new Rectangle(r.X + 12, r.Y + 6, r.Width - 16, 20), AppTheme.Text,
++                TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
++            var link = Equals(FocusKey, line.Key) ? "Bỏ chọn" : "Xem biểu đồ";
++            var subText = line.Sub + " · ";
++            var subW = TextRenderer.MeasureText(g, subText, AppTheme.Small, Size.Empty, TextFormatFlags.NoPadding).Width;
++            var maxSub = Math.Max(0, r.Width - 28 - TextRenderer.MeasureText(g, link, AppTheme.Small, Size.Empty, TextFormatFlags.NoPadding).Width);
++            TextRenderer.DrawText(g, subText, AppTheme.Small, new Rectangle(r.X + 12, r.Y + 27, Math.Min(subW, maxSub), 18), AppTheme.TextSoft,
++                TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
++            TextRenderer.DrawText(g, link, AppTheme.Small, new Point(r.X + 12 + Math.Min(subW, maxSub), r.Y + 27), Link, TextFormatFlags.NoPadding);
++            using (var pen = new Pen(GridColor)) g.DrawLine(pen, r.Left, r.Bottom - 1, r.Right, r.Bottom - 1);
++            e.Handled = true;
++        }
++    }
++
++    protected override void OnPaint(PaintEventArgs e)
++    {
++        base.OnPaint(e);
++        if (!HasGroups || Columns.Count == 0) return;
++        // Tầng trên của tiêu đề: gộp các cột cùng năm thành một dải "Năm 2026" (chỉ vẽ phần nằm bên phải cột tên đã ghim).
++        var g = e.Graphics;
++        var nameRect = GetColumnDisplayRectangle(0, false);
++        var clipLeft = nameRect.Right;
++        var half = ColumnHeadersHeight / 2;
++        var i = 1;
++        while (i < Columns.Count - 1)
++        {
++            var group = groups[i];
++            var j = i;
++            var left = int.MaxValue; var right = int.MinValue;
++            while (j < Columns.Count - 1 && groups[j] == group)
++            {
++                var rc = GetColumnDisplayRectangle(j, false);
++                if (rc.Width > 0) { left = Math.Min(left, rc.Left); right = Math.Max(right, rc.Right); }
++                j++;
++            }
++            if (group is not null && right > left)
++            {
++                left = Math.Max(left, clipLeft);
++                if (right > left)
++                {
++                    var band = new Rectangle(left, 0, right - left, half);
++                    using (var b = new SolidBrush(HeadBand)) g.FillRectangle(b, band);
++                    using (var p = new Pen(HeadLine))
++                    {
++                        g.DrawLine(p, band.Left, 0, band.Left, ColumnHeadersHeight);
++                        g.DrawLine(p, band.Left, half, band.Right, half);
++                    }
++                    TextRenderer.DrawText(g, group, AppTheme.SmallBold, band, Color.White,
++                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
++                }
++            }
++            i = j;
++        }
++    }
++}
+diff --git a/HotelAdmin.WinForms/Forms/Dialogs/DlgCreateBooking.cs b/HotelAdmin.WinForms/Forms/Dialogs/DlgCreateBooking.cs
+index 309c239..e0ba542 100644
+--- a/HotelAdmin.WinForms/Forms/Dialogs/DlgCreateBooking.cs
++++ b/HotelAdmin.WinForms/Forms/Dialogs/DlgCreateBooking.cs
+@@ -36,7 +36,10 @@ public sealed class DlgCreateBooking : DialogBase
+     private readonly TextBox newPhone = Inputs.Text();
+     private readonly TextBox newEmail = Inputs.Text();
+     private readonly TextBox newIdentity = Inputs.Text();
+-    private readonly Panel existingPanel = new() { Height = 190 };
++    private readonly Panel existingPanel = new() { Height = 214 };
++    // 07/12/2026: nút "…" mở tra cứu khách nâng cao; chọn xong tự điền khách vào danh sách và dòng tóm tắt.
++    private readonly FlatButton findCustomer = FrmLookup.DotsButton("Tra cứu khách hàng nâng cao (nhiều điều kiện)");
++    private readonly Label pickedCustomer = Inputs.Caption("", AppTheme.Small, AppTheme.TextSoft);
+     private readonly Panel newPanel = new() { Height = 190, Visible = false };
+ 
+     // Khác
+@@ -139,11 +142,21 @@ public sealed class DlgCreateBooking : DialogBase
+ 
+         // Khách có sẵn: ô tìm + danh sách
+         customerSearch.PlaceholderText = "Tên, số điện thoại, email, CCCD…";
+-        customerSearch.Dock = DockStyle.Top;
++        customerSearch.Dock = DockStyle.Fill;
++        findCustomer.Dock = DockStyle.Right;
++        findCustomer.Click += async (_, _) => await PickCustomerAsync();
++        var searchRow = new Panel { Dock = DockStyle.Top, Height = 32, BackColor = AppTheme.Surface };
++        searchRow.Controls.Add(customerSearch);
++        searchRow.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 6, BackColor = AppTheme.Surface });
++        searchRow.Controls.Add(findCustomer);
+         customerList.Dock = DockStyle.Top;
+-        customerList.Top = 36;
++        pickedCustomer.AutoSize = false;
++        pickedCustomer.Dock = DockStyle.Top;
++        pickedCustomer.Height = 48;
++        existingPanel.Controls.Add(pickedCustomer);
+         existingPanel.Controls.Add(customerList);
+-        existingPanel.Controls.Add(customerSearch);
++        existingPanel.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 4, BackColor = AppTheme.Surface });
++        existingPanel.Controls.Add(searchRow);
+         customerSearch.TextChanged += async (_, _) => await SearchCustomersAsync();
+         grid.Add("Tìm khách", existingPanel, 2);
+ 
+@@ -363,6 +376,31 @@ public sealed class DlgCreateBooking : DialogBase
+         }
+     }
+ 
++    /// <summary>
++    /// Nút "…" cạnh ô tìm khách: mở tra cứu nâng cao, chọn một khách → tự điền vào danh sách (chọn sẵn) và
++    /// hiện tóm tắt họ tên / SĐT / email / CCCD để lễ tân đối chiếu.
++    /// </summary>
++    private async Task PickCustomerAsync()
++    {
++        if (FrmLookup.Pick(this, api, null, LookupSpecs.Customers) is not { } row) return;
++        var id = J.Long(row, "id");
++        existingCustomer.Checked = true;
++        searchCts?.Cancel();
++        await RunAsync(async () =>
++        {
++            var list = await api.FindCustomersAsync(J.Str(row, "customer_code"));
++            if (list.All(c => c.Id != id) && J.StrOrNull(row, "phone_number") is { } phone) list = await api.FindCustomersAsync(phone);
++            if (list.All(c => c.Id != id)) list = await api.FindCustomersAsync(J.Str(row, "full_name"));
++            customerList.Items.Clear();
++            foreach (var c in list)
++                customerList.Items.Add(new Choice<FrontDeskCustomer>($"{c.FullName}  ·  {c.Phone ?? "—"}  ·  {c.Stays} lần ở", c));
++            var index = list.FindIndex(c => c.Id == id);
++            if (index >= 0) customerList.SelectedIndex = index;
++        });
++        pickedCustomer.Text = $"Đã chọn: {J.Str(row, "customer_code")} · {J.Str(row, "full_name")} · SĐT {J.StrOrNull(row, "phone_number") ?? "—"}\n" +
++                              $"Email {J.StrOrNull(row, "email") ?? "—"} · CCCD {J.StrOrNull(row, "identity_number") ?? "—"} · {J.Int(row, "stays")} lần ở";
++    }
++
+     private async Task SearchCustomersAsync()
+     {
+         searchCts?.Cancel();
+diff --git a/HotelAdmin.WinForms/Forms/Dialogs/ExcelImportDialog.cs b/HotelAdmin.WinForms/Forms/Dialogs/ExcelImportDialog.cs
+new file mode 100644
+index 0000000..3bfe9ac
+--- /dev/null
++++ b/HotelAdmin.WinForms/Forms/Dialogs/ExcelImportDialog.cs
+@@ -0,0 +1,102 @@
++using HotelAdmin.Controls;
++using HotelAdmin.Services;
++using HotelAdmin.Theme;
++
++namespace HotelAdmin.Forms.Dialogs;
++
++/// <summary>
++/// Nhập dữ liệu từ Excel (07/12/2026): chọn file .xlsx → đọc sheet đầu (XlsxReader) → xem trước từng dòng,
++/// dòng lỗi tô đỏ kèm lý do → bấm "Nhập" chỉ lấy các dòng hợp lệ. Dòng đầu tiên của sheet là tiêu đề cột.
++/// Cột được nhận theo TÊN tiêu đề (không phân biệt dấu / hoa thường), nên đổi thứ tự cột trong file vẫn đọc đúng.
++/// </summary>
++public sealed class ExcelImportDialog : DialogBase
++{
++    private readonly ModernGrid grid = new() { Dock = DockStyle.Fill };
++    private readonly Label summary = Inputs.Caption("", AppTheme.BodyBold, AppTheme.Text);
++    private readonly List<(string[] Values, string? Error)> rows = [];
++
++    private ExcelImportDialog(string title, string[] headers, List<(string[] Values, string? Error)> data, string okText)
++        : base(title, 980, 640, "Dòng tô đỏ có lỗi và sẽ bị bỏ qua. Sửa file Excel rồi nhập lại nếu cần.")
++    {
++        rows = data;
++        grid.AutoGenerateColumns = false;
++        grid.AddText("row", "Dòng", 40);
++        for (var i = 0; i < headers.Length; i++) grid.AddText("c" + i, headers[i], 100);
++        grid.AddText("err", "Kiểm tra", 170);
++        foreach (var (values, error) in rows)
++        {
++            var index = grid.Rows.Add([.. new object[] { grid.Rows.Count + 2 }, .. values.Select(v => (object)v), error ?? "Hợp lệ"]);
++            if (error is not null)
++            {
++                grid.Rows[index].DefaultCellStyle.BackColor = AppTheme.DangerBg;
++                grid.Rows[index].DefaultCellStyle.ForeColor = AppTheme.DangerFg;
++            }
++        }
++        var ok = rows.Count(r => r.Error is null);
++        summary.Text = $"{rows.Count} dòng đọc được · {ok} hợp lệ · {rows.Count - ok} lỗi";
++        summary.Dock = DockStyle.Top;
++        summary.Height = 30;
++        Body.AutoScroll = false;
++        Body.Controls.Add(grid);
++        Body.Controls.Add(summary);
++        AddButton(ok == 0 ? "Không có dòng hợp lệ" : $"{okText} {ok} dòng", true, (_, _) => { if (ok > 0) CloseOk(); });
++        AddCancelButton();
++    }
++
++    /// <summary>
++    /// Chọn file, đọc, kiểm tra và xem trước. headers: tên cột cần đọc (đúng thứ tự trả về); required: số cột đầu bắt buộc có trong file.
++    /// validate: trả về lỗi của một dòng (null = hợp lệ). Kết quả: các dòng hợp lệ (giá trị theo thứ tự headers) hoặc null nếu hủy.
++    /// </summary>
++    public static List<string[]>? Run(IWin32Window? owner, string title, string[] headers, int required,
++        Func<string[], string?> validate, string okText = "Nhập")
++    {
++        using var open = new OpenFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", Title = title };
++        if (open.ShowDialog(owner) != DialogResult.OK) return null;
++        List<string[]> sheet;
++        try { sheet = XlsxReader.ReadFirstSheet(open.FileName); }
++        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Xml.XmlException or UnauthorizedAccessException)
++        {
++            Ui.Error(owner, $"Không đọc được file Excel (file phải là .xlsx, không đặt mật khẩu; nếu đang mở trong Excel hãy lưu lại):\n{ex.Message}");
++            return null;
++        }
++        if (sheet.Count < 2) { Ui.Error(owner, "File không có dữ liệu: dòng 1 là tiêu đề cột, dữ liệu từ dòng 2."); return null; }
++
++        // Ghép cột theo tên tiêu đề
++        var head = sheet[0].Select(DataView.Fold).ToList();
++        var map = headers.Select(h => head.FindIndex(x => x == DataView.Fold(h))).ToArray();
++        var missing = headers.Take(required).Where((_, i) => map[i] < 0).ToList();
++        if (missing.Count > 0)
++        {
++            Ui.Error(owner, $"Không thấy cột: {string.Join(", ", missing)}.\nDòng 1 của sheet phải có các tiêu đề: {string.Join(" | ", headers)} (bấm \"Tải file mẫu\" để lấy mẫu).");
++            return null;
++        }
++        var data = sheet.Skip(1).Select(r =>
++        {
++            var values = map.Select(i => i >= 0 && i < r.Length ? r[i] : "").ToArray();
++            return (values, validate(values));
++        }).ToList();
++        using var dlg = new ExcelImportDialog(title, headers, data, okText);
++        return dlg.ShowDialog(owner) == DialogResult.OK ? data.Where(x => x.Item2 is null).Select(x => x.values).ToList() : null;
++    }
++
++    /// <summary>Lưu file Excel mẫu (dòng tiêu đề + các dòng ví dụ) bằng SimpleXlsx.</summary>
++    public static void SaveTemplate(IWin32Window? owner, string fileName, string title, string[] headers, params string[][] examples)
++    {
++        using var save = new SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", FileName = fileName, DefaultExt = "xlsx", AddExtension = true };
++        if (save.ShowDialog(owner) != DialogResult.OK) return;
++        var book = new SimpleXlsx();
++        var sheet = book.AddSheet("Mau nhap");
++        sheet.Header(headers, freeze: true);
++        foreach (var ex in examples)
++            sheet.Row(ex.Select(v => XlsxReader.TryNumber(v, out var d) && !v.StartsWith('0') ? SimpleXlsx.Cell.Of(d, SimpleXlsx.Kind.Integer) : SimpleXlsx.Cell.Of(v)));
++        try
++        {
++            book.Save(save.FileName);
++            Ui.Info(owner, $"Đã lưu file mẫu {save.FileName}.\n{title}: điền từ dòng 2, giữ nguyên dòng tiêu đề.");
++        }
++        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
++        {
++            Ui.Error(owner, "Không lưu được file mẫu: " + ex.Message);
++        }
++    }
++}
+diff --git a/HotelAdmin.WinForms/Forms/Dialogs/FrmLookup.cs b/HotelAdmin.WinForms/Forms/Dialogs/FrmLookup.cs
+new file mode 100644
+index 0000000..a5257ef
+--- /dev/null
++++ b/HotelAdmin.WinForms/Forms/Dialogs/FrmLookup.cs
+@@ -0,0 +1,329 @@
++using System.Text.Json;
++using HotelAdmin.Controls;
++using HotelAdmin.Models;
++using HotelAdmin.Services;
++using HotelAdmin.Theme;
++
++namespace HotelAdmin.Forms.Dialogs;
++
++// =====================================================================================================
++// TRA CỨU NÂNG CAO + NÚT "…" (07/12/2026)
++//  - LookupSpec    : mô tả một loại tra cứu (nguồn API, cột kết quả, các điều kiện lọc).
++//  - LookupPanel   : vùng điều kiện (nhiều tiêu chí cùng lúc) + bảng kết quả. Dùng chung cho:
++//      * FrmLookup         : hộp thoại mở từ nút "…", bấm đúp / "Chọn" để trả bản ghi về form gọi (tự điền dữ liệu);
++//      * AdvancedSearchPage: trang "Tìm kiếm nâng cao" (chỉ xem).
++//  - LookupSpecs   : các tra cứu dựng sẵn (khách hàng, mặt hàng, nhà cung cấp, hóa đơn phòng, hóa đơn dịch vụ).
++// Điều kiện "Từ khóa" gửi lên API (search=…); các điều kiện còn lại lọc tại máy trên kết quả (tối đa 500 dòng),
++// không phân biệt dấu ("nguyen" khớp "Nguyễn").
++// =====================================================================================================
++
++/// <summary>Một điều kiện lọc: tự dựng control nhập, kiểm tra một dòng, xóa giá trị.</summary>
++public abstract class LookupCriterion(string label)
++{
++    public string Label { get; } = label;
++    public abstract Control Build();
++    public abstract bool Match(JsonElement row);
++    public abstract void Clear();
++}
++
++/// <summary>Chứa chuỗi (không phân biệt dấu) ở một hoặc nhiều trường.</summary>
++public sealed class TextCriterion(string label, params Func<JsonElement, string?>[] fields) : LookupCriterion(label)
++{
++    private readonly TextBox box = Inputs.Text();
++    public override Control Build() { box.Width = 170; return box; }
++    public override bool Match(JsonElement row)
++    {
++        var s = DataView.Fold(box.Text.Trim());
++        return s.Length == 0 || fields.Any(f => DataView.Fold(f(row)).Contains(s, StringComparison.Ordinal));
++    }
++    public override void Clear() => box.Text = "";
++}
++
++/// <summary>Chọn một trong các lựa chọn (mục đầu = "Tất cả").</summary>
++public sealed class ChoiceCriterion(string label, params (string Text, Func<JsonElement, bool>? Test)[] options) : LookupCriterion(label)
++{
++    private readonly ComboBox combo = Inputs.Combo([]);
++    public override Control Build()
++    {
++        foreach (var (text, test) in options) combo.Items.Add(new Choice<Func<JsonElement, bool>?>(text, test));
++        combo.SelectedIndex = 0;
++        combo.Width = 150;
++        return combo;
++    }
++    public override bool Match(JsonElement row) => (combo.SelectedItem as Choice<Func<JsonElement, bool>?>)?.Value is not { } test || test(row);
++    public override void Clear() { if (combo.Items.Count > 0) combo.SelectedIndex = 0; }
++}
++
++/// <summary>Số tiền / số lượng trong khoảng [từ, đến]; để 0 = không giới hạn.</summary>
++public sealed class RangeCriterion(string label, Func<JsonElement, decimal> value) : LookupCriterion(label)
++{
++    private readonly NumericUpDown from = Inputs.Number(0, 0, 100_000_000_000);
++    private readonly NumericUpDown to = Inputs.Number(0, 0, 100_000_000_000);
++    public override Control Build()
++    {
++        from.Width = to.Width = 110;
++        from.ThousandsSeparator = to.ThousandsSeparator = true;
++        return Row(from, Inputs.Caption("–", AppTheme.Body, AppTheme.TextSoft), to);
++    }
++    public override bool Match(JsonElement row)
++    {
++        var v = value(row);
++        return (from.Value == 0 || v >= from.Value) && (to.Value == 0 || v <= to.Value);
++    }
++    public override void Clear() { from.Value = 0; to.Value = 0; }
++
++    internal static FlowLayoutPanel Row(params Control[] controls)
++    {
++        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), BackColor = Color.Transparent };
++        foreach (var c in controls) { c.Margin = new Padding(0, 0, 6, 0); row.Controls.Add(c); }
++        return row;
++    }
++}
++
++/// <summary>Ngày trong khoảng; tick ô để bật điều kiện.</summary>
++public sealed class DateCriterion(string label, Func<JsonElement, DateTime?> value) : LookupCriterion(label)
++{
++    private readonly CheckBox on = new() { AutoSize = true, Text = "", Margin = new Padding(0, 8, 0, 0) };
++    private readonly DateTimePicker from = Inputs.Date(DateTime.Today.AddMonths(-1));
++    private readonly DateTimePicker to = Inputs.Date(DateTime.Today);
++    public override Control Build()
++    {
++        from.Width = to.Width = 120;
++        from.ValueChanged += (_, _) => on.Checked = true;
++        to.ValueChanged += (_, _) => on.Checked = true;
++        return RangeCriterion.Row(on, from, Inputs.Caption("–", AppTheme.Body, AppTheme.TextSoft), to);
++    }
++    public override bool Match(JsonElement row)
++    {
++        if (!on.Checked) return true;
++        return value(row) is { } d && d.Date >= from.Value.Date && d.Date <= to.Value.Date;
++    }
++    public override void Clear() => on.Checked = false;
++}
++
++/// <summary>Mô tả một loại tra cứu.</summary>
++/// <param name="Load">Tải danh sách (ApiClient, từ khóa gửi lên API hoặc null).</param>
++public sealed record LookupSpec(
++    string Title,
++    string KeywordHint,
++    Func<ApiClient, string?, Task<List<JsonElement>>> Load,
++    Col[] Columns,
++    Func<LookupCriterion[]> Criteria);
++
++/// <summary>Vùng điều kiện + bảng kết quả của một tra cứu.</summary>
++public sealed class LookupPanel : UserControl, IReloadable
++{
++    private readonly ApiClient api;
++    private readonly LookupSpec spec;
++    private readonly LookupCriterion[] criteria;
++    private readonly TextBox keyword = Inputs.Text();
++    private readonly Label count = Inputs.Caption("", AppTheme.Small, AppTheme.TextMuted);
++
++    public LookupPanel(ApiClient api, UserSession? session, LookupSpec spec)
++    {
++        this.api = api;
++        this.spec = spec;
++        criteria = spec.Criteria();
++        Dock = DockStyle.Fill;
++        BackColor = AppTheme.Surface;
++
++        // [TC-1] Vùng điều kiện: Từ khóa + các tiêu chí riêng, nút Tìm / Xóa điều kiện
++        var box = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new Padding(0, 4, 0, 8), BackColor = AppTheme.Surface };
++        keyword.Width = 230;
++        keyword.PlaceholderText = spec.KeywordHint;
++        keyword.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await View.ReloadAsync(); } };
++        box.Controls.Add(Field("Từ khóa", keyword));
++        foreach (var c in criteria) box.Controls.Add(Field(c.Label, c.Build()));
++        var find = new FlatButton { Text = "Tìm", IconGlyph = Glyph.Search, Size = new Size(90, 34), Margin = new Padding(0, 22, 8, 0) };
++        find.Click += async (_, _) => await View.ReloadAsync();
++        var clear = new FlatButton { Text = "Xóa điều kiện", Size = new Size(120, 34), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Margin = new Padding(0, 22, 8, 0) };
++        clear.Click += async (_, _) => { keyword.Text = ""; foreach (var c in criteria) c.Clear(); await View.ReloadAsync(); };
++        box.Controls.Add(find);
++        box.Controls.Add(clear);
++        count.Margin = new Padding(4, 30, 0, 0);
++        box.Controls.Add(count);
++
++        // [TC-2] Bảng kết quả (DataView dùng chung của App, không phân trang: đã lọc xong tại máy)
++        View = new DataView(session!, spec.Title) { ServerSearch = true, Loader = LoadAsync };
++        View.Columns(spec.Columns);
++        Controls.Add(View);
++        Controls.Add(box);
++    }
++
++    public DataView View { get; }
++
++    public JsonElement? Selected => View.Selected;
++
++    public Task ReloadAsync() => View.ReloadAsync();
++
++    private static Control Field(string label, Control input)
++    {
++        var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 14, 4), BackColor = Color.Transparent };
++        p.Controls.Add(new Label { Text = label, AutoSize = true, Font = AppTheme.SmallBold, ForeColor = AppTheme.TextSoft, Margin = new Padding(0, 0, 0, 3) });
++        input.Margin = new Padding(0);
++        p.Controls.Add(input);
++        return p;
++    }
++
++    private async Task<JsonElement> LoadAsync(DataQuery _)
++    {
++        var text = keyword.Text.Trim();
++        var list = await spec.Load(api, text.Length == 0 ? null : text);
++        var rows = list.Where(r => criteria.All(c => c.Match(r))).ToList();
++        count.Text = $"{rows.Count:#,0} kết quả" + (list.Count >= LookupSpecs.MaxRows ? $" (trong {LookupSpecs.MaxRows} dòng đầu – thêm từ khóa để thu hẹp)" : "");
++        return JsonSerializer.SerializeToElement(rows);
++    }
++}
++
++/// <summary>Hộp thoại tra cứu mở từ nút "…": chọn một dòng rồi trả về form gọi.</summary>
++public sealed class FrmLookup : DialogBase
++{
++    private readonly LookupPanel panel;
++
++    public FrmLookup(ApiClient api, UserSession? session, LookupSpec spec)
++        : base("Tra cứu – " + spec.Title, 1080, 700, "Nhập nhiều điều kiện cùng lúc rồi bấm Tìm; bấm đúp một dòng hoặc nút Chọn để điền vào form.")
++    {
++        panel = new LookupPanel(api, session, spec);
++        Body.AutoScroll = false;
++        Body.Controls.Add(panel);
++        panel.View.DefaultAction = _ => { Pick(); return Task.FromResult(false); };
++        AddButton("Chọn", true, (_, _) => Pick());
++        AddCancelButton();
++        Shown += async (_, _) => await panel.View.ReloadAsync();
++    }
++
++    /// <summary>Dòng đã chọn (sau khi DialogResult = OK).</summary>
++    public JsonElement? Result { get; private set; }
++
++    private void Pick()
++    {
++        if (panel.Selected is not { } row) { Ui.Error(this, "Chọn một dòng trong bảng kết quả."); return; }
++        Result = row.Clone();
++        CloseOk();
++    }
++
++    /// <summary>Mở tra cứu và trả về dòng đã chọn (null nếu bỏ qua).</summary>
++    public static JsonElement? Pick(IWin32Window? owner, ApiClient api, UserSession? session, LookupSpec spec)
++    {
++        using var dlg = new FrmLookup(api, session, spec);
++        return dlg.ShowDialog(owner) == DialogResult.OK ? dlg.Result : null;
++    }
++
++    /// <summary>Nút "…" nhỏ đặt cạnh ô nhập.</summary>
++    public static FlatButton DotsButton(string tooltip)
++    {
++        var b = new FlatButton { Text = "…", Size = new Size(40, 32), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Font = AppTheme.BodyBold };
++        new ToolTip().SetToolTip(b, tooltip);
++        return b;
++    }
++}
++
++/// <summary>Các tra cứu dựng sẵn.</summary>
++public static class LookupSpecs
++{
++    /// <summary>Số dòng tối đa tải về cho một lần tra cứu (5 trang × 100).</summary>
++    public const int MaxRows = 500;
++
++    /// <summary>Tải nhiều trang của API phân trang (pageSize tối đa 100) đến khi hết hoặc đủ MaxRows.</summary>
++    public static async Task<List<JsonElement>> LoadPaged(ApiClient api, string path, string? search, params (string, object?)[] extra)
++    {
++        var all = new List<JsonElement>();
++        for (var page = 1; all.Count < MaxRows; page++)
++        {
++            var data = await api.GetJsonAsync(ApiClient.Url(path, [("page", page), ("pageSize", 100), ("search", search), .. extra]));
++            var items = J.Items(data);
++            all.AddRange(items.Select(x => x.Clone()));
++            var total = J.Total(data);
++            if (items.Count < 100 || (total >= 0 && all.Count >= total)) break;
++        }
++        return all;
++    }
++
++    private static async Task<List<JsonElement>> LoadAll(ApiClient api, string url)
++        => J.Items(await api.GetJsonAsync(url)).Select(x => x.Clone()).ToList();
++
++    private static bool Has(string? s) => !string.IsNullOrWhiteSpace(s);
++
++    public static LookupSpec Customers => new(
++        "Khách hàng", "Tên, SĐT, email, CCCD, mã khách…",
++        (api, q) => LoadPaged(api, "v1/app/customers", q),
++        [
++            Col.Text("Mã khách", "customer_code", 70), Col.Text("Họ tên", "full_name", 130), Col.Text("Điện thoại", "phone_number", 85),
++            Col.Text("Email", "email", 130), Col.Text("CCCD/Hộ chiếu", "identity_number", 90),
++            Col.Custom("Loại", e => J.Bool(e, "has_account") ? "Tài khoản web" : "Vãng lai", 70),
++            Col.Custom("Lần ở", e => J.Int(e, "stays"), 40), Col.Day("Lần ở gần nhất", "last_stay", 80), Col.Money("Tổng chi tiêu", "total_spent", 85)
++        ],
++        () =>
++        [
++            new TextCriterion("Họ tên", e => J.Str(e, "full_name")),
++            new TextCriterion("Số điện thoại", e => J.Str(e, "phone_number")),
++            new TextCriterion("CCCD / Hộ chiếu", e => J.Str(e, "identity_number")),
++            new ChoiceCriterion("Loại khách", ("Tất cả", null), ("Có tài khoản web", e => J.Bool(e, "has_account")), ("Vãng lai", e => !J.Bool(e, "has_account")),
++                ("Đã từng ở", e => J.Int(e, "stays") > 0), ("Chưa ở lần nào", e => J.Int(e, "stays") == 0)),
++            new RangeCriterion("Tổng chi tiêu (đ)", e => J.Dec(e, "total_spent")),
++            new DateCriterion("Lần ở gần nhất", e => J.Day(e, "last_stay") ?? J.Time(e, "last_stay"))
++        ]);
++
++    public static LookupSpec InventoryItems => new(
++        "Mặt hàng", "Mã hoặc tên hàng…",
++        (api, q) => LoadAll(api, ApiClient.Url("v1/app/inventory-items", ("search", q), ("status", "HOAT_DONG"))),
++        [
++            Col.Text("Mã hàng", "code", 70), Col.Text("Tên hàng", "name", 160), Col.Label("Loại", "type", 80), Col.Text("Nhóm", "group_name", 90),
++            Col.Text("ĐVT", "unit_name", 50), Col.Qty("Tồn", "balance", 55), Col.Qty("Tối thiểu", "minimum_stock", 60), Col.Money("Giá vốn TC", "reference_cost", 75)
++        ],
++        () =>
++        [
++            new TextCriterion("Nhóm hàng", e => J.Str(e, "group_name")),
++            new ChoiceCriterion("Tình trạng tồn", ("Tất cả", null), ("Dưới mức tối thiểu", e => J.Bool(e, "below_minimum")),
++                ("Còn hàng", e => J.Dec(e, "balance") > 0), ("Hết hàng", e => J.Dec(e, "balance") <= 0)),
++            new RangeCriterion("Giá vốn (đ)", e => J.Dec(e, "reference_cost"))
++        ]);
++
++    public static LookupSpec Suppliers => new(
++        "Nhà cung cấp", "Mã, tên nhà cung cấp…",
++        async (api, q) => (await LoadAll(api, Lookups.SuppliersUrl))
++            .Where(e => !Has(q) || DataView.Fold(J.Str(e, "ten_nha_cung_cap") + " " + J.Str(e, "ma_nha_cung_cap")).Contains(DataView.Fold(q), StringComparison.Ordinal)).ToList(),
++        [
++            Col.Text("Mã NCC", "ma_nha_cung_cap", 80), Col.Text("Tên nhà cung cấp", "ten_nha_cung_cap", 180), Col.Text("Người liên hệ", "nguoi_lien_he", 100),
++            Col.Text("Điện thoại", "so_dien_thoai", 90), Col.Text("Email", "email", 130), Col.Status("Trạng thái", "trang_thai", 80)
++        ],
++        () =>
++        [
++            new TextCriterion("Người liên hệ / SĐT", e => J.Str(e, "nguoi_lien_he"), e => J.Str(e, "so_dien_thoai")),
++            new ChoiceCriterion("Trạng thái", ("Đang hợp tác", e => J.Str(e, "trang_thai") == "HOAT_DONG"), ("Tất cả", null))
++        ]);
++
++    public static LookupSpec RoomInvoices => new(
++        "Hóa đơn tiền phòng", "Mã hóa đơn, mã booking, tên khách…",
++        (api, q) => LoadPaged(api, "v1/app/invoices", q),
++        [
++            Col.Text("Mã hóa đơn", "invoice_code", 95), Col.Text("Booking", "booking_code", 80), Col.Text("Khách", "customer_name", 120),
++            Col.Text("Phòng", "rooms", 55), Col.Time("Ngày lập", "issued_at", 85), Col.Money("Tổng", "total"), Col.Money("Đã thu", "paid", 70),
++            Col.Money("Còn nợ", "due", 70), Col.Status("Trạng thái", "status", 95)
++        ],
++        () =>
++        [
++            new TextCriterion("Khách hàng", e => J.Str(e, "customer_name")),
++            new TextCriterion("Phòng", e => J.Str(e, "rooms")),
++            new ChoiceCriterion("Thanh toán", ("Tất cả", null), ("Còn nợ", e => J.Dec(e, "due") > 0), ("Đã thu đủ", e => J.Dec(e, "due") <= 0)),
++            new RangeCriterion("Tổng tiền (đ)", e => J.Dec(e, "total")),
++            new DateCriterion("Ngày lập", e => J.Time(e, "issued_at"))
++        ]);
++
++    public static LookupSpec ServiceInvoices => new(
++        "Hóa đơn dịch vụ", "Mã hóa đơn, mã booking, tên khách…",
++        (api, q) => LoadPaged(api, "v1/app/service-invoices", q),
++        [
++            Col.Text("Mã hóa đơn", "invoice_code", 95), Col.Text("Booking", "booking_code", 80), Col.Text("Khách", "customer_name", 120),
++            Col.Text("Dịch vụ", "services", 140), Col.Time("Ngày lập", "issued_at", 85), Col.Money("Tổng", "total"), Col.Money("Đã thu", "paid", 70),
++            Col.Money("Còn nợ", "due", 70), Col.Status("Trạng thái", "status", 95)
++        ],
++        () =>
++        [
++            new TextCriterion("Khách hàng", e => J.Str(e, "customer_name")),
++            new TextCriterion("Dịch vụ", e => J.Str(e, "services")),
++            new ChoiceCriterion("Thanh toán", ("Tất cả", null), ("Còn nợ", e => J.Dec(e, "due") > 0), ("Đã thu đủ", e => J.Dec(e, "due") <= 0)),
++            new RangeCriterion("Tổng tiền (đ)", e => J.Dec(e, "total")),
++            new DateCriterion("Ngày lập", e => J.Time(e, "issued_at"))
++        ]);
++}
+diff --git a/HotelAdmin.WinForms/Forms/FrmMain.cs b/HotelAdmin.WinForms/Forms/FrmMain.cs
+index bd8d62e..4c1a689 100644
+--- a/HotelAdmin.WinForms/Forms/FrmMain.cs
++++ b/HotelAdmin.WinForms/Forms/FrmMain.cs
+@@ -374,6 +374,7 @@ public sealed class FrmMain : Form
+             "housekeeping" => new HousekeepingPage(api, session),
+             "services" => new ServicesPage(api, session),
+             "customers" => new CustomersPage(api, session),
++            "search" => new AdvancedSearchPage(api, session),
+             "reports" => new ReportsPage(api, session),
+             "pricing" => new PricingPage(api, session),
+             "promotions" => new PromotionsPage(api, session),
+diff --git a/HotelAdmin.WinForms/Navigation/Modules.cs b/HotelAdmin.WinForms/Navigation/Modules.cs
+index 38a76cf..92de555 100644
+--- a/HotelAdmin.WinForms/Navigation/Modules.cs
++++ b/HotelAdmin.WinForms/Navigation/Modules.cs
+@@ -125,6 +125,13 @@ public static class Modules
+              Has("POST /v1/customers"), Has("GET /v1/customers/{id}/history"),
+              Has("GET /v1/reviews"), Has("PUT /v1/reviews/{id}/reply"), Has("PATCH /v1/reviews/{id}/status")]),
+ 
++        new("search", Glyph.Search, "Tìm kiếm nâng cao", "KHÁCH HÀNG", [Roles.Manager, Roles.Receptionist, Roles.Warehouse],
++            "Tra cứu nhiều điều kiện cùng lúc: khách hàng, hóa đơn phòng / dịch vụ, mặt hàng, nhà cung cấp (07/12/2026).",
++            ["Từ khóa (gửi lên API) + các tiêu chí riêng từng loại: họ tên, SĐT, CCCD, loại khách, khoảng tiền, khoảng ngày…",
++             "Không phân biệt dấu; dùng chung với hộp thoại tra cứu của nút \"…\" (tạo booking, lập phiếu nhập / xuất)"],
++            [Has("GET /v1/app/customers"), Has("GET /v1/app/invoices"), Has("GET /v1/app/service-invoices"),
++             Has("GET /v1/app/inventory-items"), Has("GET /v1/suppliers")]),
++
+         new("inventory", Glyph.Package, "Kho & tài sản", "KHO", [Roles.Manager, Roles.Warehouse],
+             "Cơ sở vật chất, vật tư tiêu hao, hàng minibar (mục 15).",
+             ["15.1 Nhà cung cấp", "15.2 Danh mục vật tư, tài sản", "15.3 Nhập kho", "15.4 Xuất kho",
+diff --git a/HotelAdmin.WinForms/Pages/AdvancedSearchPage.cs b/HotelAdmin.WinForms/Pages/AdvancedSearchPage.cs
+new file mode 100644
+index 0000000..a8909a3
+--- /dev/null
++++ b/HotelAdmin.WinForms/Pages/AdvancedSearchPage.cs
+@@ -0,0 +1,26 @@
++using HotelAdmin.Forms.Dialogs;
++using HotelAdmin.Services;
++
++namespace HotelAdmin.Pages;
++
++/// <summary>
++/// Trang "Tìm kiếm nâng cao" (07/12/2026): một form tra cứu nhiều điều kiện cùng lúc cho khách hàng, hóa đơn phòng,
++/// hóa đơn dịch vụ, mặt hàng và nhà cung cấp. Dùng chung LookupPanel với hộp thoại tra cứu của nút "…".
++/// Chỉ hiện tab mà tài khoản có quyền đọc.
++/// </summary>
++public sealed class AdvancedSearchPage : ModulePage
++{
++    public AdvancedSearchPage(ApiClient api, UserSession session) : base(api, session)
++    {
++        if (Can("CUSTOMER_READ")) AddTab("Khách hàng", new LookupPanel(api, session, LookupSpecs.Customers));
++        if (Can("BILLING_READ")) AddTab("Hóa đơn phòng", new LookupPanel(api, session, LookupSpecs.RoomInvoices));
++        if (Can("BILLING_READ")) AddTab("Hóa đơn dịch vụ", new LookupPanel(api, session, LookupSpecs.ServiceInvoices));
++        if (Can("INVENTORY_READ")) AddTab("Mặt hàng", new LookupPanel(api, session, LookupSpecs.InventoryItems));
++        if (Can("INVENTORY_READ")) AddTab("Nhà cung cấp", new LookupPanel(api, session, LookupSpecs.Suppliers));
++        BuildTabs();
++    }
++
++    public override string Title => "Tìm kiếm nâng cao";
++
++    private bool Can(string codes) => Session.IsAdmin || codes.Split('|').Any(Session.HasPermission);
++}
+diff --git a/HotelAdmin.WinForms/Pages/BillingPage.cs b/HotelAdmin.WinForms/Pages/BillingPage.cs
+index 1723068..f58934b 100644
+--- a/HotelAdmin.WinForms/Pages/BillingPage.cs
++++ b/HotelAdmin.WinForms/Pages/BillingPage.cs
+@@ -61,7 +61,8 @@ public sealed class BillingPage : ModulePage
+                 when: r => J.Str(r, "status") is "DA_PHAT_HANH" or "TT_MOT_PHAN" && J.Dec(r, "due") > 0)
+             .AddAction("Chốt hóa đơn", r => PrepareInvoiceAsync(r!.Value), "BILLING_WRITE", when: r => J.Str(r, "status") == "NHAP")
+             .AddAction("Xem chi tiết", r => ShowRoomInvoiceAsync(r!.Value))
+-            .AddAction("In", r => PrintAsync(r!.Value), when: r => J.Str(r, "status") != "NHAP")
++            .AddAction("In hóa đơn", r => PrintRoomInvoiceAsync(r!.Value), when: r => J.Str(r, "status") != "NHAP")
++            .AddAction("Bản HTML", r => PrintAsync(r!.Value), when: r => J.Str(r, "status") != "NHAP")
+             .AddAction("Gửi khách", r => SendInvoiceAsync(r!.Value), "BILLING_WRITE",
+                 when: r => J.Bool(r, "has_account") && J.Str(r, "status") is not ("NHAP" or "DA_HUY"))
+             // Chỉ hủy được khi khách còn ở (để lập lại hóa đơn thay thế); đã trả phòng thì dùng phiếu hoàn.
+@@ -182,6 +183,58 @@ public sealed class BillingPage : ModulePage
+         ];
+     }
+ 
++    // =====================================================================
++    // In hóa đơn (07/12/2026): PrintDocument + xem trước (ReportPrinter) – in giấy hoặc "Microsoft Print to PDF"
++    // =====================================================================
++    private async Task<bool> PrintRoomInvoiceAsync(JsonElement row)
++    {
++        var detail = await Api.GetJsonAsync($"v1/invoices/{J.Long(row, "id")}");
++        var lines = J.Items(detail, "lines").Select((l, i) => new[]
++        {
++            (i + 1).ToString(), Labels.Of(J.StrOrNull(l, "loai_dong")), J.Str(l, "noi_dung"), J.DateText(J.Day(l, "ngay_ap_dung")),
++            J.Qty(J.Dec(l, "so_luong")), J.Money(J.Dec(l, "don_gia")), J.Money(J.Dec(l, "thanh_tien"))
++        }).ToList();
++        ReportPrinter.Preview(FindForm(), new PrintDoc(
++            "Hóa đơn tiền phòng", J.Str(row, "invoice_code"),
++            [("Khách hàng", J.Str(row, "customer_name")), ("Mã booking", J.Str(row, "booking_code")),
++             ("Phòng", J.Str(row, "rooms")), ("Ngày lập", J.TimeText(J.Time(row, "issued_at"))),
++             ("Trạng thái", Labels.Of(J.Str(row, "status"))), ("Nhân viên in", Session.DisplayName)],
++            [("STT", 5, false), ("Loại", 13, false), ("Nội dung", 34, false), ("Ngày", 12, false), ("SL", 7, true), ("Đơn giá", 14, true), ("Thành tiền", 15, true)],
++            lines,
++            [("Tiền phòng", J.MoneyVnd(J.Dec(row, "room_amount")), false), ("Phụ thu", J.MoneyVnd(J.Dec(row, "surcharge")), false),
++             ("Bồi thường", J.MoneyVnd(J.Dec(row, "compensation")), false), ("VAT", J.MoneyVnd(J.Dec(row, "vat")), false),
++             ("TỔNG CỘNG", J.MoneyVnd(J.Dec(row, "total")), true), ("Cọc đã trừ", J.MoneyVnd(J.Dec(row, "deposit_applied")), false),
++             ("Đã thu", J.MoneyVnd(J.Dec(row, "paid")), false), ("CÒN PHẢI THU", J.MoneyVnd(J.Dec(row, "due")), true)],
++            Note: "Cảm ơn quý khách đã lưu trú. Vui lòng kiểm tra kỹ hóa đơn trước khi ký."));
++        return false;
++    }
++
++    private async Task<bool> PrintServiceInvoiceAsync(JsonElement row)
++    {
++        var detail = await Api.GetJsonAsync($"v1/service-invoices/{J.Long(row, "id")}");
++        var items = J.Items(detail, "lines");
++        // Tên dịch vụ theo thứ tự dòng (cột "Dịch vụ" của danh sách); thiếu thì ghi "Dịch vụ".
++        var names = J.Str(row, "services").Split(", ", StringSplitOptions.RemoveEmptyEntries);
++        var lines = items.Select((l, i) => new[]
++        {
++            (i + 1).ToString(), names.Length == items.Count ? names[i] : "Dịch vụ", J.Money(J.Dec(l, "thanh_tien"))
++        }).ToList();
++        var methods = await lookups.NamesAsync(Lookups.PaymentMethodsUrl, "ten_phuong_thuc");
++        var payments = J.Items(detail, "payments").Where(p => J.Str(p, "trang_thai") == "THANH_CONG")
++            .Select(p => $"{J.TimeText(J.Time(p, "thoi_gian_thanh_toan"))} · {methods.GetValueOrDefault(J.Long(p, "phuong_thuc_id"))} · {J.MoneyVnd(J.Dec(p, "so_tien"))}").ToList();
++        ReportPrinter.Preview(FindForm(), new PrintDoc(
++            "Hóa đơn dịch vụ", J.Str(row, "invoice_code"),
++            [("Khách hàng", J.Str(row, "customer_name")), ("Mã booking", J.Str(row, "booking_code")),
++             ("Ngày lập", J.TimeText(J.Time(row, "issued_at"))), ("Trạng thái", Labels.Of(J.Str(row, "status"))),
++             ("Nhân viên in", Session.DisplayName)],
++            [("STT", 8, false), ("Dịch vụ", 62, false), ("Thành tiền", 30, true)],
++            lines,
++            [("TỔNG CỘNG", J.MoneyVnd(J.Dec(row, "total")), true), ("Đã thu", J.MoneyVnd(J.Dec(row, "paid")), false),
++             ("CÒN PHẢI THU", J.MoneyVnd(J.Dec(detail, "due")), true)],
++            Note: payments.Count == 0 ? null : "Đã thanh toán: " + string.Join("; ", payments)));
++        return false;
++    }
++
+     private async Task<bool> PrintAsync(JsonElement row)
+     {
+         var html = await Api.GetTextAsync($"v1/invoices/{J.Long(row, "id")}/print");
+@@ -228,6 +281,7 @@ public sealed class BillingPage : ModulePage
+             .AddAction("Thu tiền", r => PayServiceInvoiceAsync(r!.Value), "BILLING_PAYMENT_WRITE", primary: true,
+                 when: r => J.Str(r, "status") is "DA_PHAT_HANH" or "TT_MOT_PHAN" && J.Dec(r, "due") > 0)
+             .AddAction("Xem chi tiết", r => ShowServiceInvoiceAsync(r!.Value))
++            .AddAction("In hóa đơn", r => PrintServiceInvoiceAsync(r!.Value))
+             .AddAction("Hủy hóa đơn", r => VoidAsync(r!.Value, $"v1/service-invoices/{J.Long(r.Value, "id")}:void"), "BILLING_WRITE",
+                 when: r => J.Str(r, "status") != "DA_HUY");
+         view.DefaultAction = r => ShowServiceInvoiceAsync(r!.Value);
+diff --git a/HotelAdmin.WinForms/Pages/InventoryPage.cs b/HotelAdmin.WinForms/Pages/InventoryPage.cs
+index 4180230..15659f8 100644
+--- a/HotelAdmin.WinForms/Pages/InventoryPage.cs
++++ b/HotelAdmin.WinForms/Pages/InventoryPage.cs
+@@ -39,8 +39,11 @@ public sealed class InventoryPage : ModulePage
+     {
+         lookups = new Lookups(api);
+         AddTab("Mặt hàng & tồn", Items());
+-        AddTab("Phiếu nhập", Purchases());
+-        AddTab("Phiếu xuất", Issues());
++        // 07/12/2026: phiếu nhập / phiếu xuất dạng main–sub: danh sách phiếu bên trái, chi tiết + dòng hàng của phiếu đang chọn bên phải.
++        AddTab("Phiếu nhập", new SplitDetailView(Purchases(), "Chọn một phiếu nhập để xem dòng hàng.",
++            r => $"Phiếu nhập {Short(J.Str(r, "ma_phieu_nhap"))}", PurchasePanelAsync, 60));
++        AddTab("Phiếu xuất", new SplitDetailView(Issues(), "Chọn một phiếu xuất để xem dòng hàng.",
++            r => $"Phiếu xuất {Short(J.Str(r, "ma_phieu_xuat"))}", IssuePanelAsync, 60));
+         AddTab("Lô hàng", Lots());
+         AddTab("Sổ kho", Ledger());
+         AddTab("Tài sản", Assets());
+@@ -105,6 +108,8 @@ public sealed class InventoryPage : ModulePage
+             .AddAction("Ngừng / dùng lại", r => ToggleItemAsync(r!.Value), "INVENTORY_WRITE")
+             .AddAction("Sửa", r => EditItemAsync(r!.Value), "INVENTORY_WRITE")
+             .AddAction("Thêm mặt hàng", _ => EditItemAsync(null), "INVENTORY_WRITE", needsRow: false, primary: true)
++            .AddAction("Nhập từ Excel", _ => ImportItemsAsync(), "INVENTORY_WRITE", needsRow: false)
++            .AddAction("Tải file mẫu", _ => { SaveItemTemplate(); return Task.FromResult(false); }, "INVENTORY_WRITE", needsRow: false)
+             .AddAction("Hàng dưới mức tối thiểu", _ => ShowAlertsAsync(), needsRow: false);
+         if (Session.HasPermission("INVENTORY_WRITE")) view.DefaultAction = r => EditItemAsync(r!.Value);
+         return view;
+@@ -141,6 +146,93 @@ public sealed class InventoryPage : ModulePage
+         return true;
+     }
+ 
++    // =====================================================================
++    // Đọc file Excel (07/12/2026): nhập danh mục mặt hàng, nhập dòng hàng cho phiếu nhập
++    // =====================================================================
++    private static readonly string[] ItemImportHeaders = ["Mã hàng", "Tên hàng", "Loại hàng", "Đơn vị tính", "Nhóm hàng", "Giá vốn", "Tồn tối thiểu"];
++    private static readonly string[] PurchaseImportHeaders = ["Mã hàng", "Số lượng", "Đơn giá"];
++
++    private void SaveItemTemplate() => ExcelImportDialog.SaveTemplate(Owner, "mau_nhap_mat_hang.xlsx", "Mẫu nhập mặt hàng", ItemImportHeaders,
++        ["NUOC_CAM", "Nước cam ép 330ml", "Hàng minibar", "Chai", "Hàng minibar", "18000", "24"],
++        ["BAN_CHAI", "Bàn chải đánh răng", "Vật tư", "Cái", "Vật tư buồng phòng", "3500", "100"]);
++
++    /// <summary>
++    /// "Nhập từ Excel" ở tab Mặt hàng: mỗi dòng hợp lệ gọi POST /v1/inventory-items như khi bấm "Thêm mặt hàng"
++    /// (cùng kiểm tra nghiệp vụ của API). Loại hàng / ĐVT / Nhóm nhận theo tên hiển thị hoặc mã.
++    /// </summary>
++    private async Task<bool> ImportItemsAsync()
++    {
++        var units = await lookups.UnitsAsync();
++        var groups = await lookups.GroupsAsync();
++        var existing = (await lookups.ListAsync(Lookups.ItemsUrl)).Select(e => J.Str(e, "code").ToUpperInvariant()).ToHashSet();
++        long? Find(List<(string Text, long Value)> list, string text)
++            => list.FirstOrDefault(x => DataView.Fold(x.Text) == DataView.Fold(text)) is { Text: not null } m ? m.Value : null;
++        string? TypeOf(string text)
++            => ItemTypes.FirstOrDefault(t => t.Equals(text.Trim(), StringComparison.OrdinalIgnoreCase) || DataView.Fold(Labels.Of(t)) == DataView.Fold(text));
++        var seen = new HashSet<string>();
++        var rows = ExcelImportDialog.Run(Owner, "Nhập mặt hàng từ Excel", ItemImportHeaders, 4, v =>
++        {
++            var code = v[0].Trim().ToUpperInvariant();
++            if (code.Length == 0 || v[1].Trim().Length == 0) return "Thiếu mã hoặc tên hàng";
++            if (existing.Contains(code)) return "Mã hàng đã có trong danh mục";
++            if (!seen.Add(code)) return "Trùng mã với dòng phía trên";
++            if (TypeOf(v[2]) is null) return "Loại hàng không hợp lệ";
++            if (Find(units, v[3]) is null) return $"Không có đơn vị tính \"{v[3]}\"";
++            if (v[4].Trim().Length > 0 && Find(groups, v[4]) is null) return $"Không có nhóm hàng \"{v[4]}\"";
++            if (v[5].Trim().Length > 0 && (!XlsxReader.TryNumber(v[5], out var cost) || cost < 0)) return "Giá vốn phải là số ≥ 0";
++            if (v[6].Trim().Length > 0 && (!XlsxReader.TryNumber(v[6], out var min) || min < 0)) return "Tồn tối thiểu phải là số ≥ 0";
++            return null;
++        });
++        if (rows is null) return false;
++        var done = 0;
++        var errors = new List<string>();
++        UseWaitCursor = true;
++        try
++        {
++            foreach (var v in rows)
++            {
++                XlsxReader.TryNumber(v[5], out var cost);
++                XlsxReader.TryNumber(v[6], out var min);
++                var type = TypeOf(v[2])!;
++                var body = new Dictionary<string, object?>
++                {
++                    ["code"] = v[0].Trim().ToUpperInvariant(), ["name"] = v[1].Trim(), ["type"] = type,
++                    ["unit_id"] = Find(units, v[3]), ["group_id"] = v[4].Trim().Length > 0 ? Find(groups, v[4]) : null,
++                    ["reference_cost"] = cost, ["minimum_stock"] = min, ["storage_condition"] = null,
++                    ["track_lot"] = false, ["track_expiry"] = false, ["track_individual"] = false, ["description"] = "Nhập từ Excel"
++                };
++                try { await Api.PostJsonAsync("v1/inventory-items", body); done++; }
++                catch (ApiException ex) { errors.Add($"{v[0]}: {ex.Message}"); }
++            }
++        }
++        finally { UseWaitCursor = false; }
++        InvalidateCatalog();
++        Ui.Info(Owner, $"Đã thêm {done}/{rows.Count} mặt hàng." + (errors.Count == 0 ? "" : "\nKhông thêm được:\n" + string.Join("\n", errors.Take(15))));
++        return done > 0;
++    }
++
++    /// <summary>"Nhập dòng từ Excel…" trong hộp thoại phiếu nhập: đọc Mã hàng / Số lượng / Đơn giá và thêm vào lưới dòng hàng.</summary>
++    private async Task ImportPurchaseLinesAsync(IWin32Window owner, LinesEditor lines)
++    {
++        var catalog = (await lookups.ListAsync(ActiveItemsUrl))
++            .GroupBy(e => J.Str(e, "code").ToUpperInvariant()).ToDictionary(g => g.Key, g => g.First());
++        var rows = ExcelImportDialog.Run(owner, "Nhập dòng hàng từ Excel", PurchaseImportHeaders, 2, v =>
++        {
++            if (!catalog.ContainsKey(v[0].Trim().ToUpperInvariant())) return "Mã hàng không có hoặc đã ngừng dùng";
++            if (!XlsxReader.TryNumber(v[1], out var q) || q <= 0) return "Số lượng phải > 0";
++            if (v[2].Trim().Length > 0 && (!XlsxReader.TryNumber(v[2], out var p) || p < 0)) return "Đơn giá phải là số ≥ 0";
++            return null;
++        }, "Thêm");
++        if (rows is null) return;
++        foreach (var v in rows)
++        {
++            var item = catalog[v[0].Trim().ToUpperInvariant()];
++            XlsxReader.TryNumber(v[1], out var q);
++            var price = XlsxReader.TryNumber(v[2], out var p) ? p : J.Dec(item, "reference_cost");
++            lines.AddRow(new Dictionary<string, object?> { ["item_id"] = J.Long(item, "id"), ["quantity"] = q, ["unit_price"] = price });
++        }
++    }
++
+     private async Task<bool> ToggleItemAsync(JsonElement row)
+     {
+         var status = J.Str(row, "status") == "HOAT_DONG" ? "NGUNG_HOAT_DONG" : "HOAT_DONG";
+@@ -227,7 +319,7 @@ public sealed class InventoryPage : ModulePage
+         JsonElement? detail = row is { } r0 ? await Api.GetJsonAsync($"v1/purchase-orders/{J.Long(r0, "id")}") : null;
+         var dlg = new FormDialog(row is null ? "Lập phiếu nhập" : $"Sửa phiếu nhập {Short(J.Str(row.Value, "ma_phieu_nhap"))}", 760,
+             "Phiếu được lưu nháp; lô, hạn dùng và serial nhập khi xác nhận nhập kho.");
+-        dlg.Combo("supplier_id", "Nhà cung cấp", suppliers, FormDialog.L(detail, "nha_cung_cap_id") ?? suppliers[0].Value);
++        var supplierBox = dlg.Combo("supplier_id", "Nhà cung cấp", suppliers, FormDialog.L(detail, "nha_cung_cap_id") ?? suppliers[0].Value);
+         dlg.Combo("warehouse_id", "Kho nhận", warehouses, FormDialog.L(detail, "kho_id") ?? warehouses[0].Value);
+         dlg.Money("discount", "Chiết khấu", FormDialog.D(detail, "chiet_khau"));
+         dlg.Money("tax", "Tiền thuế", FormDialog.D(detail, "tien_thue"));
+@@ -243,6 +335,21 @@ public sealed class InventoryPage : ModulePage
+         if (detail is { } d)
+             foreach (var l in J.Items(d, "chi_tiet"))
+                 lines.AddRow(new Dictionary<string, object?> { ["item_id"] = J.Long(l, "danh_muc_hang_hoa_id"), ["quantity"] = J.Dec(l, "so_luong"), ["unit_price"] = J.Dec(l, "don_gia_nhap") });
++        // 07/12/2026: nút "…" tra cứu nhà cung cấp / mặt hàng (nhiều điều kiện) → tự điền combo và thêm dòng có sẵn đơn giá vốn.
++        dlg.Custom(null, "", LookupBar(
++            ("… Tra cứu nhà cung cấp", () =>
++            {
++                if (FrmLookup.Pick(dlg, Api, Session, LookupSpecs.Suppliers) is { } s && !SelectValue(supplierBox, J.Long(s, "id")))
++                    Ui.Error(dlg, "Nhà cung cấp này đang ngừng hợp tác nên không chọn được.");
++                return Task.CompletedTask;
++            }),
++            ("… Tra cứu mặt hàng (thêm dòng)", () =>
++            {
++                if (FrmLookup.Pick(dlg, Api, Session, LookupSpecs.InventoryItems) is { } it)
++                    lines.AddRow(new Dictionary<string, object?> { ["item_id"] = J.Long(it, "id"), ["quantity"] = 1m, ["unit_price"] = J.Dec(it, "reference_cost") });
++                return Task.CompletedTask;
++            }),
++            ("Nhập dòng từ Excel…", () => ImportPurchaseLinesAsync(dlg, lines))));
+         dlg.Custom("lines", "Dòng hàng", lines, () => lines.Lines());
+         dlg.TextField("note", "Ghi chú", FormDialog.S(detail, "ghi_chu"), span: 2);
+         dlg.Fixed("employee_id", 0);
+@@ -258,6 +365,31 @@ public sealed class InventoryPage : ModulePage
+         return dlg.ShowFor(Owner);
+     }
+ 
++    /// <summary>Hàng nút tra cứu ("…") đặt phía trên lưới dòng hàng của phiếu.</summary>
++    private static FlowLayoutPanel LookupBar(params (string Text, Func<Task> Click)[] buttons)
++    {
++        var bar = new FlowLayoutPanel { Height = 40, Dock = DockStyle.Top, WrapContents = false, BackColor = AppTheme.Surface };
++        foreach (var (text, click) in buttons)
++        {
++            var b = new FlatButton { Text = text, Size = new Size(TextRenderer.MeasureText(text, AppTheme.Body).Width + 34, 32), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Margin = new Padding(0, 0, 8, 0) };
++            b.Click += async (_, _) =>
++            {
++                try { await click(); }
++                catch (ApiException ex) { Ui.Error(b.FindForm(), ex.Message); }
++            };
++            bar.Controls.Add(b);
++        }
++        return bar;
++    }
++
++    /// <summary>Chọn mục có giá trị (id) trong combo của FormDialog; false nếu không có.</summary>
++    private static bool SelectValue(ComboBox combo, long id)
++    {
++        for (var i = 0; i < combo.Items.Count; i++)
++            if (combo.Items[i] is Choice<object?> c && c.Value is long v && v == id) { combo.SelectedIndex = i; return true; }
++        return false;
++    }
++
+     private async Task<bool> ShowPurchaseAsync(JsonElement row)
+     {
+         var detail = await Api.GetJsonAsync($"v1/purchase-orders/{J.Long(row, "id")}");
+@@ -275,6 +407,29 @@ public sealed class InventoryPage : ModulePage
+         return false;
+     }
+ 
++    /// <summary>Khung chi tiết (sub) bên phải của tab Phiếu nhập: thông tin phiếu + bảng dòng hàng.</summary>
++    private async Task<IEnumerable<Control>> PurchasePanelAsync(JsonElement row)
++    {
++        var detail = await Api.GetJsonAsync($"v1/purchase-orders/{J.Long(row, "id")}");
++        var lines = J.Items(detail, "chi_tiet");
++        return
++        [
++            SplitDetailView.Info(
++                ("Trạng thái", Labels.Of(J.Str(row, "trang_thai"))),
++                ("Nhà cung cấp", supplierNames.GetValueOrDefault(J.Long(detail, "nha_cung_cap_id"))),
++                ("Kho nhận", warehouseNames.GetValueOrDefault(J.Long(detail, "kho_id"))),
++                ("Ngày nhập", J.TimeText(J.Time(detail, "ngay_nhap"))), ("Xác nhận lúc", J.TimeText(J.Time(detail, "xac_nhan_luc"))),
++                ("Số HĐ NCC", J.StrOrNull(detail, "so_hoa_don_ncc")),
++                ("Tiền hàng", J.MoneyVnd(J.Dec(detail, "tong_tien_hang"))), ("Chiết khấu", J.MoneyVnd(J.Dec(detail, "chiet_khau"))),
++                ("Thuế", J.MoneyVnd(J.Dec(detail, "tien_thue"))), ("Tổng thanh toán", J.MoneyVnd(J.Dec(detail, "tong_thanh_toan"))),
++                ("Ghi chú", J.StrOrNull(detail, "ghi_chu"))),
++            SplitDetailView.Section($"Dòng hàng ({lines.Count})"),
++            SplitDetailView.Table(lines, 14,
++                Col.Custom("Mặt hàng", e => itemNames.GetValueOrDefault(J.Long(e, "danh_muc_hang_hoa_id"), "#" + J.Long(e, "danh_muc_hang_hoa_id")), 170),
++                Col.Qty("SL", "so_luong", 50), Col.Money("Đơn giá", "don_gia_nhap", 70), Col.Money("Thành tiền", "thanh_tien", 80))
++        ];
++    }
++
+     private async Task<bool> ConfirmPurchaseAsync(JsonElement row)
+     {
+         var detail = await Api.GetJsonAsync($"v1/purchase-orders/{J.Long(row, "id")}");
+@@ -378,6 +533,12 @@ public sealed class InventoryPage : ModulePage
+         if (detail is { } d)
+             foreach (var l in J.Items(d, "chi_tiet"))
+                 lines.AddRow(new Dictionary<string, object?> { ["item_id"] = J.Long(l, "danh_muc_hang_hoa_id"), ["quantity"] = J.Dec(l, "so_luong") });
++        dlg.Custom(null, "", LookupBar(("… Tra cứu mặt hàng (thêm dòng)", () =>
++        {
++            if (FrmLookup.Pick(dlg, Api, Session, LookupSpecs.InventoryItems) is { } it)
++                lines.AddRow(new Dictionary<string, object?> { ["item_id"] = J.Long(it, "id"), ["quantity"] = 1m });
++            return Task.CompletedTask;
++        })));
+         dlg.Custom("lines", "Dòng hàng xuất", lines, () => lines.Lines());
+         dlg.Fixed("employee_id", 0);
+         dlg.Validator = v =>
+@@ -405,6 +566,26 @@ public sealed class InventoryPage : ModulePage
+         return false;
+     }
+ 
++    /// <summary>Khung chi tiết (sub) bên phải của tab Phiếu xuất: thông tin phiếu + bảng dòng hàng.</summary>
++    private async Task<IEnumerable<Control>> IssuePanelAsync(JsonElement row)
++    {
++        var detail = await Api.GetJsonAsync($"v1/stock-issues/{J.Long(row, "id")}");
++        var lines = J.Items(detail, "chi_tiet");
++        return
++        [
++            SplitDetailView.Info(
++                ("Trạng thái", Labels.Of(J.Str(row, "trang_thai"))),
++                ("Kho xuất", warehouseNames.GetValueOrDefault(J.Long(detail, "kho_id"))),
++                ("Mục đích", PurposeLabels.GetValueOrDefault(J.Str(detail, "muc_dich"))),
++                ("Người nhận", J.StrOrNull(detail, "nguoi_nhan")), ("Lý do", J.StrOrNull(detail, "ly_do")),
++                ("Ngày xuất", J.TimeText(J.Time(detail, "ngay_xuat"))), ("Xác nhận lúc", J.TimeText(J.Time(detail, "xac_nhan_luc")))),
++            SplitDetailView.Section($"Dòng hàng ({lines.Count})"),
++            SplitDetailView.Table(lines, 14,
++                Col.Custom("Mặt hàng", e => itemNames.GetValueOrDefault(J.Long(e, "danh_muc_hang_hoa_id"), "#" + J.Long(e, "danh_muc_hang_hoa_id")), 190),
++                Col.Qty("Số lượng", "so_luong", 60), Col.Text("Ghi chú", "ghi_chu", 110))
++        ];
++    }
++
+     private async Task<bool> ConfirmIssueAsync(JsonElement row)
+     {
+         if (!Ui.Confirm(Owner, "Xác nhận xuất kho? Tồn kho sẽ bị trừ theo lô hết hạn trước; phiếu không sửa được sau khi xác nhận.")) return false;
+diff --git a/HotelAdmin.WinForms/Pages/Reports/ReportView.cs b/HotelAdmin.WinForms/Pages/Reports/ReportView.cs
+index e339e7e..2859a61 100644
+--- a/HotelAdmin.WinForms/Pages/Reports/ReportView.cs
++++ b/HotelAdmin.WinForms/Pages/Reports/ReportView.cs
+@@ -37,6 +37,13 @@ public sealed class ReportView : UserControl, IReloadable
+ 
+     public Func<Task>? Loader { get; set; }
+ 
++    /// <summary>Đổi tỉ lệ bề rộng các cột của lưới thẻ (vd 44 / 56: biểu đồ hẹp hơn bảng).</summary>
++    public void SetColumnWidths(params float[] percents)
++    {
++        body.ColumnStyles.Clear();
++        foreach (var p in percents) body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, p));
++    }
++
+     /// <summary>Dòng tiêu đề khi xuất CSV.</summary>
+     public string? ExportTitle { get; set; }
+ 
+diff --git a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.Export.cs b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.Export.cs
+index 2075e8f..d77e249 100644
+--- a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.Export.cs
++++ b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.Export.cs
+@@ -49,6 +49,26 @@ public sealed partial class ReportsPage
+         }
+     }
+ 
++    /// <summary>Nút "In" (07/12/2026): in bảng số liệu đầu tiên có dữ liệu của tab đang mở, giữ nguyên cột như trên màn hình.</summary>
++    private void PrintCurrent()
++    {
++        if (CurrentView is not ReportView view) return;
++        if (view.Grids.FirstOrDefault(g => g.Grid.Rows.Count > 0) is not { Grid: not null } table)
++        {
++            Ui.Info(FindForm(), "Tab này chưa có dữ liệu để in. Bấm \"Xem\" để tải báo cáo trước.");
++            return;
++        }
++        var columns = table.Grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).ToList();
++        var bands = table.Grid is PivotGrid { HasGroups: true } pivot ? pivot.Bands().SelectMany(b => Enumerable.Repeat(b.Text, b.Span)).ToList() : null;
++        ReportPrinter.Preview(FindForm(), new PrintDoc(
++            view.ExportTitle ?? table.Title, null,
++            [("Bảng", table.Title), ("Người in", Session.DisplayName)],
++            columns.Select((c, i) => (bands is not null && i < bands.Count && bands[i].Length > 0 ? $"{c.HeaderText} {bands[i].Replace("Năm ", "")}" : c.HeaderText,
++                Math.Max(30f, c.FillWeight), c.DefaultCellStyle.Alignment is DataGridViewContentAlignment.MiddleRight)).ToArray(),
++            table.Grid.Rows.Cast<DataGridViewRow>().Select(r => columns.Select(c => r.Cells[c.Index].Value?.ToString() ?? "").ToArray()).ToList(),
++            [], Signatures: false, Landscape: columns.Count > 6));
++    }
++
+     /// <summary>File Excel có định dạng: 1 sheet, các bảng xếp dọc giống màn hình.</summary>
+     private static SimpleXlsx BuildXlsx(ReportView view, string title)
+     {
+@@ -63,6 +83,7 @@ public sealed partial class ReportsPage
+             if (grid.Rows.Count == 0) continue;
+             var columns = grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).ToList();
+             sheet.Blank().TableTitle(tableTitle);
++            if (grid is PivotGrid { HasGroups: true } pivot) sheet.Bands(pivot.Bands());
+             sheet.Header(columns.Select(c => c.HeaderText), freeze: single);
+             var index = 0;
+             foreach (DataGridViewRow row in grid.Rows)
+diff --git a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.InvoicesByCustomer.cs b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.InvoicesByCustomer.cs
+new file mode 100644
+index 0000000..9b66ba0
+--- /dev/null
++++ b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.InvoicesByCustomer.cs
+@@ -0,0 +1,74 @@
++using HotelAdmin.Controls;
++using HotelAdmin.Models;
++using HotelAdmin.Services;
++using HotelAdmin.Theme;
++
++namespace HotelAdmin.Pages;
++
++// Tab "HĐ theo khách hàng" (mới 07/12/2026). API: v1/reports/invoice-stats/customers.
++public sealed partial class ReportsPage
++{
++    // =====================================================================
++    // 2b. Tổng tiền hóa đơn theo khách hàng (khách của booking) theo tháng / quý / năm – xếp hạng Top 5 / Top 10 / Tất cả
++    private ReportView InvoicesByCustomer()
++    {
++        var r = new ReportView(2);
++        // [KH-G1] Bộ lọc (kỳ, mặc định quý của năm hiện hành) + Hiển thị
++        var f = AddPeriodFilter(r, 0, false,
++            new Choice<string>("Quý", "quarter"),
++            new Choice<string>("Tháng", "month"),
++            new Choice<string>("Năm (so sánh các năm)", "year"));
++        // [KH-G2] Thẻ số (KPI) phía trên
++        var total = r.Kpi("Tổng tiền hóa đơn", Glyph.Money, true);
++        var rooms = r.Kpi("Hóa đơn phòng", Glyph.Bed);
++        var services = r.Kpi("Hóa đơn dịch vụ", Glyph.Shop);
++        var people = r.Kpi("Khách có hóa đơn", Glyph.People);
++        var top = r.Kpi("Khách hàng dẫn đầu", Glyph.User);
++        var count = r.Kpi("Số hóa đơn", Glyph.Card);
++        // [KH-G3] [KH-G4] Biểu đồ top 5 (trái) + bảng xếp hạng theo kỳ (phải) + ô "Hiển thị"
++        var ranking = AddRanking(r, "Tổng tiền hóa đơn của khách hàng theo kỳ (top 5)", "Chi tiết theo kỳ", "khách hàng");
++        r.AddFilter(Inputs.Caption("Tính theo khách hàng của booking; gồm hóa đơn phòng và hóa đơn dịch vụ đã lập (bỏ nháp, đã hủy).",
++            AppTheme.Small, AppTheme.TextMuted));
++        // [KH-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 + G5.4 vẽ biểu đồ và bảng
++        r.Loader = async () =>
++        {
++            if (!Valid(f)) return;
++            var choice = f.Group;
++            // [KH-G5.1] Gọi API (API → lớp BLL → lớp DAL)
++            var data = await Stats("customers", f.Query());
++            if (IsDisposed) return;
++            var labels = J.Items(data, "periods").Select(e => e.GetString() ?? "").ToArray();
++            var customers = J.Items(data, "customers");
++            var rows = J.Items(data, "rows");
++            var scope = f.Scope(labels);
++
++            // [KH-G5.2] Đổ số vào thẻ
++            var sum = customers.Sum(e => J.Dec(e, "total"));
++            total.Value = AppTheme.Money(sum);
++            total.Note = scope;
++            total.Detail = J.MoneyVnd(sum);
++            rooms.Value = AppTheme.Money(customers.Sum(e => J.Dec(e, "room_total")));
++            rooms.Detail = J.MoneyVnd(customers.Sum(e => J.Dec(e, "room_total")));
++            services.Value = AppTheme.Money(customers.Sum(e => J.Dec(e, "service_total")));
++            services.Detail = J.MoneyVnd(customers.Sum(e => J.Dec(e, "service_total")));
++            people.Value = customers.Count.ToString("#,0");
++            people.Note = "có hóa đơn đã lập trong kỳ";
++            top.Value = customers.Count == 0 ? "—" : J.Str(customers[0], "customer_name");
++            top.Note = customers.Count == 0 ? "" : $"{J.MoneyVnd(J.Dec(customers[0], "total"))} · {J.Int(customers[0], "invoice_count"):#,0} HĐ";
++            count.Value = customers.Sum(e => J.Int(e, "invoice_count")).ToString("#,0");
++            count.Note = "gộp theo " + choice.Text.ToLowerInvariant();
++
++            // [KH-G5.3] [KH-G5.4] Mỗi khách một dòng (API đã sắp giảm dần theo tổng tiền)
++            ranking.SetData(labels, customers.Select(c =>
++            {
++                var id = J.Long(c, "customer_id");
++                var mine = rows.Where(e => J.Long(e, "customer_id") == id);
++                return new RankItem("KH:" + id, J.Str(c, "customer_name"),
++                    $"{J.Str(c, "customer_code")} · {J.Int(c, "invoice_count"):#,0} HĐ · phòng {AppTheme.Money(J.Dec(c, "room_total"))} · DV {AppTheme.Money(J.Dec(c, "service_total"))}",
++                    ByLabel(labels, mine.Select(e => (J.Str(e, "label"), J.Dec(e, "total")))), J.Dec(c, "total"));
++            }).ToList());
++            r.ExportTitle = $"Tổng tiền hóa đơn theo khách hàng, theo {choice.Text.ToLowerInvariant()}, {scope}";
++        };
++        return r;
++    }
++}
+diff --git a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.InvoicesByStaff.cs b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.InvoicesByStaff.cs
+index fa90b10..1995b82 100644
+--- a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.InvoicesByStaff.cs
++++ b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.InvoicesByStaff.cs
+@@ -11,17 +11,15 @@ namespace HotelAdmin.Pages;
+ public sealed partial class ReportsPage
+ {
+     // =====================================================================
+-    // 2. Tổng tiền hóa đơn theo nhân viên theo tháng / quý / năm
++    // 2. Tổng tiền hóa đơn theo nhân viên theo tháng / quý / năm – xếp hạng Top 5 / Top 10 / Tất cả
+     private ReportView InvoicesByStaff()
+     {
+         var r = new ReportView(2);
+-        // [NV-G1] Bộ lọc (kỳ / ngày / lựa chọn riêng của tab)
+-        var f = AddPeriodFilter(r, 0,
+-            new Choice<string>("Tháng", "month"),
++        // [NV-G1] Bộ lọc (kỳ, mặc định quý của năm hiện hành; không có "Gồm kỳ hiện tại" / "So sánh cùng kỳ") + Hiển thị
++        var f = AddPeriodFilter(r, 0, false,
+             new Choice<string>("Quý", "quarter"),
++            new Choice<string>("Tháng", "month"),
+             new Choice<string>("Năm (so sánh các năm)", "year"));
+-        r.AddFilter(Inputs.Caption("Tính theo nhân viên LẬP hóa đơn (thường là lễ tân / thu ngân); chỉ hiện người có lập hóa đơn trong kỳ.",
+-            AppTheme.Small, AppTheme.TextMuted));
+         // [NV-G2] Thẻ số (KPI) phía trên
+         var total = r.Kpi("Tổng tiền hóa đơn", Glyph.Money, true);
+         var rooms = r.Kpi("Hóa đơn phòng", Glyph.Bed);
+@@ -39,13 +37,11 @@ public sealed partial class ReportsPage
+             using var dlg = new StaffLeaderDialog(Api, lastStaff, lastScope);
+             dlg.ShowDialog(FindForm());
+         };
+-        // [NV-G3] Biểu đồ
+-        var chart = MoneyChart();
+-        r.Card("Tổng tiền hóa đơn của từng nhân viên theo kỳ", chart, 0, 0);
+-        // [NV-G4] Bảng chi tiết
+-        var grid = r.Grid("Chi tiết theo kỳ", 1, 0, ("Kỳ", 70, false), ("Nhân viên", 130, false), ("Số HĐ", 50, true),
+-            ("HĐ phòng", 95, true), ("HĐ dịch vụ", 90, true), ("Tổng tiền", 100, true));
+-        // [NV-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 vẽ biểu đồ → G5.4 đổ bảng
++        // [NV-G3] [NV-G4] Biểu đồ top 5 (trái) + bảng xếp hạng theo kỳ (phải) + ô "Hiển thị"
++        var ranking = AddRanking(r, "Tổng tiền hóa đơn của nhân viên theo kỳ (top 5)", "Chi tiết theo kỳ", "nhân viên");
++        r.AddFilter(Inputs.Caption("Tính theo nhân viên LẬP hóa đơn (thường là lễ tân / thu ngân); chỉ hiện người có lập hóa đơn trong kỳ.",
++            AppTheme.Small, AppTheme.TextMuted));
++        // [NV-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 + G5.4 vẽ biểu đồ và bảng
+         r.Loader = async () =>
+         {
+             if (!Valid(f)) return;
+@@ -53,7 +49,6 @@ public sealed partial class ReportsPage
+             // [NV-G5.1] Gọi API (API → lớp BLL → lớp DAL)
+             var data = await Stats("staff", f.Query());
+             if (IsDisposed) return;
+-            chart.FadeCurrent = !f.SameSpan;
+             var labels = J.Items(data, "periods").Select(e => e.GetString() ?? "").ToArray();
+             var staff = J.Items(data, "staff");
+             var rows = J.Items(data, "rows");
+@@ -79,29 +74,15 @@ public sealed partial class ReportsPage
+             count.Value = staff.Sum(e => J.Int(e, "invoice_count")).ToString("#,0");
+             count.Note = "gộp theo " + choice.Text.ToLowerInvariant();
+ 
+-            // Mỗi nhân viên một cột màu trong từng kỳ
+-            var series = staff.Select((s, i) =>
++            // [NV-G5.3] [NV-G5.4] Mỗi nhân viên một dòng (API đã sắp giảm dần theo tổng tiền)
++            ranking.SetData(labels, staff.Select(s =>
+             {
+                 var id = J.Str(s, "employee_id");
+-                var byLabel = rows.Where(e => J.Str(e, "employee_id") == id).ToDictionary(e => J.Str(e, "label"), e => (double)J.Dec(e, "total"));
+-                return new BarSeries(J.Str(s, "employee_name"), SeriesPalette[i % SeriesPalette.Length], labels.Select(l => byLabel.GetValueOrDefault(l)).ToArray());
+-            }).ToArray();
+-            // [NV-G5.3] Vẽ biểu đồ
+-            chart.SetData(labels, series);
+-
+-            // Từng kỳ × nhân viên, sau đó tổng của từng nhân viên và tổng cộng (như dòng "Tổng cộng" của HĐ theo thời gian).
+-            // [NV-G5.4] Đổ bảng
+-            ReportView.Fill(grid, rows.Select(e => new object?[]
+-            {
+-                J.Str(e, "label"), J.Str(e, "employee_name"), J.Int(e, "invoice_count"), J.Money(J.Dec(e, "room_total")), J.Money(J.Dec(e, "service_total")), J.Money(J.Dec(e, "total"))
+-            }).Concat(staff.Select(e => new object?[]
+-            {
+-                "Tổng", J.Str(e, "employee_name"), J.Int(e, "invoice_count"), J.Money(J.Dec(e, "room_total")), J.Money(J.Dec(e, "service_total")), J.Money(J.Dec(e, "total"))
+-            })).Append(new object?[]
+-            {
+-                "Tổng cộng", $"{staff.Count} nhân viên", staff.Sum(e => J.Int(e, "invoice_count")),
+-                J.Money(rows.Sum(e => J.Dec(e, "room_total"))), J.Money(rows.Sum(e => J.Dec(e, "service_total"))), J.Money(staff.Sum(e => J.Dec(e, "total")))
+-            }));
++                var mine = rows.Where(e => J.Str(e, "employee_id") == id);
++                return new RankItem("NV:" + id, J.Str(s, "employee_name"),
++                    $"{J.Str(s, "employee_code")} · {J.Int(s, "invoice_count"):#,0} HĐ · phòng {AppTheme.Money(J.Dec(s, "room_total"))} · DV {AppTheme.Money(J.Dec(s, "service_total"))}",
++                    ByLabel(labels, mine.Select(e => (J.Str(e, "label"), J.Dec(e, "total")))), J.Dec(s, "total"));
++            }).ToList());
+             r.ExportTitle = $"Tổng tiền hóa đơn theo nhân viên, theo {choice.Text.ToLowerInvariant()}, {scope}";
+         };
+         return r;
+diff --git a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.PeriodFilter.cs b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.PeriodFilter.cs
+index 5b136bc..085280c 100644
+--- a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.PeriodFilter.cs
++++ b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.PeriodFilter.cs
+@@ -13,7 +13,8 @@ namespace HotelAdmin.Pages;
+ ///  - "Doanh thu": doanh thu phòng / dịch vụ và TỔNG TIỀN CHI (phiếu nhập hàng đã xác nhận + phiếu hoàn tiền đã chi cho khách).
+ ///  - "HĐ theo thời gian": tổng tiền hóa đơn theo tháng / quý / năm; chọn "Năm" với nhiều năm để so sánh các năm.
+ ///  - "HĐ theo nhân viên": tổng tiền hóa đơn theo nhân viên lập.
+-///  - "Sản phẩm theo năm": doanh thu từng dịch vụ và từng loại phòng.
++///  - "Sản phẩm": doanh thu từng dịch vụ và từng loại phòng (bảng xếp hạng Top 5 / Top 10 / Tất cả).
++///  - "HĐ theo khách hàng": tổng tiền hóa đơn theo khách của booking (bảng xếp hạng như HĐ theo nhân viên).
+ /// Bộ lọc kỳ (26/11): Theo năm / N tháng gần nhất / Khoảng ngày tự chọn; mặc định chỉ hiện KỲ ĐÃ KẾT THÚC
+ /// (tick "Gồm kỳ hiện tại" để xem cả tháng/quý/năm đang chạy – được làm mờ và gắn *); gộp theo năm có "So sánh cùng kỳ".
+ /// API: GET /v1/reports/invoice-stats/{revenue|periods|staff|products}
+@@ -111,6 +112,13 @@ public sealed partial class ReportsPage
+     /// không truyền groups = tab theo ngày (không có "Gộp theo" / "Gồm kỳ hiện tại").
+     /// </summary>
+     private PeriodFilter AddPeriodFilter(ReportView r, int yearsBack, params Choice<string>[] groups)
++        => AddPeriodFilter(r, yearsBack, true, groups);
++
++    /// <summary>
++    /// periodOptions = false (các tab xếp hạng Sản phẩm / HĐ theo nhân viên / HĐ theo khách hàng – 07/12/2026):
++    /// bỏ 2 ô "Gồm kỳ hiện tại" và "So sánh cùng kỳ"; luôn tính cả kỳ đang chạy.
++    /// </summary>
++    private PeriodFilter AddPeriodFilter(ReportView r, int yearsBack, bool periodOptions, params Choice<string>[] groups)
+     {
+         var range = Inputs.Combo([
+             new Choice<int>("Theo năm đã chọn", 0), new Choice<int>("3 tháng gần nhất", 3), new Choice<int>("6 tháng gần nhất", 6),
+@@ -142,10 +150,13 @@ public sealed partial class ReportsPage
+             groupBy.Width = 190;
+             r.AddFilter(Inputs.Caption("Gộp theo", AppTheme.SmallBold, AppTheme.TextSoft));
+             r.AddFilter(groupBy);
+-            current = new CheckBox { Text = "Gồm kỳ hiện tại", AutoSize = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Checked = false };
+-            sameSpan = new CheckBox { Text = "So sánh cùng kỳ", AutoSize = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Checked = false };
+-            r.AddFilter(current);
+-            r.AddFilter(sameSpan);
++            if (periodOptions)
++            {
++                current = new CheckBox { Text = "Gồm kỳ hiện tại", AutoSize = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Checked = false };
++                sameSpan = new CheckBox { Text = "So sánh cùng kỳ", AutoSize = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Checked = false };
++                r.AddFilter(current);
++                r.AddFilter(sameSpan);
++            }
+         }
+ 
+         var filter = new PeriodFilter
+@@ -189,8 +200,12 @@ public sealed partial class ReportsPage
+         view.Click += async (_, _) => await r.ReloadAsync();
+         var export = new FlatButton { Text = "Xuất Excel", Size = new Size(110, 34), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Tag = ReportView.ActionTag };
+         export.Click += (_, _) => ExportCsv();
++        // 07/12/2026: in bảng số liệu của tab đang mở (xem trước → máy in / PDF)
++        var print = new FlatButton { Text = "In", Size = new Size(60, 34), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Tag = ReportView.ActionTag };
++        print.Click += (_, _) => PrintCurrent();
+         r.AddFilter(view);
+         r.AddFilter(export);
++        r.AddFilter(print);
+     }
+ 
+     private bool Valid(PeriodFilter f)
+diff --git a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.ProductsByYear.cs b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.ProductsByYear.cs
+index fba7960..8f7278e 100644
+--- a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.ProductsByYear.cs
++++ b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.ProductsByYear.cs
+@@ -7,55 +7,47 @@ using HotelAdmin.Theme;
+ 
+ namespace HotelAdmin.Pages;
+ 
+-// Tab "Sản phẩm theo năm". API: v1/reports/invoice-stats/products.
++// Tab "Sản phẩm" (trước 07/12/2026 tên "Sản phẩm theo năm"; đã gộp luôn tab "Dịch vụ"). API: v1/reports/invoice-stats/products.
+ public sealed partial class ReportsPage
+ {
+     // =====================================================================
+-    // 3. Tổng tiền về sản phẩm (dịch vụ + loại phòng) theo năm (hoặc quý / tháng)
++    // 3. Tổng tiền bán sản phẩm (loại phòng + dịch vụ) theo tháng / quý / năm – xếp hạng Top 5 / Top 10 / Tất cả
+     private ReportView ProductsByYear()
+     {
+         var r = new ReportView(2);
+-        // [SP-G1] Bộ lọc (kỳ / ngày / lựa chọn riêng của tab)
+-        var f = AddPeriodFilter(r, 2,
+-            new Choice<string>("Năm (so sánh các năm)", "year"),
++        // [SP-G1] Bộ lọc: kỳ (mặc định quý của năm hiện hành, không có "Gồm kỳ hiện tại" / "So sánh cùng kỳ") + Sản phẩm + Hiển thị
++        var f = AddPeriodFilter(r, 0, false,
+             new Choice<string>("Quý", "quarter"),
+-            new Choice<string>("Tháng", "month"));
++            new Choice<string>("Tháng", "month"),
++            new Choice<string>("Năm (so sánh các năm)", "year"));
+         var kind = Inputs.Combo([
+-            new Choice<string>("Dịch vụ + loại phòng", ""),
+-            new Choice<string>("Chỉ dịch vụ", "DICH_VU"),
+-            new Choice<string>("Chỉ loại phòng", "LOAI_PHONG")]);
+-        kind.Width = 190;
++            new Choice<string>("Tất cả", ""),
++            new Choice<string>("Chỉ loại phòng", "LOAI_PHONG"),
++            new Choice<string>("Chỉ dịch vụ", "DICH_VU")]);
++        kind.Width = 160;
+         r.AddFilter(Inputs.Caption("Sản phẩm", AppTheme.SmallBold, AppTheme.TextSoft));
+         r.AddFilter(kind);
+-        r.MoveActionsToEnd();
+         kind.SelectionChangeCommitted += async (_, _) => await r.ReloadAsync();
+         // [SP-G2] Thẻ số (KPI) phía trên
+         var totalKpi = r.Kpi("Tổng doanh thu sản phẩm", Glyph.Money, true);
+         var roomKpi = r.Kpi("Tiền phòng (chưa VAT)", Glyph.Bed);
+         var serviceKpi = r.Kpi("Doanh thu dịch vụ", Glyph.Shop);
+         var topKpi = r.Kpi("Sản phẩm dẫn đầu", Glyph.Chart);
+-        var topTypeKpi = r.Kpi("Loại phòng doanh thu cao nhất", Glyph.Rooms);
+         var countKpi = r.Kpi("Số sản phẩm có doanh thu", Glyph.Package);
+ 
+-        // Bấm thẻ "Sản phẩm dẫn đầu" / "Loại phòng doanh thu cao nhất" -> hộp thoại chi tiết
++        // Bấm thẻ "Sản phẩm dẫn đầu" -> hộp thoại chi tiết
+         List<ProductTotal> lastProducts = [];
+         string[] lastLabels = [];
+         var lastScope = "";
+-        void OpenDetail(bool roomsOnly)
++        topKpi.DetailRequested += (_, _) =>
+         {
+             if (lastProducts.Count == 0) return;
+-            if (roomsOnly && lastProducts.All(p => p.Kind != "LOAI_PHONG")) return;
+-            using var dlg = new ProductLeaderDialog(lastProducts, lastLabels, lastScope, roomsOnly);
++            using var dlg = new ProductLeaderDialog(lastProducts, lastLabels, lastScope, false);
+             dlg.ShowDialog(FindForm());
+-        }
+-        topKpi.DetailRequested += (_, _) => OpenDetail(false);
+-        topTypeKpi.DetailRequested += (_, _) => OpenDetail(true);
+-        // [SP-G3] Biểu đồ
+-        var chart = MoneyChart();
+-        r.Card("Top 5 sản phẩm: doanh thu theo kỳ", chart, 0, 0);
+-        // [SP-G4] Bảng chi tiết
+-        var grid = r.Grid("Chi tiết theo kỳ", 1, 0, ("Kỳ", 70, false), ("Loại", 80, false), ("Sản phẩm", 150, false), ("Số lượng", 70, true), ("ĐVT", 50, false), ("Doanh thu", 110, true));
+-        // [SP-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 vẽ biểu đồ → G5.4 đổ bảng
++        };
++        // [SP-G3] [SP-G4] Biểu đồ top 5 (trái) + bảng xếp hạng theo kỳ (phải) + ô "Hiển thị"
++        var ranking = AddRanking(r, "Top 5 sản phẩm: doanh thu theo kỳ", "Chi tiết theo kỳ", "sản phẩm");
++        // [SP-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 + G5.4 vẽ biểu đồ và bảng
+         r.Loader = async () =>
+         {
+             if (!Valid(f)) return;
+@@ -64,7 +56,6 @@ public sealed partial class ReportsPage
+             // [SP-G5.1] Gọi API (API → lớp BLL → lớp DAL)
+             var data = await Stats("products", f.Query());
+             if (IsDisposed) return;
+-            chart.FadeCurrent = !f.SameSpan;
+             var labels = J.Items(data, "periods").Select(e => e.GetString() ?? "").ToArray();
+             var rows = J.Items(data, "rows").Where(e => filter == "" || J.Str(e, "kind") == filter).ToList();
+             var scope = f.Scope(labels);
+@@ -73,7 +64,7 @@ public sealed partial class ReportsPage
+             totalKpi.Value = AppTheme.Money(rows.Sum(e => J.Dec(e, "amount")));
+             totalKpi.Note = scope;
+             totalKpi.Detail = J.MoneyVnd(rows.Sum(e => J.Dec(e, "amount")));
+-            // S-06: lọc "Chỉ dịch vụ" / "Chỉ loại phòng" áp luôn cho 2 thẻ Tiền phòng / Doanh thu dịch vụ.
++            // Lọc "Chỉ dịch vụ" / "Chỉ loại phòng" áp luôn cho 2 thẻ Tiền phòng / Doanh thu dịch vụ.
+             var roomTotal = filter == "DICH_VU" ? 0 : J.Dec(data, "room_total");
+             var serviceTotal = filter == "LOAI_PHONG" ? 0 : J.Dec(data, "service_total");
+             roomKpi.Value = AppTheme.Money(roomTotal);
+@@ -83,38 +74,29 @@ public sealed partial class ReportsPage
+             serviceKpi.Note = filter == "LOAI_PHONG" ? "Đang lọc chỉ loại phòng" : "Hóa đơn dịch vụ đã lập";
+             serviceKpi.Detail = J.MoneyVnd(serviceTotal);
+ 
++            // Gộp các dòng (kỳ × sản phẩm) của API thành từng sản phẩm, sắp giảm dần theo doanh thu cả khoảng
+             var products = rows.GroupBy(e => (Kind: J.Str(e, "kind"), Id: J.Long(e, "product_id")))
+-                .Select(g => (g.Key, Name: J.Str(g.First(), "name"), Total: g.Sum(e => J.Dec(e, "amount")),
+-                    ByPeriod: g.GroupBy(e => J.Str(e, "label")).ToDictionary(x => x.Key, x => (double)x.Sum(e => J.Dec(e, "amount")))))
++                .Select(g => new
++                {
++                    g.Key, Name = J.Str(g.First(), "name"), Unit = J.Str(g.First(), "unit"),
++                    Quantity = g.Sum(e => J.Dec(e, "quantity")), Total = g.Sum(e => J.Dec(e, "amount")),
++                    Values = ByLabel(labels, g.Select(e => (J.Str(e, "label"), J.Dec(e, "amount"))))
++                })
+                 .OrderByDescending(x => x.Total).ToList();
+             topKpi.Value = products.Count == 0 ? "—" : products[0].Name;
+             topKpi.Note = products.Count == 0 ? "" : $"{AppTheme.Money(products[0].Total)} · {(products[0].Key.Kind == "LOAI_PHONG" ? "loại phòng" : "dịch vụ")}";
+             topKpi.Detail = products.Count == 0 ? null : J.MoneyVnd(products[0].Total);
+-            var bestType = products.FirstOrDefault(p => p.Key.Kind == "LOAI_PHONG");
+-            topTypeKpi.Value = bestType.Name ?? "—";
+-            topTypeKpi.Note = bestType.Name is null ? "" : AppTheme.Money(bestType.Total);
+-            topTypeKpi.Detail = bestType.Name is null ? null : J.MoneyVnd(bestType.Total);
+             lastScope = scope;
+             lastLabels = labels;
+-            lastProducts = products.Select(p =>
+-            {
+-                var lines = rows.Where(e => J.Str(e, "kind") == p.Key.Kind && J.Long(e, "product_id") == p.Key.Id).ToList();
+-                return new ProductTotal(p.Key.Kind, p.Key.Id, p.Name, lines.Count == 0 ? "" : J.Str(lines[0], "unit"),
+-                    lines.Sum(e => J.Dec(e, "quantity")), p.Total, p.ByPeriod);
+-            }).ToList();
++            lastProducts = products.Select(p => new ProductTotal(p.Key.Kind, p.Key.Id, p.Name, p.Unit, p.Quantity, p.Total,
++                labels.Select((l, i) => (l, i)).ToDictionary(x => x.l, x => (double)p.Values[x.i]))).ToList();
+             countKpi.Value = products.Count.ToString();
+-            countKpi.Note = (filter == "" ? "Dịch vụ + loại phòng" : ((Choice<string>)kind.SelectedItem!).Text) + ", gộp theo " + choice.Text.ToLowerInvariant();
+-
+-            // [SP-G5.3] Vẽ biểu đồ
+-            chart.SetData(labels,
+-                products.Take(5).Select((p, i) => new BarSeries(p.Name, SeriesPalette[i % SeriesPalette.Length], labels.Select(l => p.ByPeriod.GetValueOrDefault(l)).ToArray())).ToArray());
++            countKpi.Note = ((Choice<string>)kind.SelectedItem!).Text + ", gộp theo " + choice.Text.ToLowerInvariant();
+ 
+-            // [SP-G5.4] Đổ bảng
+-            ReportView.Fill(grid, rows.Select(e => new object?[]
+-            {
+-                J.Str(e, "label"), J.Str(e, "kind") == "DICH_VU" ? "Dịch vụ" : "Loại phòng", J.Str(e, "name"),
+-                J.Qty(J.Dec(e, "quantity")), J.Str(e, "unit"), J.Money(J.Dec(e, "amount"))
+-            }).Append(new object?[] { "Tổng cộng", "", $"{products.Count} sản phẩm", "", "", J.Money(rows.Sum(e => J.Dec(e, "amount"))) }));
++            // [SP-G5.3] [SP-G5.4] Biểu đồ + bảng xếp hạng
++            ranking.SetData(labels, products.Select(p => new RankItem($"{p.Key.Kind}:{p.Key.Id}", p.Name,
++                $"{(p.Key.Kind == "LOAI_PHONG" ? "Loại phòng" : "Dịch vụ")} · Đã bán {J.Qty(p.Quantity)} {p.Unit}".TrimEnd(),
++                p.Values, p.Total)).ToList());
+             r.ExportTitle = $"Doanh thu theo sản phẩm theo {choice.Text.ToLowerInvariant()}, {scope}";
+         };
+         return r;
+diff --git a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.Ranking.cs b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.Ranking.cs
+new file mode 100644
+index 0000000..cb19ccd
+--- /dev/null
++++ b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.Ranking.cs
+@@ -0,0 +1,127 @@
++using HotelAdmin.Controls;
++using HotelAdmin.Services;
++using HotelAdmin.Theme;
++
++namespace HotelAdmin.Pages;
++
++// Bố cục "xếp hạng" dùng chung cho 3 tab: Sản phẩm, HĐ theo nhân viên, HĐ theo khách hàng (07/12/2026).
++//  - Hàng bộ lọc có thêm ô "Hiển thị: Top 5 / Top 10 / Tất cả" (đổi là vẽ lại ngay, không gọi lại API).
++//  - Trái: biểu đồ cột top 5 theo kỳ, chú thích nằm dưới; bấm "Xem biểu đồ" ở một dòng để làm nổi đối tượng đó.
++//  - Phải: bảng PivotGrid (mỗi dòng một đối tượng, mỗi cột một kỳ, tiêu đề 2 tầng theo năm, dòng tổng cuối bảng),
++//    dưới bảng có ghi chú "Đang hiển thị …" và nút "Xem thêm · Top N+10".
++public sealed partial class ReportsPage
++{
++    /// <summary>Một đối tượng được xếp hạng: Values[i] = số tiền ở kỳ thứ i (cùng thứ tự với nhãn kỳ).</summary>
++    private sealed record RankItem(object Key, string Name, string Sub, decimal[] Values, decimal Total);
++
++    /// <summary>Phần biểu đồ + bảng xếp hạng của một tab; giữ dữ liệu lần tải gần nhất để vẽ lại khi đổi Top.</summary>
++    private sealed class Ranking
++    {
++        public required BarChart Chart { get; init; }
++        public required PivotGrid Grid { get; init; }
++        public required ComboBox Top { get; init; }
++        public required Label Note { get; init; }
++        public required FlatButton More { get; init; }
++        /// <summary>Danh từ của đối tượng: "sản phẩm", "nhân viên", "khách hàng".</summary>
++        public required string Noun { get; init; }
++
++        private IReadOnlyList<string> labels = [];
++        private List<RankItem> items = [];
++        private int extra;
++        private object? focus;
++
++        private int TopN => ((Choice<int>)Top.SelectedItem!).Value;
++
++        /// <summary>Đổ dữ liệu mới (sau khi bấm Xem): items đã sắp giảm dần theo tổng.</summary>
++        public void SetData(IReadOnlyList<string> periodLabels, List<RankItem> ranked)
++        {
++            labels = periodLabels;
++            items = ranked;
++            extra = 0;
++            focus = null;
++            Render();
++        }
++
++        public void ResetMore() { extra = 0; Render(); }
++
++        public void ShowMore() { extra += 10; Render(); }
++
++        public void ToggleFocus(object? key) { focus = Equals(focus, key) ? null : key; Render(); }
++
++        private void Render()
++        {
++            var n = TopN;
++            var count = n == 0 ? items.Count : Math.Min(items.Count, n + extra);
++            var shown = items.Take(count).ToList();
++
++            // [XH-1] Bảng: các dòng đang hiện + dòng "Tổng trong kỳ"
++            var lines = shown.Select((x, i) => new PivotGrid.Line($"{i + 1}. {x.Name}", x.Sub, x.Values, x.Total, x.Key)).ToList();
++            lines.Add(new PivotGrid.Line("Tổng trong kỳ", null,
++                Enumerable.Range(0, labels.Count).Select(j => shown.Sum(x => j < x.Values.Length ? x.Values[j] : 0)).ToArray(),
++                shown.Sum(x => x.Total), null, true));
++            Grid.FocusKey = focus;
++            Grid.SetData(n == 0 ? $"Tất cả {Noun}" : $"Top {count} {Noun}", labels, lines);
++            Note.Text = items.Count == 0 ? "Không có dữ liệu trong kỳ."
++                : $"Đang hiển thị {count}/{items.Count} {Noun}" + (n == 0 ? "" : $" dẫn đầu theo bộ lọc Top {n}");
++            More.Visible = n != 0 && count < items.Count;
++            More.Text = $"Xem thêm · Top {count + 10}";
++
++            // [XH-2] Biểu đồ: 5 đối tượng dẫn đầu (+ đối tượng đang chọn nếu nằm ngoài top 5).
++            // Màu theo thứ hạng trong toàn bộ kết quả; đang chọn một đối tượng thì các cột khác chuyển xám.
++            var series = items.Take(5).ToList();
++            if (focus is not null && series.All(x => !Equals(x.Key, focus)) && items.FirstOrDefault(x => Equals(x.Key, focus)) is { } f) series.Add(f);
++            Chart.SetData(labels.ToArray(), series.Select(x =>
++            {
++                var rank = items.IndexOf(x);
++                var color = focus is not null && !Equals(focus, x.Key) ? AppTheme.Border : SeriesPalette[rank % SeriesPalette.Length];
++                return new BarSeries(x.Name, color, x.Values.Select(v => (double)v).ToArray());
++            }).ToArray());
++        }
++    }
++
++    /// <summary>
++    /// Thêm ô "Hiển thị" vào hàng lọc, thẻ biểu đồ (trái) và thẻ bảng xếp hạng (phải) vào tab. noun: "sản phẩm" / "nhân viên"…
++    /// </summary>
++    private static Ranking AddRanking(ReportView r, string chartTitle, string gridTitle, string noun)
++    {
++        // [XH-G1] Ô "Hiển thị" (Top 5 / Top 10 / Tất cả), đặt trước nút Xem / Xuất Excel
++        var top = Inputs.Combo([new Choice<int>("Top 5", 5), new Choice<int>("Top 10", 10), new Choice<int>("Tất cả", 0)]);
++        top.Width = 110;
++        r.AddFilter(Inputs.Caption("Hiển thị", AppTheme.SmallBold, AppTheme.TextSoft));
++        r.AddFilter(top);
++        r.MoveActionsToEnd();
++
++        // [XH-G3] Biểu đồ bên trái
++        var chart = MoneyChart();
++        chart.LegendBottom = true;
++        chart.FadeCurrent = false;
++        r.Card(chartTitle, chart, 0, 0);
++
++        // [XH-G4] Bảng bên phải + chân bảng (ghi chú, nút Xem thêm)
++        var grid = new PivotGrid { Dock = DockStyle.Fill };
++        var note = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = AppTheme.Small, ForeColor = AppTheme.TextMuted, BackColor = Color.Transparent };
++        var more = new FlatButton { Text = "Xem thêm", Size = new Size(160, 32), Dock = DockStyle.Right, FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Visible = false };
++        var footer = new Panel { Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(0, 8, 0, 2), BackColor = Color.Transparent };
++        footer.Controls.Add(note);
++        footer.Controls.Add(more);
++        var host = new Panel { BackColor = Color.Transparent };
++        host.Controls.Add(grid);
++        host.Controls.Add(footer);
++        r.Card(gridTitle, host, 1, 0);
++        r.Grids.Add((gridTitle, grid));
++        r.SetColumnWidths(42, 58);
++
++        var ranking = new Ranking { Chart = chart, Grid = grid, Top = top, Note = note, More = more, Noun = noun };
++        top.SelectionChangeCommitted += (_, _) => ranking.ResetMore();
++        more.Click += (_, _) => ranking.ShowMore();
++        grid.FocusToggled += ranking.ToggleFocus;
++        return ranking;
++    }
++
++    /// <summary>Cột số tiền theo kỳ của một đối tượng từ các dòng (nhãn kỳ, số tiền) của API.</summary>
++    private static decimal[] ByLabel(IReadOnlyList<string> labels, IEnumerable<(string Label, decimal Amount)> rows)
++    {
++        var map = rows.GroupBy(x => x.Label).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
++        return labels.Select(l => map.GetValueOrDefault(l)).ToArray();
++    }
++}
+diff --git a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.Services.cs b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.Services.cs
+deleted file mode 100644
+index 5691015..0000000
+--- a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.Services.cs
++++ /dev/null
+@@ -1,54 +0,0 @@
+-using System.Globalization;
+-using System.Text;
+-using System.Text.RegularExpressions;
+-using System.Text.Json;
+-using HotelAdmin.Controls;
+-using HotelAdmin.Forms.Dialogs;
+-using HotelAdmin.Models;
+-using HotelAdmin.Services;
+-using HotelAdmin.Theme;
+-
+-namespace HotelAdmin.Pages;
+-
+-// Tab "Dịch vụ". API: v1/reports/services.
+-public sealed partial class ReportsPage
+-{
+-    // =====================================================================
+-    // Dịch vụ: trái = cột ngang top dịch vụ; phải = bảng chi tiết có dòng "Tổng cộng".
+-    private ReportView Services()
+-    {
+-        var r = new ReportView(2);
+-        // [DV-G1] Bộ lọc (kỳ / ngày / lựa chọn riêng của tab)
+-        var f = AddPeriodFilter(r, 0);
+-        // [DV-G2] Thẻ số (KPI) phía trên
+-        var amount = r.Kpi("Doanh thu dịch vụ", Glyph.Shop, true);
+-        var requests = r.Kpi("Lượt phục vụ", Glyph.Check);
+-        var top = r.Kpi("Dịch vụ dẫn đầu", Glyph.Chart);
+-        // [DV-G3] Biểu đồ
+-        var chart = new HBarChart { Dock = DockStyle.Fill, Format = v => AppTheme.Money((decimal)v) };
+-        r.Card("Top 10 dịch vụ theo doanh thu", chart, 0, 0);
+-        // [DV-G4] Bảng chi tiết
+-        var grid = r.Grid("Chi tiết dịch vụ đã phục vụ", 1, 0, ("Dịch vụ", 140, false), ("Lượt", 50, true), ("Số lượng", 60, true), ("Doanh thu", 90, true));
+-        // [DV-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 vẽ biểu đồ → G5.4 đổ bảng
+-        r.Loader = async () =>
+-        {
+-            if (!ValidRange(f)) return;
+-            // [DV-G5.1] Gọi API (API → lớp BLL → lớp DAL)
+-            var rows = J.Items(await Report(f, "services"));
+-            if (r.IsDisposed) return;
+-            // [DV-G5.2] Đổ số vào thẻ
+-            amount.Value = AppTheme.Money(rows.Sum(e => J.Dec(e, "amount")));
+-            amount.Note = f.DateScope;
+-            requests.Value = rows.Sum(e => J.Int(e, "requests")).ToString("#,0");
+-            top.Value = rows.Count == 0 ? "—" : J.Str(rows[0], "name");
+-            top.Note = rows.Count == 0 ? "" : AppTheme.Money(J.Dec(rows[0], "amount"));
+-            // [DV-G5.3] Vẽ biểu đồ
+-            chart.SetData(rows.Take(10).Select(e => (J.Str(e, "name"), (double)J.Dec(e, "amount"))));
+-            // [DV-G5.4] Đổ bảng
+-            ReportView.Fill(grid, rows.Select(e => new object?[] { J.Str(e, "name"), J.Int(e, "requests"), J.Qty(J.Dec(e, "quantity")), J.Money(J.Dec(e, "amount")) })
+-                .Append(new object?[] { "Tổng cộng", rows.Sum(e => J.Int(e, "requests")), "", J.Money(rows.Sum(e => J.Dec(e, "amount"))) }));
+-            r.ExportTitle = "Dịch vụ đã phục vụ, " + f.DateScope;
+-        };
+-        return r;
+-    }
+-}
+diff --git a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.cs b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.cs
+index 8ca2082..6aeeebd 100644
+--- a/HotelAdmin.WinForms/Pages/Reports/ReportsPage.cs
++++ b/HotelAdmin.WinForms/Pages/Reports/ReportsPage.cs
+@@ -11,7 +11,8 @@ using HotelAdmin.Theme;
+ namespace HotelAdmin.Pages;
+ 
+ /// <summary>
+-/// Module Báo cáo (mục 18): doanh thu, đặt phòng & công suất, dịch vụ, khách hàng, nhập–xuất–tồn, vận hành trong ngày.
++/// Module Báo cáo (mục 18): doanh thu, hóa đơn theo kỳ / nhân viên / khách hàng, sản phẩm, đặt phòng & công suất, khách hàng,
++/// nhập–xuất–tồn, vận hành trong ngày.
+ /// 26/11 (cách A): MỌI tab có hàng bộ lọc riêng "Xem · Từ năm/đến năm (hoặc Từ ngày/đến ngày) · Xem · Xuất Excel";
+ /// bỏ ô Từ/đến ngày trên thanh công cụ. Báo cáo theo ngày cho phép xem nhiều năm (API không còn giới hạn 366 ngày).
+ /// "Xuất Excel" lưu các bảng của tab đang mở ra file .xlsx có định dạng (hoặc CSV).
+@@ -33,9 +34,9 @@ public sealed partial class ReportsPage : ModulePage
+         AddTab("Doanh thu", Revenue());                    // ReportsPage.Revenue.cs
+         AddTab("HĐ theo thời gian", InvoicesByPeriod());   // ReportsPage.InvoicesByPeriod.cs
+         AddTab("HĐ theo nhân viên", InvoicesByStaff());    // ReportsPage.InvoicesByStaff.cs
+-        AddTab("Sản phẩm theo năm", ProductsByYear());     // ReportsPage.ProductsByYear.cs
++        AddTab("HĐ theo khách hàng", InvoicesByCustomer()); // ReportsPage.InvoicesByCustomer.cs (07/12/2026)
++        AddTab("Sản phẩm", ProductsByYear());              // ReportsPage.ProductsByYear.cs (đã gộp tab "Dịch vụ" – 07/12/2026)
+         AddTab("Đặt phòng & công suất", Bookings());       // ReportsPage.Bookings.cs
+-        AddTab("Dịch vụ", Services());                     // ReportsPage.Services.cs
+         AddTab("Khách hàng", Customers());                 // ReportsPage.Customers.cs
+         AddTab("Nhập – xuất – tồn", Inventory());          // ReportsPage.Inventory.cs
+         AddTab("Vận hành hôm nay", Operations());          // ReportsPage.Operations.cs
+diff --git a/HotelAdmin.WinForms/Services/ReportPrinter.cs b/HotelAdmin.WinForms/Services/ReportPrinter.cs
+new file mode 100644
+index 0000000..f4ce196
+--- /dev/null
++++ b/HotelAdmin.WinForms/Services/ReportPrinter.cs
+@@ -0,0 +1,162 @@
++using System.Drawing.Printing;
++using HotelAdmin.Forms.Dialogs;
++
++namespace HotelAdmin.Services;
++
++/// <summary>
++/// Một tài liệu cần in (07/12/2026): hóa đơn phòng, hóa đơn dịch vụ, bảng số liệu của tab Báo cáo.
++/// Columns: (tiêu đề, tỉ lệ bề rộng, căn phải). Totals: các dòng tổng dưới bảng (Strong = in đậm, có kẻ trên).
++/// </summary>
++public sealed record PrintDoc(
++    string Title,
++    string? Code,
++    (string Label, string? Value)[] Info,
++    (string Header, float Weight, bool Right)[] Columns,
++    List<string[]> Lines,
++    (string Label, string Value, bool Strong)[] Totals,
++    bool Signatures = true,
++    bool Landscape = false,
++    string? Note = null);
++
++/// <summary>
++/// In ấn bằng PrintDocument + PrintPreviewDialog có sẵn của WinForms (không cần Crystal Report / RDLC):
++/// xem trước → In (chọn máy in, hoặc "Microsoft Print to PDF" để lưu PDF). Tự sang trang khi bảng dài,
++/// lặp lại tiêu đề cột ở mỗi trang, đánh số trang ở chân trang.
++/// </summary>
++public static class ReportPrinter
++{
++    private static readonly Font HotelFont = new("Segoe UI Semibold", 15f);
++    private static readonly Font TitleFont = new("Segoe UI Semibold", 13f);
++    private static readonly Font BodyFont = new("Segoe UI", 9.5f);
++    private static readonly Font BoldFont = new("Segoe UI", 9.5f, FontStyle.Bold);
++    private static readonly Font SmallFont = new("Segoe UI", 8f);
++    private static readonly Color HeadBack = ColorTranslator.FromHtml("#1E3A8A");
++    private static readonly Color LineColor = ColorTranslator.FromHtml("#D3D1C7");
++    private static readonly Color Muted = ColorTranslator.FromHtml("#5F5E5A");
++
++    public static void Preview(IWin32Window? owner, PrintDoc doc)
++    {
++        var hotel = AppConfig.Load().HotelName;
++        using var print = new PrintDocument { DocumentName = doc.Title + (doc.Code is null ? "" : " " + doc.Code) };
++        print.DefaultPageSettings.Landscape = doc.Landscape;
++        print.DefaultPageSettings.Margins = new Margins(50, 50, 50, 50);
++        var next = 0;          // dòng bảng sẽ in tiếp
++        var page = 0;
++        print.BeginPrint += (_, _) => { next = 0; page = 0; };
++        print.PrintPage += (_, e) =>
++        {
++            page++;
++            var g = e.Graphics!;
++            var area = e.MarginBounds;
++            var y = (float)area.Top;
++            var sf = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
++
++            // [IN-1] Đầu trang (chỉ trang 1): tên khách sạn, tiêu đề, mã chứng từ, thông tin 2 cột
++            if (page == 1)
++            {
++                g.DrawString(hotel, HotelFont, Brushes.Black, area.Left, y);
++                g.DrawString("In lúc " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"), SmallFont, new SolidBrush(Muted),
++                    new RectangleF(area.Left, y + 6, area.Width, 16), new StringFormat { Alignment = StringAlignment.Far });
++                y += 30;
++                using (var pen = new Pen(HeadBack, 2)) g.DrawLine(pen, area.Left, y, area.Right, y);
++                y += 10;
++                var title = doc.Title.ToUpperInvariant();
++                var tw = g.MeasureString(title, TitleFont).Width;
++                g.DrawString(title, TitleFont, Brushes.Black, area.Left + (area.Width - tw) / 2, y);
++                y += 26;
++                if (doc.Code is not null)
++                {
++                    var code = "Số: " + doc.Code;
++                    g.DrawString(code, BodyFont, new SolidBrush(Muted), area.Left + (area.Width - g.MeasureString(code, BodyFont).Width) / 2, y);
++                    y += 22;
++                }
++                y += 6;
++                var info = doc.Info.Where(i => !string.IsNullOrWhiteSpace(i.Value)).ToList();
++                var colW = area.Width / 2f;
++                for (var i = 0; i < info.Count; i++)
++                {
++                    var x = area.Left + (i % 2) * colW;
++                    g.DrawString(info[i].Label + ":", BoldFont, Brushes.Black, x, y);
++                    var lw = g.MeasureString(info[i].Label + ": ", BoldFont).Width;
++                    g.DrawString(info[i].Value, BodyFont, Brushes.Black, new RectangleF(x + lw, y, colW - lw - 8, 18), sf);
++                    if (i % 2 == 1 || i == info.Count - 1) y += 20;
++                }
++                y += 10;
++            }
++
++            // [IN-2] Bảng: hàng tiêu đề (lặp lại mỗi trang) + các dòng, sang trang khi hết chỗ
++            var weights = doc.Columns.Sum(c => c.Weight);
++            var xs = new List<float> { area.Left };
++            foreach (var c in doc.Columns) xs.Add(xs[^1] + area.Width * c.Weight / weights);
++            const float rowH = 22f;
++            void Cell(string text, int col, float top, Font font, Brush brush)
++            {
++                var rect = new RectangleF(xs[col] + 4, top + 3, xs[col + 1] - xs[col] - 8, rowH - 4);
++                g.DrawString(text, font, brush, rect, new StringFormat(sf) { Alignment = doc.Columns[col].Right ? StringAlignment.Far : StringAlignment.Near });
++            }
++            if (page == 1 || next < doc.Lines.Count)
++            {
++                using (var head = new SolidBrush(HeadBack)) g.FillRectangle(head, area.Left, y, area.Width, rowH);
++                for (var c = 0; c < doc.Columns.Length; c++) Cell(doc.Columns[c].Header, c, y, BoldFont, Brushes.White);
++                y += rowH;
++            }
++            using var line = new Pen(LineColor);
++            var footerSpace = 30f;
++            while (next < doc.Lines.Count && y + rowH <= area.Bottom - footerSpace)
++            {
++                var row = doc.Lines[next];
++                var strong = row.Length > 0 && (row[0].StartsWith("Tổng", StringComparison.OrdinalIgnoreCase));
++                for (var c = 0; c < doc.Columns.Length && c < row.Length; c++) Cell(row[c], c, y, strong ? BoldFont : BodyFont, Brushes.Black);
++                y += rowH;
++                g.DrawLine(line, area.Left, y, area.Right, y);
++                next++;
++            }
++            if (doc.Lines.Count == 0) { g.DrawString("(Không có dòng nào)", BodyFont, new SolidBrush(Muted), area.Left + 4, y + 3); y += rowH; }
++
++            // [IN-3] Phần cuối (trang cuối): các dòng tổng, ghi chú, chữ ký
++            var needEnd = doc.Totals.Length * 22 + (doc.Note is null ? 0 : 36) + (doc.Signatures ? 100 : 0) + 20;
++            if (next >= doc.Lines.Count && y + needEnd <= area.Bottom - footerSpace)
++            {
++                y += 10;
++                var tx = area.Left + area.Width * 0.5f;
++                foreach (var (label, value, strong) in doc.Totals)
++                {
++                    if (strong) g.DrawLine(Pens.Black, tx, y, area.Right, y);
++                    var font = strong ? BoldFont : BodyFont;
++                    g.DrawString(label, font, Brushes.Black, tx, y + 2);
++                    g.DrawString(value, font, Brushes.Black, new RectangleF(tx, y + 2, area.Right - tx, 20), new StringFormat { Alignment = StringAlignment.Far });
++                    y += 22;
++                }
++                if (doc.Note is not null)
++                {
++                    y += 8;
++                    g.DrawString(doc.Note, SmallFont, new SolidBrush(Muted), new RectangleF(area.Left, y, area.Width, 34));
++                    y += 34;
++                }
++                if (doc.Signatures)
++                {
++                    y += 24;
++                    var half = area.Width / 2f;
++                    var center = new StringFormat { Alignment = StringAlignment.Center };
++                    g.DrawString("Khách hàng", BoldFont, Brushes.Black, new RectangleF(area.Left, y, half, 20), center);
++                    g.DrawString("Nhân viên lập", BoldFont, Brushes.Black, new RectangleF(area.Left + half, y, half, 20), center);
++                    g.DrawString("(Ký, ghi rõ họ tên)", SmallFont, new SolidBrush(Muted), new RectangleF(area.Left, y + 18, half, 16), center);
++                    g.DrawString("(Ký, ghi rõ họ tên)", SmallFont, new SolidBrush(Muted), new RectangleF(area.Left + half, y + 18, half, 16), center);
++                }
++                e.HasMorePages = false;
++            }
++            else e.HasMorePages = true;
++
++            // Chân trang: số trang
++            g.DrawString($"Trang {page}", SmallFont, new SolidBrush(Muted), new RectangleF(area.Left, area.Bottom - 16, area.Width, 16), new StringFormat { Alignment = StringAlignment.Far });
++        };
++
++        using var preview = new PrintPreviewDialog
++        {
++            Document = print, Width = 1000, Height = 800, StartPosition = FormStartPosition.CenterParent,
++            Text = "Xem trước khi in – " + doc.Title, UseAntiAlias = true
++        };
++        try { preview.ShowDialog(owner); }
++        catch (InvalidPrinterException ex) { Ui.Error(owner, "Máy chưa cài máy in nào (kể cả Microsoft Print to PDF): " + ex.Message); }
++    }
++}
+diff --git a/HotelAdmin.WinForms/Services/SimpleXlsx.Read.cs b/HotelAdmin.WinForms/Services/SimpleXlsx.Read.cs
+new file mode 100644
+index 0000000..7705acc
+--- /dev/null
++++ b/HotelAdmin.WinForms/Services/SimpleXlsx.Read.cs
+@@ -0,0 +1,113 @@
++using System.Globalization;
++using System.IO.Compression;
++using System.Xml.Linq;
++
++namespace HotelAdmin.Services;
++
++/// <summary>
++/// ĐỌC file Excel .xlsx (07/12/2026) – cũng chỉ dùng ZipArchive + XML có sẵn của .NET, không cần gói NuGet.
++/// Đọc sheet đầu tiên: chuỗi dùng chung (sharedStrings), chuỗi tại ô (inlineStr), số, TRUE/FALSE.
++/// Trả về danh sách dòng, mỗi dòng là mảng chữ theo cột A, B, C… (ô trống = ""). Dòng trống hoàn toàn bị bỏ.
++/// Số được trả về theo dạng invariant ("1500000", "2.5") để nơi gọi tự đổi kiểu.
++/// </summary>
++public static class XlsxReader
++{
++    private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
++    private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
++    private static readonly XNamespace PkgRel = "http://schemas.openxmlformats.org/package/2006/relationships";
++
++    public static List<string[]> ReadFirstSheet(string path)
++    {
++        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
++        return ReadFirstSheet(stream);
++    }
++
++    public static List<string[]> ReadFirstSheet(Stream stream)
++    {
++        using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
++        var shared = new List<string>();
++        if (zip.GetEntry("xl/sharedStrings.xml") is { } sst)
++            foreach (var si in Load(sst).Root!.Elements(Main + "si"))
++                shared.Add(string.Concat(si.Descendants(Main + "t").Select(t => t.Value)));
++
++        var sheet = zip.GetEntry(FirstSheetPath(zip)) ?? zip.GetEntry("xl/worksheets/sheet1.xml")
++            ?? throw new InvalidDataException("File Excel không có sheet nào.");
++        var result = new List<string[]>();
++        foreach (var row in Load(sheet).Descendants(Main + "row"))
++        {
++            var cells = new SortedDictionary<int, string>();
++            var next = 0;
++            foreach (var c in row.Elements(Main + "c"))
++            {
++                var col = c.Attribute("r") is { } r ? ColumnIndex(r.Value) : next;
++                next = col + 1;
++                cells[col] = CellText(c, shared);
++            }
++            if (cells.Count == 0 || cells.Values.All(string.IsNullOrWhiteSpace)) continue;
++            var arr = new string[cells.Keys.Max() + 1];
++            for (var i = 0; i < arr.Length; i++) arr[i] = cells.TryGetValue(i, out var v) ? v.Trim() : "";
++            result.Add(arr);
++        }
++        return result;
++    }
++
++    private static XDocument Load(ZipArchiveEntry entry)
++    {
++        using var s = entry.Open();
++        return XDocument.Load(s);
++    }
++
++    /// <summary>Đường dẫn sheet đầu tiên theo workbook.xml + workbook.xml.rels (file do Excel / Google Sheets / LibreOffice lưu).</summary>
++    private static string FirstSheetPath(ZipArchive zip)
++    {
++        try
++        {
++            if (zip.GetEntry("xl/workbook.xml") is not { } wb || zip.GetEntry("xl/_rels/workbook.xml.rels") is not { } rels) return "";
++            var id = Load(wb).Descendants(Main + "sheet").FirstOrDefault()?.Attribute(Rel + "id")?.Value;
++            var target = Load(rels).Descendants(PkgRel + "Relationship").FirstOrDefault(x => x.Attribute("Id")?.Value == id)?.Attribute("Target")?.Value;
++            if (target is null) return "";
++            return target.StartsWith('/') ? target.TrimStart('/') : "xl/" + target;
++        }
++        catch (System.Xml.XmlException) { return ""; }
++    }
++
++    private static string CellText(XElement c, List<string> shared)
++    {
++        var type = c.Attribute("t")?.Value;
++        var v = c.Element(Main + "v")?.Value;
++        return type switch
++        {
++            "s" when int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) && i >= 0 && i < shared.Count => shared[i],
++            "inlineStr" => string.Concat(c.Descendants(Main + "t").Select(t => t.Value)),
++            "b" => v == "1" ? "TRUE" : "FALSE",
++            _ => v ?? ""
++        };
++    }
++
++    /// <summary>"B12" → 1 (cột A = 0).</summary>
++    private static int ColumnIndex(string reference)
++    {
++        var n = 0;
++        foreach (var ch in reference)
++        {
++            if (!char.IsLetter(ch)) break;
++            n = n * 26 + (char.ToUpperInvariant(ch) - 'A' + 1);
++        }
++        return Math.Max(0, n - 1);
++    }
++
++    /// <summary>Đổi chữ trong ô thành số: nhận "1500000", "1.500.000", "1,500,000", "2,5", "2.5".</summary>
++    public static bool TryNumber(string? text, out decimal value)
++    {
++        value = 0;
++        var t = (text ?? "").Replace("đ", "").Replace("VND", "", StringComparison.OrdinalIgnoreCase).Replace(" ", "").Trim();
++        if (t.Length == 0) return false;
++        if (decimal.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && !LooksGrouped(t, '.')) return true;
++        // Kiểu Việt Nam: dấu chấm phân cách nghìn, dấu phẩy thập phân.
++        if (decimal.TryParse(t, NumberStyles.Number, CultureInfo.GetCultureInfo("vi-VN"), out value)) return true;
++        return decimal.TryParse(t, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
++    }
++
++    /// <summary>"1.500.000" (từ 2 dấu chấm trở lên) là số có phân cách nghìn; "2.5" / "0.125" (ô số của Excel) là số thập phân.</summary>
++    private static bool LooksGrouped(string t, char sep) => t.Count(ch => ch == sep) > 1;
++}
+diff --git a/HotelAdmin.WinForms/Services/SimpleXlsx.cs b/HotelAdmin.WinForms/Services/SimpleXlsx.cs
+index c99ca6d..79a4a4d 100644
+--- a/HotelAdmin.WinForms/Services/SimpleXlsx.cs
++++ b/HotelAdmin.WinForms/Services/SimpleXlsx.cs
+@@ -45,6 +45,22 @@ public sealed class SimpleXlsx
+             if (freeze && FreezeRow == 0) FreezeRow = Rows.Count;
+             return this;
+         }
++        /// <summary>Hàng tiêu đề tầng trên (vd "Năm 2026" gộp qua các cột Q1..Q4): mỗi phần tử = (chữ, số cột gộp).</summary>
++        public Sheet Bands(IEnumerable<(string Text, int Span)> bands)
++        {
++            var cells = new List<Cell>();
++            var col = 1;
++            foreach (var (text, span) in bands)
++            {
++                cells.Add(Cell.Of(text));
++                for (var k = 1; k < span; k++) cells.Add(Cell.Of(""));
++                if (span > 1) Merges.Add((Rows.Count + 1, col, col + span - 1));
++                col += Math.Max(1, span);
++            }
++            Rows.Add((StHeader, cells.ToArray(), 20));
++            return this;
++        }
++
+         /// <summary>Dòng dữ liệu; total = dòng tổng (in đậm, nền nhạt).</summary>
+         public Sheet Row(IEnumerable<Cell> cells, bool total = false, bool striped = false)
+         {
+diff --git a/Quanlychuoikhachsan/Api/Controllers/InvoiceStatsController.cs b/Quanlychuoikhachsan/Api/Controllers/InvoiceStatsController.cs
+index 9f17175..723a12a 100644
+--- a/Quanlychuoikhachsan/Api/Controllers/InvoiceStatsController.cs
++++ b/Quanlychuoikhachsan/Api/Controllers/InvoiceStatsController.cs
+@@ -29,6 +29,12 @@ public sealed class InvoiceStatsController(IInvoiceStatsService stats) : Control
+         DateOnly? fromDate = null, DateOnly? toDate = null, bool includeCurrent = true, bool sameSpan = false, CancellationToken ct = default)
+         => Ok(await stats.ByStaffAsync(fromYear, toYear, groupBy, ct, months, Options(fromDate, toDate, includeCurrent, sameSpan)));
+ 
++    /// <summary>[KH-API] 2b. Tổng tiền hóa đơn theo khách hàng (khách của booking).</summary>
++    [HttpGet("customers")]
++    public async Task<IActionResult> Customers(int fromYear, int toYear, string groupBy = "quarter", int months = 0,
++        DateOnly? fromDate = null, DateOnly? toDate = null, bool includeCurrent = true, bool sameSpan = false, CancellationToken ct = default)
++        => Ok(await stats.ByCustomerAsync(fromYear, toYear, groupBy, ct, months, Options(fromDate, toDate, includeCurrent, sameSpan)));
++
+     /// <summary>[SP-API] 3. Doanh thu theo sản phẩm (dịch vụ, loại phòng).</summary>
+     [HttpGet("products")]
+     public async Task<IActionResult> Products(int fromYear, int toYear, string groupBy = "year", int months = 0,
+diff --git a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/IInvoiceStatsService.cs b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/IInvoiceStatsService.cs
+index ece1ec6..9dd38d8 100644
+--- a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/IInvoiceStatsService.cs
++++ b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/IInvoiceStatsService.cs
+@@ -4,6 +4,7 @@ namespace Quanlychuoikhachsan.Application.Reports;
+ /// Thống kê hóa đơn (tab thống kê trong màn Báo cáo của App):
+ ///  1. Tổng tiền hóa đơn theo tháng / quý / năm / các năm  → ByPeriodAsync
+ ///  2. Tổng tiền hóa đơn theo nhân viên lập                 → ByStaffAsync
++///  2b. Tổng tiền hóa đơn theo khách hàng                   → ByCustomerAsync
+ ///  3. Doanh thu theo sản phẩm (dịch vụ + loại phòng)       → ByProductAsync
+ ///  4. Doanh thu – chi theo kỳ                              → RevenueAsync
+ /// Cả 4 dùng chung bộ chọn kỳ (xem <see cref="ReportPeriods.Resolve"/>).
+@@ -15,6 +16,8 @@ public interface IInvoiceStatsService
+ 
+     Task<StaffStats> ByStaffAsync(int fromYear, int toYear, string groupBy, CancellationToken ct, int months = 0, PeriodOptions? options = null);
+ 
++    Task<CustomerStats> ByCustomerAsync(int fromYear, int toYear, string groupBy, CancellationToken ct, int months = 0, PeriodOptions? options = null);
++
+     Task<ProductStats> ByProductAsync(int fromYear, int toYear, CancellationToken ct, string groupBy = "year", int months = 0, PeriodOptions? options = null);
+ 
+     Task<RevenueStats> RevenueAsync(int fromYear, int toYear, string groupBy, CancellationToken ct, int months = 0, PeriodOptions? options = null);
+diff --git a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsDtos.cs b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsDtos.cs
+index ef45654..3ce102b 100644
+--- a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsDtos.cs
++++ b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsDtos.cs
+@@ -41,6 +41,25 @@ public sealed record StaffStats(
+     IReadOnlyList<string> Periods, IReadOnlyList<StaffTotalRow> Staff, IReadOnlyList<StaffPeriodRow> Rows,
+     int Months = 0);
+ 
++// ---- 2b. Tổng tiền hóa đơn theo khách hàng (GET invoice-stats/customers) ----
++
++/// <summary>Một khách hàng trong một kỳ.</summary>
++public sealed record CustomerPeriodRow(
++    long CustomerId, string CustomerCode, string CustomerName,
++    string Period, string Label,
++    int InvoiceCount, decimal RoomTotal, decimal ServiceTotal, decimal Total);
++
++/// <summary>Tổng cả khoảng thời gian của một khách hàng.</summary>
++public sealed record CustomerTotalRow(
++    long CustomerId, string CustomerCode, string CustomerName,
++    int InvoiceCount, decimal Total, decimal RoomTotal, decimal ServiceTotal);
++
++/// <summary>Kết quả thống kê theo khách hàng.</summary>
++public sealed record CustomerStats(
++    string GroupBy, int FromYear, int ToYear,
++    IReadOnlyList<string> Periods, IReadOnlyList<CustomerTotalRow> Customers, IReadOnlyList<CustomerPeriodRow> Rows,
++    int Months = 0);
++
+ // ---- 3. Doanh thu theo sản phẩm (GET invoice-stats/products) ----
+ 
+ /// <summary>Một sản phẩm (dịch vụ hoặc loại phòng) trong một kỳ. Kind = "DICH_VU" hoặc "LOAI_PHONG".</summary>
+diff --git a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByCustomer.cs b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByCustomer.cs
+new file mode 100644
+index 0000000..0e66490
+--- /dev/null
++++ b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByCustomer.cs
+@@ -0,0 +1,58 @@
++using Quanlychuoikhachsan.Application.Common;
++
++namespace Quanlychuoikhachsan.Application.Reports;
++
++public sealed partial class InvoiceStatsService
++{
++    /// <summary>
++    /// [KH] Tổng tiền hóa đơn theo khách hàng (khách của booking), theo tháng / quý / năm.
++    /// Cùng khuôn 5 bước với [NV] ByStaffAsync; chỉ hiện khách có hóa đơn đã lập trong kỳ.
++    /// </summary>
++    public async Task<CustomerStats> ByCustomerAsync(int fromYear, int toYear, string groupBy, CancellationToken ct, int months = 0, PeriodOptions? options = null)
++    {
++        // [KH-B1] Kỳ thống kê (mặc định gộp theo quý)
++        var scope = ReportPeriods.Resolve(fromYear, toYear, groupBy, months, options, "quarter", "month", "year");
++
++        // [KH-B2] Đọc dữ liệu (DAL): hóa đơn phòng + dịch vụ kèm khách hàng, đổi sang giờ Việt Nam, chỉ giữ ngày thuộc kỳ
++        var invoices = (await data.LoadInvoicesWithCustomerAsync(scope.Start, scope.End, ct))
++            .Select(x => (Local: HotelTime.Local(x.NgayLap), x.TongTien, x.KhachHangId, x.IsRoom))
++            .Where(x => scope.Keep(x.Local))
++            .ToList();
++        var names = await data.LoadCustomerNamesAsync(invoices.Select(x => x.KhachHangId).Distinct().ToList(), ct);
++        (string Code, string Name) Who(long id)
++            => names.TryGetValue(id, out var c) ? (c.Code, c.Name) : ("—", "Khách #" + id);
++
++        // [KH-B3] Nhóm theo (khách hàng, kỳ)
++        var labels = scope.Periods.ToDictionary(x => x.Key, x => x.Label);
++        var order = scope.Periods.Select((p, i) => (p.Key, i)).ToDictionary(x => x.Key, x => x.i);
++        var groups = invoices
++            .GroupBy(x => (x.KhachHangId, Period: ReportPeriods.Key(x.Local, scope.GroupBy)))
++            .Where(g => labels.ContainsKey(g.Key.Period));
++
++        // [KH-B4] Tính: mỗi dòng (tiền phòng, dịch vụ, tổng); cộng dồn cả khoảng cho từng khách
++        var rows = groups
++            .Select(g =>
++            {
++                var (code, name) = Who(g.Key.KhachHangId);
++                var room = g.Where(x => x.IsRoom).Sum(x => x.TongTien);
++                var service = g.Where(x => !x.IsRoom).Sum(x => x.TongTien);
++                return new CustomerPeriodRow(g.Key.KhachHangId, code, name, g.Key.Period, labels[g.Key.Period],
++                    g.Count(), room, service, room + service);
++            })
++            .OrderBy(x => order[x.Period])
++            .ThenByDescending(x => x.Total)
++            .ToList();
++        var totals = rows
++            .GroupBy(x => x.CustomerId)
++            .Select(g => new CustomerTotalRow(
++                g.Key, g.First().CustomerCode, g.First().CustomerName,
++                g.Sum(x => x.InvoiceCount), g.Sum(x => x.Total),
++                g.Sum(x => x.RoomTotal), g.Sum(x => x.ServiceTotal)))
++            .OrderByDescending(x => x.Total)
++            .ToList();
++
++        // [KH-B5] Trả kết quả
++        var periodLabels = scope.Periods.Select(x => x.Label).ToList();
++        return new CustomerStats(scope.GroupBy, scope.FromYear, scope.ToYear, periodLabels, totals, rows, scope.Months);
++    }
++}
+diff --git a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.cs b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.cs
+index a2c1a8d..1a9851f 100644
+--- a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.cs
++++ b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.cs
+@@ -9,6 +9,7 @@ namespace Quanlychuoikhachsan.Application.Reports;
+ ///  - InvoiceStatsService.cs          : phần dùng chung (file này)
+ ///  - InvoiceStatsService.ByPeriod.cs : [HD] hóa đơn theo thời gian
+ ///  - InvoiceStatsService.ByStaff.cs  : [NV] hóa đơn theo nhân viên
++///  - InvoiceStatsService.ByCustomer.cs: [KH] hóa đơn theo khách hàng
+ ///  - InvoiceStatsService.ByProduct.cs: [SP] doanh thu theo sản phẩm
+ ///  - InvoiceStatsService.Revenue.cs  : [DT] doanh thu – chi
+ /// Mọi hàm viết theo KHUÔN 5 BƯỚC: B1 kỳ → B2 đọc dữ liệu (DAL) → B3 nhóm theo kỳ → B4 tính → B5 trả kết quả.
+diff --git a/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/InvoiceStatsRepository.cs b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/InvoiceStatsRepository.cs
+index 2ed389d..6058845 100644
+--- a/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/InvoiceStatsRepository.cs
++++ b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/InvoiceStatsRepository.cs
+@@ -42,6 +42,31 @@ public sealed class InvoiceStatsRepository(HotelDbContext db)
+             .Select(x => new { x.Id, x.MaNhanVien, x.HoTen })
+             .ToDictionaryAsync(x => x.Id, x => new StaffNameRow(x.MaNhanVien, x.HoTen), ct);
+ 
++    /// <summary>[KH-B2] Hóa đơn phòng + dịch vụ đã lập (bỏ nháp, đã hủy) trong khoảng, kèm khách hàng của booking.</summary>
++    public async Task<List<CustomerInvoiceRow>> LoadInvoicesWithCustomerAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rooms = await db.HoaDonPhongs.AsNoTracking()
++            .Where(x => x.TrangThai != ReportStatus.InvoiceDraft && x.TrangThai != ReportStatus.InvoiceCancelled)
++            .Where(x => x.NgayLap >= start && x.NgayLap < end)
++            .Join(db.DatPhongs.AsNoTracking(), h => h.DatPhongId, d => d.Id, (h, d) => new { h.NgayLap, h.TongTien, d.KhachHangId })
++            .ToListAsync(ct);
++        var services = await db.Set<HoaDonDichVu>().AsNoTracking()
++            .Where(x => x.TrangThai != ReportStatus.InvoiceDraft && x.TrangThai != ReportStatus.InvoiceCancelled)
++            .Where(x => x.NgayLap >= start && x.NgayLap < end)
++            .Join(db.DatPhongs.AsNoTracking(), h => h.DatPhongId, d => d.Id, (h, d) => new { h.NgayLap, h.TongTien, d.KhachHangId })
++            .ToListAsync(ct);
++        return rooms.Select(x => new CustomerInvoiceRow(x.NgayLap, x.TongTien, x.KhachHangId, true))
++            .Concat(services.Select(x => new CustomerInvoiceRow(x.NgayLap, x.TongTien, x.KhachHangId, false)))
++            .ToList();
++    }
++
++    /// <summary>[KH-B2] Mã + họ tên các khách hàng cần hiển thị.</summary>
++    public async Task<Dictionary<long, CustomerNameRow>> LoadCustomerNamesAsync(IReadOnlyCollection<long> ids, CancellationToken ct)
++        => await db.KhachHangs.AsNoTracking()
++            .Where(x => ids.Contains(x.Id))
++            .Select(x => new { x.Id, x.MaKhachHang, x.HoTen })
++            .ToDictionaryAsync(x => x.Id, x => new CustomerNameRow(x.MaKhachHang, x.HoTen), ct);
++
+     /// <summary>[HD-B2] Tiền phòng (dòng TIEN_PHONG) cộng theo (tên loại phòng, ngày lập hóa đơn).</summary>
+     public async Task<List<RoomTypeAmountRow>> LoadRoomChargeByTypeAsync(DateTime start, DateTime end, CancellationToken ct)
+     {
+diff --git a/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/ReportRows.cs b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/ReportRows.cs
+index a87c9ca..33ad3f1 100644
+--- a/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/ReportRows.cs
++++ b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/ReportRows.cs
+@@ -27,6 +27,12 @@ public sealed record ClosedBookingRow(long Id, string TrangThai, DateTime DuKien
+ /// <summary>Phiếu cọc đã thanh toán của một booking.</summary>
+ public sealed record DepositRow(long Id, long DatPhongId, decimal SoTien);
+ 
++/// <summary>[KH-B2] Một hóa đơn (phòng hoặc dịch vụ) đã lập kèm khách hàng của booking.</summary>
++public sealed record CustomerInvoiceRow(DateTime NgayLap, decimal TongTien, long KhachHangId, bool IsRoom);
++
++/// <summary>Mã + họ tên khách hàng.</summary>
++public sealed record CustomerNameRow(string Code, string Name);
++
+ /// <summary>Mã + họ tên nhân viên.</summary>
+ public sealed record StaffNameRow(string Code, string Name);
+ 
+diff --git a/docs/API_ENDPOINTS.md b/docs/API_ENDPOINTS.md
+index fd93702..c5cb2f7 100644
+--- a/docs/API_ENDPOINTS.md
++++ b/docs/API_ENDPOINTS.md
+@@ -262,6 +262,7 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t
+ 
+ | Method | Endpoint | Quyền truy cập |
+ |---|---|---|
++| GET | `/v1/reports/invoice-stats/customers` | REPORT_READ |
+ | GET | `/v1/reports/invoice-stats/periods` | REPORT_READ |
+ | GET | `/v1/reports/invoice-stats/products` | REPORT_READ |
+ | GET | `/v1/reports/invoice-stats/revenue` | REPORT_READ |
+diff --git a/docs/BAN_DO_CODE_BAO_CAO.md b/docs/BAN_DO_CODE_BAO_CAO.md
+index 3ff9469..a487532 100644
+--- a/docs/BAN_DO_CODE_BAO_CAO.md
++++ b/docs/BAN_DO_CODE_BAO_CAO.md
+@@ -92,10 +92,11 @@ Mỗi hàm DAL có ghi chú cho biết báo cáo nào dùng, ví dụ `/// <summ
+ | `Pages/Reports/ReportsPage.PeriodFilter.cs` | Bộ lọc kỳ | Hàng "Xem · Từ năm · đến năm · Gộp theo", nút Xem / Xuất Excel | — |
+ | `Pages/Reports/ReportsPage.Revenue.cs` | Tab doanh thu | "Doanh thu" | `invoice-stats/revenue` |
+ | `Pages/Reports/ReportsPage.InvoicesByPeriod.cs` | Tab hóa đơn theo thời gian | "HĐ theo thời gian" | `invoice-stats/periods` |
+-| `Pages/Reports/ReportsPage.InvoicesByStaff.cs` | Tab hóa đơn theo nhân viên | "HĐ theo nhân viên" | `invoice-stats/staff` |
+-| `Pages/Reports/ReportsPage.ProductsByYear.cs` | Tab sản phẩm theo năm | "Sản phẩm theo năm" | `invoice-stats/products` |
++| `Pages/Reports/ReportsPage.InvoicesByStaff.cs` | Tab hóa đơn theo nhân viên (xếp hạng) | "HĐ theo nhân viên" | `invoice-stats/staff` |
++| `Pages/Reports/ReportsPage.InvoicesByCustomer.cs` | Tab hóa đơn theo khách hàng (xếp hạng) – 07/12/2026 | "HĐ theo khách hàng" | `invoice-stats/customers` |
++| `Pages/Reports/ReportsPage.ProductsByYear.cs` | Tab sản phẩm (xếp hạng, đã gộp tab Dịch vụ) | "Sản phẩm" | `invoice-stats/products` |
++| `Pages/Reports/ReportsPage.Ranking.cs` | Bố cục xếp hạng dùng chung 3 tab trên | Ô "Hiển thị Top 5 / Top 10 / Tất cả", biểu đồ top 5 (trái), bảng PivotGrid (phải) | — |
+ | `Pages/Reports/ReportsPage.Bookings.cs` | Tab đặt phòng | "Đặt phòng & công suất" | `bookings`, `occupancy`, `occupancy-periods` |
+-| `Pages/Reports/ReportsPage.Services.cs` | Tab dịch vụ | "Dịch vụ" | `services` |
+ | `Pages/Reports/ReportsPage.Customers.cs` | Tab khách hàng | "Khách hàng" | `customers` |
+ | `Pages/Reports/ReportsPage.Inventory.cs` | Tab kho | "Nhập – xuất – tồn" | `inventory`, `inventory/item`, `purchases` |
+ | `Pages/Reports/ReportsPage.Operations.cs` | Tab vận hành | "Vận hành hôm nay" | `operations` |

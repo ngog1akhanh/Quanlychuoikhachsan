@@ -29,6 +29,12 @@ public sealed class InvoiceStatsController(IInvoiceStatsService stats) : Control
         DateOnly? fromDate = null, DateOnly? toDate = null, bool includeCurrent = true, bool sameSpan = false, CancellationToken ct = default)
         => Ok(await stats.ByStaffAsync(fromYear, toYear, groupBy, ct, months, Options(fromDate, toDate, includeCurrent, sameSpan)));
 
+    /// <summary>[KH-API] 2b. Tổng tiền hóa đơn theo khách hàng (khách của booking).</summary>
+    [HttpGet("customers")]
+    public async Task<IActionResult> Customers(int fromYear, int toYear, string groupBy = "quarter", int months = 0,
+        DateOnly? fromDate = null, DateOnly? toDate = null, bool includeCurrent = true, bool sameSpan = false, CancellationToken ct = default)
+        => Ok(await stats.ByCustomerAsync(fromYear, toYear, groupBy, ct, months, Options(fromDate, toDate, includeCurrent, sameSpan)));
+
     /// <summary>[SP-API] 3. Doanh thu theo sản phẩm (dịch vụ, loại phòng).</summary>
     [HttpGet("products")]
     public async Task<IActionResult> Products(int fromYear, int toYear, string groupBy = "year", int months = 0,

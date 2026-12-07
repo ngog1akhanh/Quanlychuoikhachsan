@@ -41,6 +41,25 @@ public sealed record StaffStats(
     IReadOnlyList<string> Periods, IReadOnlyList<StaffTotalRow> Staff, IReadOnlyList<StaffPeriodRow> Rows,
     int Months = 0);
 
+// ---- 2b. Tổng tiền hóa đơn theo khách hàng (GET invoice-stats/customers) ----
+
+/// <summary>Một khách hàng trong một kỳ.</summary>
+public sealed record CustomerPeriodRow(
+    long CustomerId, string CustomerCode, string CustomerName,
+    string Period, string Label,
+    int InvoiceCount, decimal RoomTotal, decimal ServiceTotal, decimal Total);
+
+/// <summary>Tổng cả khoảng thời gian của một khách hàng.</summary>
+public sealed record CustomerTotalRow(
+    long CustomerId, string CustomerCode, string CustomerName,
+    int InvoiceCount, decimal Total, decimal RoomTotal, decimal ServiceTotal);
+
+/// <summary>Kết quả thống kê theo khách hàng.</summary>
+public sealed record CustomerStats(
+    string GroupBy, int FromYear, int ToYear,
+    IReadOnlyList<string> Periods, IReadOnlyList<CustomerTotalRow> Customers, IReadOnlyList<CustomerPeriodRow> Rows,
+    int Months = 0);
+
 // ---- 3. Doanh thu theo sản phẩm (GET invoice-stats/products) ----
 
 /// <summary>Một sản phẩm (dịch vụ hoặc loại phòng) trong một kỳ. Kind = "DICH_VU" hoặc "LOAI_PHONG".</summary>

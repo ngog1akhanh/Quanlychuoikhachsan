@@ -42,6 +42,31 @@ public sealed class InvoiceStatsRepository(HotelDbContext db)
             .Select(x => new { x.Id, x.MaNhanVien, x.HoTen })
             .ToDictionaryAsync(x => x.Id, x => new StaffNameRow(x.MaNhanVien, x.HoTen), ct);
 
+    /// <summary>[KH-B2] Hóa đơn phòng + dịch vụ đã lập (bỏ nháp, đã hủy) trong khoảng, kèm khách hàng của booking.</summary>
+    public async Task<List<CustomerInvoiceRow>> LoadInvoicesWithCustomerAsync(DateTime start, DateTime end, CancellationToken ct)
+    {
+        var rooms = await db.HoaDonPhongs.AsNoTracking()
+            .Where(x => x.TrangThai != ReportStatus.InvoiceDraft && x.TrangThai != ReportStatus.InvoiceCancelled)
+            .Where(x => x.NgayLap >= start && x.NgayLap < end)
+            .Join(db.DatPhongs.AsNoTracking(), h => h.DatPhongId, d => d.Id, (h, d) => new { h.NgayLap, h.TongTien, d.KhachHangId })
+            .ToListAsync(ct);
+        var services = await db.Set<HoaDonDichVu>().AsNoTracking()
+            .Where(x => x.TrangThai != ReportStatus.InvoiceDraft && x.TrangThai != ReportStatus.InvoiceCancelled)
+            .Where(x => x.NgayLap >= start && x.NgayLap < end)
+            .Join(db.DatPhongs.AsNoTracking(), h => h.DatPhongId, d => d.Id, (h, d) => new { h.NgayLap, h.TongTien, d.KhachHangId })
+            .ToListAsync(ct);
+        return rooms.Select(x => new CustomerInvoiceRow(x.NgayLap, x.TongTien, x.KhachHangId, true))
+            .Concat(services.Select(x => new CustomerInvoiceRow(x.NgayLap, x.TongTien, x.KhachHangId, false)))
+            .ToList();
+    }
+
+    /// <summary>[KH-B2] Mã + họ tên các khách hàng cần hiển thị.</summary>
+    public async Task<Dictionary<long, CustomerNameRow>> LoadCustomerNamesAsync(IReadOnlyCollection<long> ids, CancellationToken ct)
+        => await db.KhachHangs.AsNoTracking()
+            .Where(x => ids.Contains(x.Id))
+            .Select(x => new { x.Id, x.MaKhachHang, x.HoTen })
+            .ToDictionaryAsync(x => x.Id, x => new CustomerNameRow(x.MaKhachHang, x.HoTen), ct);
+
     /// <summary>[HD-B2] Tiền phòng (dòng TIEN_PHONG) cộng theo (tên loại phòng, ngày lập hóa đơn).</summary>
     public async Task<List<RoomTypeAmountRow>> LoadRoomChargeByTypeAsync(DateTime start, DateTime end, CancellationToken ct)
     {

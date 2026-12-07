@@ -92,10 +92,11 @@ Mỗi hàm DAL có ghi chú cho biết báo cáo nào dùng, ví dụ `/// <summ
 | `Pages/Reports/ReportsPage.PeriodFilter.cs` | Bộ lọc kỳ | Hàng "Xem · Từ năm · đến năm · Gộp theo", nút Xem / Xuất Excel | — |
 | `Pages/Reports/ReportsPage.Revenue.cs` | Tab doanh thu | "Doanh thu" | `invoice-stats/revenue` |
 | `Pages/Reports/ReportsPage.InvoicesByPeriod.cs` | Tab hóa đơn theo thời gian | "HĐ theo thời gian" | `invoice-stats/periods` |
-| `Pages/Reports/ReportsPage.InvoicesByStaff.cs` | Tab hóa đơn theo nhân viên | "HĐ theo nhân viên" | `invoice-stats/staff` |
-| `Pages/Reports/ReportsPage.ProductsByYear.cs` | Tab sản phẩm theo năm | "Sản phẩm theo năm" | `invoice-stats/products` |
+| `Pages/Reports/ReportsPage.InvoicesByStaff.cs` | Tab hóa đơn theo nhân viên (xếp hạng) | "HĐ theo nhân viên" | `invoice-stats/staff` |
+| `Pages/Reports/ReportsPage.InvoicesByCustomer.cs` | Tab hóa đơn theo khách hàng (xếp hạng) – 07/12/2026 | "HĐ theo khách hàng" | `invoice-stats/customers` |
+| `Pages/Reports/ReportsPage.ProductsByYear.cs` | Tab sản phẩm (xếp hạng, đã gộp tab Dịch vụ) | "Sản phẩm" | `invoice-stats/products` |
+| `Pages/Reports/ReportsPage.Ranking.cs` | Bố cục xếp hạng dùng chung 3 tab trên | Ô "Hiển thị Top 5 / Top 10 / Tất cả", biểu đồ top 5 (trái), bảng PivotGrid (phải) | — |
 | `Pages/Reports/ReportsPage.Bookings.cs` | Tab đặt phòng | "Đặt phòng & công suất" | `bookings`, `occupancy`, `occupancy-periods` |
-| `Pages/Reports/ReportsPage.Services.cs` | Tab dịch vụ | "Dịch vụ" | `services` |
 | `Pages/Reports/ReportsPage.Customers.cs` | Tab khách hàng | "Khách hàng" | `customers` |
 | `Pages/Reports/ReportsPage.Inventory.cs` | Tab kho | "Nhập – xuất – tồn" | `inventory`, `inventory/item`, `purchases` |
 | `Pages/Reports/ReportsPage.Operations.cs` | Tab vận hành | "Vận hành hôm nay" | `operations` |

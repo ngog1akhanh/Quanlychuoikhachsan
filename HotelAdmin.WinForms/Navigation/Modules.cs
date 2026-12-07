@@ -125,6 +125,13 @@ public static class Modules
              Has("POST /v1/customers"), Has("GET /v1/customers/{id}/history"),
              Has("GET /v1/reviews"), Has("PUT /v1/reviews/{id}/reply"), Has("PATCH /v1/reviews/{id}/status")]),
 
+        new("search", Glyph.Search, "Tìm kiếm nâng cao", "KHÁCH HÀNG", [Roles.Manager, Roles.Receptionist, Roles.Warehouse],
+            "Tra cứu nhiều điều kiện cùng lúc: khách hàng, hóa đơn phòng / dịch vụ, mặt hàng, nhà cung cấp (07/12/2026).",
+            ["Từ khóa (gửi lên API) + các tiêu chí riêng từng loại: họ tên, SĐT, CCCD, loại khách, khoảng tiền, khoảng ngày…",
+             "Không phân biệt dấu; dùng chung với hộp thoại tra cứu của nút \"…\" (tạo booking, lập phiếu nhập / xuất)"],
+            [Has("GET /v1/app/customers"), Has("GET /v1/app/invoices"), Has("GET /v1/app/service-invoices"),
+             Has("GET /v1/app/inventory-items"), Has("GET /v1/suppliers")]),
+
         new("inventory", Glyph.Package, "Kho & tài sản", "KHO", [Roles.Manager, Roles.Warehouse],
             "Cơ sở vật chất, vật tư tiêu hao, hàng minibar (mục 15).",
             ["15.1 Nhà cung cấp", "15.2 Danh mục vật tư, tài sản", "15.3 Nhập kho", "15.4 Xuất kho",

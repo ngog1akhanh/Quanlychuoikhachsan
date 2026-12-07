@@ -27,6 +27,12 @@ public sealed record ClosedBookingRow(long Id, string TrangThai, DateTime DuKien
 /// <summary>Phiếu cọc đã thanh toán của một booking.</summary>
 public sealed record DepositRow(long Id, long DatPhongId, decimal SoTien);
 
+/// <summary>[KH-B2] Một hóa đơn (phòng hoặc dịch vụ) đã lập kèm khách hàng của booking.</summary>
+public sealed record CustomerInvoiceRow(DateTime NgayLap, decimal TongTien, long KhachHangId, bool IsRoom);
+
+/// <summary>Mã + họ tên khách hàng.</summary>
+public sealed record CustomerNameRow(string Code, string Name);
+
 /// <summary>Mã + họ tên nhân viên.</summary>
 public sealed record StaffNameRow(string Code, string Name);
 

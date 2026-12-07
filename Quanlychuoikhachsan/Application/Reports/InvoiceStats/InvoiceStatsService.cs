@@ -9,6 +9,7 @@ namespace Quanlychuoikhachsan.Application.Reports;
 ///  - InvoiceStatsService.cs          : phần dùng chung (file này)
 ///  - InvoiceStatsService.ByPeriod.cs : [HD] hóa đơn theo thời gian
 ///  - InvoiceStatsService.ByStaff.cs  : [NV] hóa đơn theo nhân viên
+///  - InvoiceStatsService.ByCustomer.cs: [KH] hóa đơn theo khách hàng
 ///  - InvoiceStatsService.ByProduct.cs: [SP] doanh thu theo sản phẩm
 ///  - InvoiceStatsService.Revenue.cs  : [DT] doanh thu – chi
 /// Mọi hàm viết theo KHUÔN 5 BƯỚC: B1 kỳ → B2 đọc dữ liệu (DAL) → B3 nhóm theo kỳ → B4 tính → B5 trả kết quả.

@@ -57,11 +57,12 @@ Cú pháp: `[MÃ-BƯỚC]`. Ví dụ `[DT-B4]` = báo cáo Doanh thu, bước 4 
 | **CS** | Công suất phòng, ADR, RevPAR | (Tổng quan, Đặt phòng) | ReportService.cs – `OccupancyAsync` | GET v1/reports/occupancy |
 | **HD** | Hóa đơn theo thời gian | HĐ theo thời gian | InvoiceStatsService.ByPeriod.cs | GET …/invoice-stats/periods |
 | **NV** | Hóa đơn theo nhân viên | HĐ theo nhân viên | InvoiceStatsService.ByStaff.cs | GET …/invoice-stats/staff |
+| **KH** | Hóa đơn theo khách hàng | HĐ theo khách hàng | InvoiceStatsService.ByCustomer.cs | GET …/invoice-stats/customers |
 | **SP** | Doanh thu theo sản phẩm | Sản phẩm | InvoiceStatsService.ByProduct.cs | GET …/invoice-stats/products |
 | **DT** | Doanh thu – chi | Doanh thu | InvoiceStatsService.Revenue.cs | GET …/invoice-stats/revenue |
 | **DP** | Đặt phòng, hủy, cọc, hoàn | Đặt phòng & công suất | OperationalReportService.Bookings.cs | GET v1/reports/bookings |
 | **CSK** | Công suất theo kỳ | Đặt phòng & công suất | OperationalReportService.Occupancy.cs | GET v1/reports/occupancy-periods |
-| **DV** | Doanh thu từng dịch vụ | Dịch vụ | OperationalReportService.Services.cs | GET v1/reports/services |
+| **DV** | Doanh thu từng dịch vụ | (07/12/2026: tab đã gộp vào "Sản phẩm"; API vẫn giữ) | OperationalReportService.Services.cs | GET v1/reports/services |
 | **KH** | Khách hàng | Khách hàng | OperationalReportService.Customers.cs | GET v1/reports/customers |
 | **KHO** | Nhập – xuất – tồn | Kho | OperationalReportService.Inventory.cs – `InventoryAsync` | GET v1/reports/inventory |
 | **KHOCT** | Chi tiết một mặt hàng | Kho (khung phải) | OperationalReportService.Inventory.cs – `InventoryItemAsync` | GET v1/reports/inventory/item |

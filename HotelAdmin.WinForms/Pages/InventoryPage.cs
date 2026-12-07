@@ -39,8 +39,11 @@ public sealed class InventoryPage : ModulePage
     {
         lookups = new Lookups(api);
         AddTab("Mặt hàng & tồn", Items());
-        AddTab("Phiếu nhập", Purchases());
-        AddTab("Phiếu xuất", Issues());
+        // 07/12/2026: phiếu nhập / phiếu xuất dạng main–sub: danh sách phiếu bên trái, chi tiết + dòng hàng của phiếu đang chọn bên phải.
+        AddTab("Phiếu nhập", new SplitDetailView(Purchases(), "Chọn một phiếu nhập để xem dòng hàng.",
+            r => $"Phiếu nhập {Short(J.Str(r, "ma_phieu_nhap"))}", PurchasePanelAsync, 60));
+        AddTab("Phiếu xuất", new SplitDetailView(Issues(), "Chọn một phiếu xuất để xem dòng hàng.",
+            r => $"Phiếu xuất {Short(J.Str(r, "ma_phieu_xuat"))}", IssuePanelAsync, 60));
         AddTab("Lô hàng", Lots());
         AddTab("Sổ kho", Ledger());
         AddTab("Tài sản", Assets());
@@ -105,6 +108,8 @@ public sealed class InventoryPage : ModulePage
             .AddAction("Ngừng / dùng lại", r => ToggleItemAsync(r!.Value), "INVENTORY_WRITE")
             .AddAction("Sửa", r => EditItemAsync(r!.Value), "INVENTORY_WRITE")
             .AddAction("Thêm mặt hàng", _ => EditItemAsync(null), "INVENTORY_WRITE", needsRow: false, primary: true)
+            .AddAction("Nhập từ Excel", _ => ImportItemsAsync(), "INVENTORY_WRITE", needsRow: false)
+            .AddAction("Tải file mẫu", _ => { SaveItemTemplate(); return Task.FromResult(false); }, "INVENTORY_WRITE", needsRow: false)
             .AddAction("Hàng dưới mức tối thiểu", _ => ShowAlertsAsync(), needsRow: false);
         if (Session.HasPermission("INVENTORY_WRITE")) view.DefaultAction = r => EditItemAsync(r!.Value);
         return view;
@@ -139,6 +144,93 @@ public sealed class InventoryPage : ModulePage
         if (!dlg.ShowFor(Owner)) return false;
         InvalidateCatalog();
         return true;
+    }
+
+    // =====================================================================
+    // Đọc file Excel (07/12/2026): nhập danh mục mặt hàng, nhập dòng hàng cho phiếu nhập
+    // =====================================================================
+    private static readonly string[] ItemImportHeaders = ["Mã hàng", "Tên hàng", "Loại hàng", "Đơn vị tính", "Nhóm hàng", "Giá vốn", "Tồn tối thiểu"];
+    private static readonly string[] PurchaseImportHeaders = ["Mã hàng", "Số lượng", "Đơn giá"];
+
+    private void SaveItemTemplate() => ExcelImportDialog.SaveTemplate(Owner, "mau_nhap_mat_hang.xlsx", "Mẫu nhập mặt hàng", ItemImportHeaders,
+        ["NUOC_CAM", "Nước cam ép 330ml", "Hàng minibar", "Chai", "Hàng minibar", "18000", "24"],
+        ["BAN_CHAI", "Bàn chải đánh răng", "Vật tư", "Cái", "Vật tư buồng phòng", "3500", "100"]);
+
+    /// <summary>
+    /// "Nhập từ Excel" ở tab Mặt hàng: mỗi dòng hợp lệ gọi POST /v1/inventory-items như khi bấm "Thêm mặt hàng"
+    /// (cùng kiểm tra nghiệp vụ của API). Loại hàng / ĐVT / Nhóm nhận theo tên hiển thị hoặc mã.
+    /// </summary>
+    private async Task<bool> ImportItemsAsync()
+    {
+        var units = await lookups.UnitsAsync();
+        var groups = await lookups.GroupsAsync();
+        var existing = (await lookups.ListAsync(Lookups.ItemsUrl)).Select(e => J.Str(e, "code").ToUpperInvariant()).ToHashSet();
+        long? Find(List<(string Text, long Value)> list, string text)
+            => list.FirstOrDefault(x => DataView.Fold(x.Text) == DataView.Fold(text)) is { Text: not null } m ? m.Value : null;
+        string? TypeOf(string text)
+            => ItemTypes.FirstOrDefault(t => t.Equals(text.Trim(), StringComparison.OrdinalIgnoreCase) || DataView.Fold(Labels.Of(t)) == DataView.Fold(text));
+        var seen = new HashSet<string>();
+        var rows = ExcelImportDialog.Run(Owner, "Nhập mặt hàng từ Excel", ItemImportHeaders, 4, v =>
+        {
+            var code = v[0].Trim().ToUpperInvariant();
+            if (code.Length == 0 || v[1].Trim().Length == 0) return "Thiếu mã hoặc tên hàng";
+            if (existing.Contains(code)) return "Mã hàng đã có trong danh mục";
+            if (!seen.Add(code)) return "Trùng mã với dòng phía trên";
+            if (TypeOf(v[2]) is null) return "Loại hàng không hợp lệ";
+            if (Find(units, v[3]) is null) return $"Không có đơn vị tính \"{v[3]}\"";
+            if (v[4].Trim().Length > 0 && Find(groups, v[4]) is null) return $"Không có nhóm hàng \"{v[4]}\"";
+            if (v[5].Trim().Length > 0 && (!XlsxReader.TryNumber(v[5], out var cost) || cost < 0)) return "Giá vốn phải là số ≥ 0";
+            if (v[6].Trim().Length > 0 && (!XlsxReader.TryNumber(v[6], out var min) || min < 0)) return "Tồn tối thiểu phải là số ≥ 0";
+            return null;
+        });
+        if (rows is null) return false;
+        var done = 0;
+        var errors = new List<string>();
+        UseWaitCursor = true;
+        try
+        {
+            foreach (var v in rows)
+            {
+                XlsxReader.TryNumber(v[5], out var cost);
+                XlsxReader.TryNumber(v[6], out var min);
+                var type = TypeOf(v[2])!;
+                var body = new Dictionary<string, object?>
+                {
+                    ["code"] = v[0].Trim().ToUpperInvariant(), ["name"] = v[1].Trim(), ["type"] = type,
+                    ["unit_id"] = Find(units, v[3]), ["group_id"] = v[4].Trim().Length > 0 ? Find(groups, v[4]) : null,
+                    ["reference_cost"] = cost, ["minimum_stock"] = min, ["storage_condition"] = null,
+                    ["track_lot"] = false, ["track_expiry"] = false, ["track_individual"] = false, ["description"] = "Nhập từ Excel"
+                };
+                try { await Api.PostJsonAsync("v1/inventory-items", body); done++; }
+                catch (ApiException ex) { errors.Add($"{v[0]}: {ex.Message}"); }
+            }
+        }
+        finally { UseWaitCursor = false; }
+        InvalidateCatalog();
+        Ui.Info(Owner, $"Đã thêm {done}/{rows.Count} mặt hàng." + (errors.Count == 0 ? "" : "\nKhông thêm được:\n" + string.Join("\n", errors.Take(15))));
+        return done > 0;
+    }
+
+    /// <summary>"Nhập dòng từ Excel…" trong hộp thoại phiếu nhập: đọc Mã hàng / Số lượng / Đơn giá và thêm vào lưới dòng hàng.</summary>
+    private async Task ImportPurchaseLinesAsync(IWin32Window owner, LinesEditor lines)
+    {
+        var catalog = (await lookups.ListAsync(ActiveItemsUrl))
+            .GroupBy(e => J.Str(e, "code").ToUpperInvariant()).ToDictionary(g => g.Key, g => g.First());
+        var rows = ExcelImportDialog.Run(owner, "Nhập dòng hàng từ Excel", PurchaseImportHeaders, 2, v =>
+        {
+            if (!catalog.ContainsKey(v[0].Trim().ToUpperInvariant())) return "Mã hàng không có hoặc đã ngừng dùng";
+            if (!XlsxReader.TryNumber(v[1], out var q) || q <= 0) return "Số lượng phải > 0";
+            if (v[2].Trim().Length > 0 && (!XlsxReader.TryNumber(v[2], out var p) || p < 0)) return "Đơn giá phải là số ≥ 0";
+            return null;
+        }, "Thêm");
+        if (rows is null) return;
+        foreach (var v in rows)
+        {
+            var item = catalog[v[0].Trim().ToUpperInvariant()];
+            XlsxReader.TryNumber(v[1], out var q);
+            var price = XlsxReader.TryNumber(v[2], out var p) ? p : J.Dec(item, "reference_cost");
+            lines.AddRow(new Dictionary<string, object?> { ["item_id"] = J.Long(item, "id"), ["quantity"] = q, ["unit_price"] = price });
+        }
     }
 
     private async Task<bool> ToggleItemAsync(JsonElement row)
@@ -227,7 +319,7 @@ public sealed class InventoryPage : ModulePage
         JsonElement? detail = row is { } r0 ? await Api.GetJsonAsync($"v1/purchase-orders/{J.Long(r0, "id")}") : null;
         var dlg = new FormDialog(row is null ? "Lập phiếu nhập" : $"Sửa phiếu nhập {Short(J.Str(row.Value, "ma_phieu_nhap"))}", 760,
             "Phiếu được lưu nháp; lô, hạn dùng và serial nhập khi xác nhận nhập kho.");
-        dlg.Combo("supplier_id", "Nhà cung cấp", suppliers, FormDialog.L(detail, "nha_cung_cap_id") ?? suppliers[0].Value);
+        var supplierBox = dlg.Combo("supplier_id", "Nhà cung cấp", suppliers, FormDialog.L(detail, "nha_cung_cap_id") ?? suppliers[0].Value);
         dlg.Combo("warehouse_id", "Kho nhận", warehouses, FormDialog.L(detail, "kho_id") ?? warehouses[0].Value);
         dlg.Money("discount", "Chiết khấu", FormDialog.D(detail, "chiet_khau"));
         dlg.Money("tax", "Tiền thuế", FormDialog.D(detail, "tien_thue"));
@@ -243,6 +335,21 @@ public sealed class InventoryPage : ModulePage
         if (detail is { } d)
             foreach (var l in J.Items(d, "chi_tiet"))
                 lines.AddRow(new Dictionary<string, object?> { ["item_id"] = J.Long(l, "danh_muc_hang_hoa_id"), ["quantity"] = J.Dec(l, "so_luong"), ["unit_price"] = J.Dec(l, "don_gia_nhap") });
+        // 07/12/2026: nút "…" tra cứu nhà cung cấp / mặt hàng (nhiều điều kiện) → tự điền combo và thêm dòng có sẵn đơn giá vốn.
+        dlg.Custom(null, "", LookupBar(
+            ("… Tra cứu nhà cung cấp", () =>
+            {
+                if (FrmLookup.Pick(dlg, Api, Session, LookupSpecs.Suppliers) is { } s && !SelectValue(supplierBox, J.Long(s, "id")))
+                    Ui.Error(dlg, "Nhà cung cấp này đang ngừng hợp tác nên không chọn được.");
+                return Task.CompletedTask;
+            }),
+            ("… Tra cứu mặt hàng (thêm dòng)", () =>
+            {
+                if (FrmLookup.Pick(dlg, Api, Session, LookupSpecs.InventoryItems) is { } it)
+                    lines.AddRow(new Dictionary<string, object?> { ["item_id"] = J.Long(it, "id"), ["quantity"] = 1m, ["unit_price"] = J.Dec(it, "reference_cost") });
+                return Task.CompletedTask;
+            }),
+            ("Nhập dòng từ Excel…", () => ImportPurchaseLinesAsync(dlg, lines))));
         dlg.Custom("lines", "Dòng hàng", lines, () => lines.Lines());
         dlg.TextField("note", "Ghi chú", FormDialog.S(detail, "ghi_chu"), span: 2);
         dlg.Fixed("employee_id", 0);
@@ -256,6 +363,31 @@ public sealed class InventoryPage : ModulePage
         };
         dlg.OnSubmit = v => row is { } r ? Api.PutJsonAsync($"v1/purchase-orders/{J.Long(r, "id")}", v) : Api.PostJsonAsync("v1/purchase-orders", v);
         return dlg.ShowFor(Owner);
+    }
+
+    /// <summary>Hàng nút tra cứu ("…") đặt phía trên lưới dòng hàng của phiếu.</summary>
+    private static FlowLayoutPanel LookupBar(params (string Text, Func<Task> Click)[] buttons)
+    {
+        var bar = new FlowLayoutPanel { Height = 40, Dock = DockStyle.Top, WrapContents = false, BackColor = AppTheme.Surface };
+        foreach (var (text, click) in buttons)
+        {
+            var b = new FlatButton { Text = text, Size = new Size(TextRenderer.MeasureText(text, AppTheme.Body).Width + 34, 32), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Margin = new Padding(0, 0, 8, 0) };
+            b.Click += async (_, _) =>
+            {
+                try { await click(); }
+                catch (ApiException ex) { Ui.Error(b.FindForm(), ex.Message); }
+            };
+            bar.Controls.Add(b);
+        }
+        return bar;
+    }
+
+    /// <summary>Chọn mục có giá trị (id) trong combo của FormDialog; false nếu không có.</summary>
+    private static bool SelectValue(ComboBox combo, long id)
+    {
+        for (var i = 0; i < combo.Items.Count; i++)
+            if (combo.Items[i] is Choice<object?> c && c.Value is long v && v == id) { combo.SelectedIndex = i; return true; }
+        return false;
     }
 
     private async Task<bool> ShowPurchaseAsync(JsonElement row)
@@ -273,6 +405,29 @@ public sealed class InventoryPage : ModulePage
             Col.Qty("Số lượng", "so_luong", 60), Col.Money("Đơn giá", "don_gia_nhap", 70), Col.Money("Thành tiền", "thanh_tien", 80));
         dlg.ShowDialog(Owner);
         return false;
+    }
+
+    /// <summary>Khung chi tiết (sub) bên phải của tab Phiếu nhập: thông tin phiếu + bảng dòng hàng.</summary>
+    private async Task<IEnumerable<Control>> PurchasePanelAsync(JsonElement row)
+    {
+        var detail = await Api.GetJsonAsync($"v1/purchase-orders/{J.Long(row, "id")}");
+        var lines = J.Items(detail, "chi_tiet");
+        return
+        [
+            SplitDetailView.Info(
+                ("Trạng thái", Labels.Of(J.Str(row, "trang_thai"))),
+                ("Nhà cung cấp", supplierNames.GetValueOrDefault(J.Long(detail, "nha_cung_cap_id"))),
+                ("Kho nhận", warehouseNames.GetValueOrDefault(J.Long(detail, "kho_id"))),
+                ("Ngày nhập", J.TimeText(J.Time(detail, "ngay_nhap"))), ("Xác nhận lúc", J.TimeText(J.Time(detail, "xac_nhan_luc"))),
+                ("Số HĐ NCC", J.StrOrNull(detail, "so_hoa_don_ncc")),
+                ("Tiền hàng", J.MoneyVnd(J.Dec(detail, "tong_tien_hang"))), ("Chiết khấu", J.MoneyVnd(J.Dec(detail, "chiet_khau"))),
+                ("Thuế", J.MoneyVnd(J.Dec(detail, "tien_thue"))), ("Tổng thanh toán", J.MoneyVnd(J.Dec(detail, "tong_thanh_toan"))),
+                ("Ghi chú", J.StrOrNull(detail, "ghi_chu"))),
+            SplitDetailView.Section($"Dòng hàng ({lines.Count})"),
+            SplitDetailView.Table(lines, 14,
+                Col.Custom("Mặt hàng", e => itemNames.GetValueOrDefault(J.Long(e, "danh_muc_hang_hoa_id"), "#" + J.Long(e, "danh_muc_hang_hoa_id")), 170),
+                Col.Qty("SL", "so_luong", 50), Col.Money("Đơn giá", "don_gia_nhap", 70), Col.Money("Thành tiền", "thanh_tien", 80))
+        ];
     }
 
     private async Task<bool> ConfirmPurchaseAsync(JsonElement row)
@@ -378,6 +533,12 @@ public sealed class InventoryPage : ModulePage
         if (detail is { } d)
             foreach (var l in J.Items(d, "chi_tiet"))
                 lines.AddRow(new Dictionary<string, object?> { ["item_id"] = J.Long(l, "danh_muc_hang_hoa_id"), ["quantity"] = J.Dec(l, "so_luong") });
+        dlg.Custom(null, "", LookupBar(("… Tra cứu mặt hàng (thêm dòng)", () =>
+        {
+            if (FrmLookup.Pick(dlg, Api, Session, LookupSpecs.InventoryItems) is { } it)
+                lines.AddRow(new Dictionary<string, object?> { ["item_id"] = J.Long(it, "id"), ["quantity"] = 1m });
+            return Task.CompletedTask;
+        })));
         dlg.Custom("lines", "Dòng hàng xuất", lines, () => lines.Lines());
         dlg.Fixed("employee_id", 0);
         dlg.Validator = v =>
@@ -403,6 +564,26 @@ public sealed class InventoryPage : ModulePage
             Col.Qty("Số lượng", "so_luong", 70), Col.Text("Ghi chú", "ghi_chu", 120));
         dlg.ShowDialog(Owner);
         return false;
+    }
+
+    /// <summary>Khung chi tiết (sub) bên phải của tab Phiếu xuất: thông tin phiếu + bảng dòng hàng.</summary>
+    private async Task<IEnumerable<Control>> IssuePanelAsync(JsonElement row)
+    {
+        var detail = await Api.GetJsonAsync($"v1/stock-issues/{J.Long(row, "id")}");
+        var lines = J.Items(detail, "chi_tiet");
+        return
+        [
+            SplitDetailView.Info(
+                ("Trạng thái", Labels.Of(J.Str(row, "trang_thai"))),
+                ("Kho xuất", warehouseNames.GetValueOrDefault(J.Long(detail, "kho_id"))),
+                ("Mục đích", PurposeLabels.GetValueOrDefault(J.Str(detail, "muc_dich"))),
+                ("Người nhận", J.StrOrNull(detail, "nguoi_nhan")), ("Lý do", J.StrOrNull(detail, "ly_do")),
+                ("Ngày xuất", J.TimeText(J.Time(detail, "ngay_xuat"))), ("Xác nhận lúc", J.TimeText(J.Time(detail, "xac_nhan_luc")))),
+            SplitDetailView.Section($"Dòng hàng ({lines.Count})"),
+            SplitDetailView.Table(lines, 14,
+                Col.Custom("Mặt hàng", e => itemNames.GetValueOrDefault(J.Long(e, "danh_muc_hang_hoa_id"), "#" + J.Long(e, "danh_muc_hang_hoa_id")), 190),
+                Col.Qty("Số lượng", "so_luong", 60), Col.Text("Ghi chú", "ghi_chu", 110))
+        ];
     }
 
     private async Task<bool> ConfirmIssueAsync(JsonElement row)

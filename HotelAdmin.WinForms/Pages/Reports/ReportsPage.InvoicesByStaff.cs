@@ -11,17 +11,15 @@ namespace HotelAdmin.Pages;
 public sealed partial class ReportsPage
 {
     // =====================================================================
-    // 2. Tổng tiền hóa đơn theo nhân viên theo tháng / quý / năm
+    // 2. Tổng tiền hóa đơn theo nhân viên theo tháng / quý / năm – xếp hạng Top 5 / Top 10 / Tất cả
     private ReportView InvoicesByStaff()
     {
         var r = new ReportView(2);
-        // [NV-G1] Bộ lọc (kỳ / ngày / lựa chọn riêng của tab)
-        var f = AddPeriodFilter(r, 0,
-            new Choice<string>("Tháng", "month"),
+        // [NV-G1] Bộ lọc (kỳ, mặc định quý của năm hiện hành; không có "Gồm kỳ hiện tại" / "So sánh cùng kỳ") + Hiển thị
+        var f = AddPeriodFilter(r, 0, false,
             new Choice<string>("Quý", "quarter"),
+            new Choice<string>("Tháng", "month"),
             new Choice<string>("Năm (so sánh các năm)", "year"));
-        r.AddFilter(Inputs.Caption("Tính theo nhân viên LẬP hóa đơn (thường là lễ tân / thu ngân); chỉ hiện người có lập hóa đơn trong kỳ.",
-            AppTheme.Small, AppTheme.TextMuted));
         // [NV-G2] Thẻ số (KPI) phía trên
         var total = r.Kpi("Tổng tiền hóa đơn", Glyph.Money, true);
         var rooms = r.Kpi("Hóa đơn phòng", Glyph.Bed);
@@ -39,13 +37,11 @@ public sealed partial class ReportsPage
             using var dlg = new StaffLeaderDialog(Api, lastStaff, lastScope);
             dlg.ShowDialog(FindForm());
         };
-        // [NV-G3] Biểu đồ
-        var chart = MoneyChart();
-        r.Card("Tổng tiền hóa đơn của từng nhân viên theo kỳ", chart, 0, 0);
-        // [NV-G4] Bảng chi tiết
-        var grid = r.Grid("Chi tiết theo kỳ", 1, 0, ("Kỳ", 70, false), ("Nhân viên", 130, false), ("Số HĐ", 50, true),
-            ("HĐ phòng", 95, true), ("HĐ dịch vụ", 90, true), ("Tổng tiền", 100, true));
-        // [NV-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 vẽ biểu đồ → G5.4 đổ bảng
+        // [NV-G3] [NV-G4] Biểu đồ top 5 (trái) + bảng xếp hạng theo kỳ (phải) + ô "Hiển thị"
+        var ranking = AddRanking(r, "Tổng tiền hóa đơn của nhân viên theo kỳ (top 5)", "Chi tiết theo kỳ", "nhân viên");
+        r.AddFilter(Inputs.Caption("Tính theo nhân viên LẬP hóa đơn (thường là lễ tân / thu ngân); chỉ hiện người có lập hóa đơn trong kỳ.",
+            AppTheme.Small, AppTheme.TextMuted));
+        // [NV-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 + G5.4 vẽ biểu đồ và bảng
         r.Loader = async () =>
         {
             if (!Valid(f)) return;
@@ -53,7 +49,6 @@ public sealed partial class ReportsPage
             // [NV-G5.1] Gọi API (API → lớp BLL → lớp DAL)
             var data = await Stats("staff", f.Query());
             if (IsDisposed) return;
-            chart.FadeCurrent = !f.SameSpan;
             var labels = J.Items(data, "periods").Select(e => e.GetString() ?? "").ToArray();
             var staff = J.Items(data, "staff");
             var rows = J.Items(data, "rows");
@@ -79,29 +74,15 @@ public sealed partial class ReportsPage
             count.Value = staff.Sum(e => J.Int(e, "invoice_count")).ToString("#,0");
             count.Note = "gộp theo " + choice.Text.ToLowerInvariant();
 
-            // Mỗi nhân viên một cột màu trong từng kỳ
-            var series = staff.Select((s, i) =>
+            // [NV-G5.3] [NV-G5.4] Mỗi nhân viên một dòng (API đã sắp giảm dần theo tổng tiền)
+            ranking.SetData(labels, staff.Select(s =>
             {
                 var id = J.Str(s, "employee_id");
-                var byLabel = rows.Where(e => J.Str(e, "employee_id") == id).ToDictionary(e => J.Str(e, "label"), e => (double)J.Dec(e, "total"));
-                return new BarSeries(J.Str(s, "employee_name"), SeriesPalette[i % SeriesPalette.Length], labels.Select(l => byLabel.GetValueOrDefault(l)).ToArray());
-            }).ToArray();
-            // [NV-G5.3] Vẽ biểu đồ
-            chart.SetData(labels, series);
-
-            // Từng kỳ × nhân viên, sau đó tổng của từng nhân viên và tổng cộng (như dòng "Tổng cộng" của HĐ theo thời gian).
-            // [NV-G5.4] Đổ bảng
-            ReportView.Fill(grid, rows.Select(e => new object?[]
-            {
-                J.Str(e, "label"), J.Str(e, "employee_name"), J.Int(e, "invoice_count"), J.Money(J.Dec(e, "room_total")), J.Money(J.Dec(e, "service_total")), J.Money(J.Dec(e, "total"))
-            }).Concat(staff.Select(e => new object?[]
-            {
-                "Tổng", J.Str(e, "employee_name"), J.Int(e, "invoice_count"), J.Money(J.Dec(e, "room_total")), J.Money(J.Dec(e, "service_total")), J.Money(J.Dec(e, "total"))
-            })).Append(new object?[]
-            {
-                "Tổng cộng", $"{staff.Count} nhân viên", staff.Sum(e => J.Int(e, "invoice_count")),
-                J.Money(rows.Sum(e => J.Dec(e, "room_total"))), J.Money(rows.Sum(e => J.Dec(e, "service_total"))), J.Money(staff.Sum(e => J.Dec(e, "total")))
-            }));
+                var mine = rows.Where(e => J.Str(e, "employee_id") == id);
+                return new RankItem("NV:" + id, J.Str(s, "employee_name"),
+                    $"{J.Str(s, "employee_code")} · {J.Int(s, "invoice_count"):#,0} HĐ · phòng {AppTheme.Money(J.Dec(s, "room_total"))} · DV {AppTheme.Money(J.Dec(s, "service_total"))}",
+                    ByLabel(labels, mine.Select(e => (J.Str(e, "label"), J.Dec(e, "total")))), J.Dec(s, "total"));
+            }).ToList());
             r.ExportTitle = $"Tổng tiền hóa đơn theo nhân viên, theo {choice.Text.ToLowerInvariant()}, {scope}";
         };
         return r;

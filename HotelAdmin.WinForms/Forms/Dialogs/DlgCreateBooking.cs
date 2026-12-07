@@ -36,7 +36,10 @@ public sealed class DlgCreateBooking : DialogBase
     private readonly TextBox newPhone = Inputs.Text();
     private readonly TextBox newEmail = Inputs.Text();
     private readonly TextBox newIdentity = Inputs.Text();
-    private readonly Panel existingPanel = new() { Height = 190 };
+    private readonly Panel existingPanel = new() { Height = 214 };
+    // 07/12/2026: nút "…" mở tra cứu khách nâng cao; chọn xong tự điền khách vào danh sách và dòng tóm tắt.
+    private readonly FlatButton findCustomer = FrmLookup.DotsButton("Tra cứu khách hàng nâng cao (nhiều điều kiện)");
+    private readonly Label pickedCustomer = Inputs.Caption("", AppTheme.Small, AppTheme.TextSoft);
     private readonly Panel newPanel = new() { Height = 190, Visible = false };
 
     // Khác
@@ -139,11 +142,21 @@ public sealed class DlgCreateBooking : DialogBase
 
         // Khách có sẵn: ô tìm + danh sách
         customerSearch.PlaceholderText = "Tên, số điện thoại, email, CCCD…";
-        customerSearch.Dock = DockStyle.Top;
+        customerSearch.Dock = DockStyle.Fill;
+        findCustomer.Dock = DockStyle.Right;
+        findCustomer.Click += async (_, _) => await PickCustomerAsync();
+        var searchRow = new Panel { Dock = DockStyle.Top, Height = 32, BackColor = AppTheme.Surface };
+        searchRow.Controls.Add(customerSearch);
+        searchRow.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 6, BackColor = AppTheme.Surface });
+        searchRow.Controls.Add(findCustomer);
         customerList.Dock = DockStyle.Top;
-        customerList.Top = 36;
+        pickedCustomer.AutoSize = false;
+        pickedCustomer.Dock = DockStyle.Top;
+        pickedCustomer.Height = 48;
+        existingPanel.Controls.Add(pickedCustomer);
         existingPanel.Controls.Add(customerList);
-        existingPanel.Controls.Add(customerSearch);
+        existingPanel.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 4, BackColor = AppTheme.Surface });
+        existingPanel.Controls.Add(searchRow);
         customerSearch.TextChanged += async (_, _) => await SearchCustomersAsync();
         grid.Add("Tìm khách", existingPanel, 2);
 
@@ -361,6 +374,31 @@ public sealed class DlgCreateBooking : DialogBase
         {
             // Không tải được ví thì vẫn nhập mã voucher bằng tay được.
         }
+    }
+
+    /// <summary>
+    /// Nút "…" cạnh ô tìm khách: mở tra cứu nâng cao, chọn một khách → tự điền vào danh sách (chọn sẵn) và
+    /// hiện tóm tắt họ tên / SĐT / email / CCCD để lễ tân đối chiếu.
+    /// </summary>
+    private async Task PickCustomerAsync()
+    {
+        if (FrmLookup.Pick(this, api, null, LookupSpecs.Customers) is not { } row) return;
+        var id = J.Long(row, "id");
+        existingCustomer.Checked = true;
+        searchCts?.Cancel();
+        await RunAsync(async () =>
+        {
+            var list = await api.FindCustomersAsync(J.Str(row, "customer_code"));
+            if (list.All(c => c.Id != id) && J.StrOrNull(row, "phone_number") is { } phone) list = await api.FindCustomersAsync(phone);
+            if (list.All(c => c.Id != id)) list = await api.FindCustomersAsync(J.Str(row, "full_name"));
+            customerList.Items.Clear();
+            foreach (var c in list)
+                customerList.Items.Add(new Choice<FrontDeskCustomer>($"{c.FullName}  ·  {c.Phone ?? "—"}  ·  {c.Stays} lần ở", c));
+            var index = list.FindIndex(c => c.Id == id);
+            if (index >= 0) customerList.SelectedIndex = index;
+        });
+        pickedCustomer.Text = $"Đã chọn: {J.Str(row, "customer_code")} · {J.Str(row, "full_name")} · SĐT {J.StrOrNull(row, "phone_number") ?? "—"}\n" +
+                              $"Email {J.StrOrNull(row, "email") ?? "—"} · CCCD {J.StrOrNull(row, "identity_number") ?? "—"} · {J.Int(row, "stays")} lần ở";
     }
 
     private async Task SearchCustomersAsync()

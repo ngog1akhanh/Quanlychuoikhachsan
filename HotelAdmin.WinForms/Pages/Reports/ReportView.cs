@@ -37,6 +37,13 @@ public sealed class ReportView : UserControl, IReloadable
 
     public Func<Task>? Loader { get; set; }
 
+    /// <summary>Đổi tỉ lệ bề rộng các cột của lưới thẻ (vd 44 / 56: biểu đồ hẹp hơn bảng).</summary>
+    public void SetColumnWidths(params float[] percents)
+    {
+        body.ColumnStyles.Clear();
+        foreach (var p in percents) body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, p));
+    }
+
     /// <summary>Dòng tiêu đề khi xuất CSV.</summary>
     public string? ExportTitle { get; set; }
 
