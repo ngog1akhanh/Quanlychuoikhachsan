@@ -1684,6 +1684,8 @@ SET SQL_SAFE_UPDATES = 0;
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
 SET @demo_today = DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR);
+-- 07/12/2026: 9 booking sắp đến (DEMO-0017, 0018, 0022–0025, 0027, 0029, 0030) trước đây có ngày đặt = hôm nay + 1…14 ngày (ngày đặt
+-- nằm trong tương lai). Nay ngày đặt = ngày cài đặt, 07:30 giờ VN (không muộn hơn thời điểm chạy script).
 START TRANSACTION;
 SET SQL_SAFE_UPDATES = 0; -- cho phép UPDATE ... JOIN trong MySQL Workbench
 
@@ -1986,9 +1988,9 @@ INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, ch
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 4400000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P406' WHERE d.ma_dat_phong = 'DEMO-0015';
 INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0016', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL -14 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 0 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 3 DAY), '05:00:00'), 2, 0, 'WEB', 'BOOKED', 2400000, 2400000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL16';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 2400000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P105' WHERE d.ma_dat_phong = 'DEMO-0016';
-INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0017', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 5 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 10 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 13 DAY), '05:00:00'), 2, 0, 'QUAY', 'BOOKED', 3600000, 3600000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL01';
+INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0017', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), LEAST(TIMESTAMP(@demo_today, '00:30:00'), UTC_TIMESTAMP()), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 10 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 13 DAY), '05:00:00'), 2, 0, 'QUAY', 'BOOKED', 3600000, 3600000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL01';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 3600000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P201' WHERE d.ma_dat_phong = 'DEMO-0017';
-INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0018', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 13 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 20 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 24 DAY), '05:00:00'), 2, 0, 'DIEN_THOAI', 'BOOKED', 7200000, 7200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL16';
+INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0018', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), LEAST(TIMESTAMP(@demo_today, '00:30:00'), UTC_TIMESTAMP()), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 20 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 24 DAY), '05:00:00'), 2, 0, 'DIEN_THOAI', 'BOOKED', 7200000, 7200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL16';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 7200000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P403' WHERE d.ma_dat_phong = 'DEMO-0018';
 INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0019', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL -2 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 16 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 20 DAY), '05:00:00'), 2, 0, 'WEB', 'BOOKED', 4800000, 4800000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL16';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 4800000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P203' WHERE d.ma_dat_phong = 'DEMO-0019';
@@ -1996,23 +1998,23 @@ INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, ch
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 6600000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P404' WHERE d.ma_dat_phong = 'DEMO-0020';
 INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0021', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), UTC_TIMESTAMP(), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 17 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 20 DAY), '05:00:00'), 2, 0, 'QUAY', 'HOLD', 5400000, 5400000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL15';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 5400000, 'HOLD' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P303' WHERE d.ma_dat_phong = 'DEMO-0021';
-INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0022', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 4 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 16 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 17 DAY), '05:00:00'), 2, 0, 'WEB', 'BOOKED', 2200000, 2200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL09';
+INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0022', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), LEAST(TIMESTAMP(@demo_today, '00:30:00'), UTC_TIMESTAMP()), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 16 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 17 DAY), '05:00:00'), 2, 0, 'WEB', 'BOOKED', 2200000, 2200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL09';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 2200000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P302' WHERE d.ma_dat_phong = 'DEMO-0022';
-INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0023', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 6 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 7 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 11 DAY), '05:00:00'), 2, 0, 'WEB', 'BOOKED', 3200000, 3200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL05';
+INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0023', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), LEAST(TIMESTAMP(@demo_today, '00:30:00'), UTC_TIMESTAMP()), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 7 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 11 DAY), '05:00:00'), 2, 0, 'WEB', 'BOOKED', 3200000, 3200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL05';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 3200000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P104' WHERE d.ma_dat_phong = 'DEMO-0023';
-INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0024', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 14 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 18 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 19 DAY), '05:00:00'), 2, 0, 'QUAY', 'BOOKED', 2200000, 2200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL07';
+INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0024', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), LEAST(TIMESTAMP(@demo_today, '00:30:00'), UTC_TIMESTAMP()), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 18 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 19 DAY), '05:00:00'), 2, 0, 'QUAY', 'BOOKED', 2200000, 2200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL07';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 2200000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P401' WHERE d.ma_dat_phong = 'DEMO-0024';
-INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0025', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 1 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 2 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 5 DAY), '05:00:00'), 2, 0, 'QUAY', 'BOOKED', 6600000, 6600000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL12';
+INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0025', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), LEAST(TIMESTAMP(@demo_today, '00:30:00'), UTC_TIMESTAMP()), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 2 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 5 DAY), '05:00:00'), 2, 0, 'QUAY', 'BOOKED', 6600000, 6600000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL12';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 6600000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P402' WHERE d.ma_dat_phong = 'DEMO-0025';
 INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0026', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), UTC_TIMESTAMP(), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 19 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 23 DAY), '05:00:00'), 2, 0, 'QUAY', 'HOLD', 4800000, 4800000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL05';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 4800000, 'HOLD' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P205' WHERE d.ma_dat_phong = 'DEMO-0026';
-INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0027', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 5 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 19 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 21 DAY), '05:00:00'), 2, 0, 'QUAY', 'BOOKED', 3600000, 3600000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL10';
+INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0027', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), LEAST(TIMESTAMP(@demo_today, '00:30:00'), UTC_TIMESTAMP()), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 19 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 21 DAY), '05:00:00'), 2, 0, 'QUAY', 'BOOKED', 3600000, 3600000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL10';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 3600000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P304' WHERE d.ma_dat_phong = 'DEMO-0027';
 INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0028', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL -7 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 6 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 8 DAY), '05:00:00'), 2, 0, 'WEB', 'BOOKED', 4400000, 4400000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL10';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 4400000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P404' WHERE d.ma_dat_phong = 'DEMO-0028';
-INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0029', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 13 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 17 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 19 DAY), '05:00:00'), 2, 0, 'QUAY', 'BOOKED', 1600000, 1600000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL13';
+INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0029', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), LEAST(TIMESTAMP(@demo_today, '00:30:00'), UTC_TIMESTAMP()), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 17 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 19 DAY), '05:00:00'), 2, 0, 'QUAY', 'BOOKED', 1600000, 1600000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL13';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 1600000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P105' WHERE d.ma_dat_phong = 'DEMO-0029';
-INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0030', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 2 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 3 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 4 DAY), '05:00:00'), 2, 0, 'DIEN_THOAI', 'BOOKED', 2200000, 2200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL12';
+INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0030', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), LEAST(TIMESTAMP(@demo_today, '00:30:00'), UTC_TIMESTAMP()), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 3 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL 4 DAY), '05:00:00'), 2, 0, 'DIEN_THOAI', 'BOOKED', 2200000, 2200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL12';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 2200000, 'BOOKED' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P301' WHERE d.ma_dat_phong = 'DEMO-0030';
 INSERT IGNORE INTO dat_phong (ma_dat_phong, khach_hang_id, chinh_sach_coc_id, chinh_sach_huy_id, ngay_dat, du_kien_nhan, du_kien_tra, so_nguoi_lon, so_tre_em, kenh_dat, trang_thai, tong_tien_phong_goc, tong_tien_du_kien) SELECT 'DEMO-0031', k.id, (SELECT MIN(id) FROM chinh_sach_coc), (SELECT MIN(id) FROM chinh_sach_huy), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL -150 DAY), '02:30:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL -135 DAY), '07:00:00'), TIMESTAMP(DATE_ADD(@demo_today, INTERVAL -131 DAY), '05:00:00'), 2, 0, 'DIEN_THOAI', 'DA_TRA', 3200000, 3200000 FROM khach_hang k WHERE k.ma_khach_hang = 'KHVL11';
 INSERT IGNORE INTO chi_tiet_dat_phong (dat_phong_id, phong_id, so_nguoi_lon, so_tre_em, tien_phong_du_kien, trang_thai) SELECT d.id, p.id, 2, 0, 3200000, 'DA_TRA' FROM dat_phong d JOIN phong p ON p.ma_phong = 'P101' WHERE d.ma_dat_phong = 'DEMO-0031';
@@ -45170,6 +45172,75 @@ SELECT CONCAT('VQR-COC-', c.id), d.id, d.tai_khoan_tao_id, c.so_tien, CONCAT('Co
 FROM phieu_coc c JOIN dat_phong d ON d.id = c.dat_phong_id
 WHERE c.cong_thanh_toan = 'VietQR' AND c.trang_thai = 'DA_THANH_TOAN' AND d.tai_khoan_tao_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM vietqr_deposit_order o WHERE o.booking_id = d.id);
+
+-- SOURCE: seed_ma_dat_phong_dp.sql
+SET NAMES utf8mb4;
+SET SQL_SAFE_UPDATES = 0;
+-- ============================================================
+-- ĐỒNG BỘ MÃ ĐẶT PHÒNG + MÃ HÓA ĐƠN (07/12/2026) + MÃ KHÁCH HÀNG (08/12/2026) – chạy SAU CÙNG, sau mọi seed demo (kể cả seed_chuan_hoa.sql).
+-- Mọi booking dùng chung một quy tắc mã: DP-<id> (ít nhất 4 chữ số, vd DP-0170, DP-8359) – trùng quy tắc API dùng
+-- khi tạo booking mới (BookingService: "DP-" + Id.ToString("D4")), nên booking tạo sau này tiếp nối đúng dãy số.
+-- Các seed demo vẫn dùng mã riêng (DEMO-, DPDEMO, LS-, BS-HUY-) để nhận diện bản ghi lúc nạp; bước này đổi chúng
+-- sang DP-. Vì vậy KHÔNG chạy lại các seed demo trên database đã qua bước này (chỉ dùng cho database mới).
+-- Đổi kèm phần chữ nhắc tới mã booking: tiêu đề / nội dung thông báo và nội dung chuyển khoản cọc VietQR.
+-- Mã hóa đơn cũng đồng bộ theo cách API sinh cho hóa đơn mới: hóa đơn phòng HD-<id>, hóa đơn dịch vụ HDV-<id>
+-- (kèm nội dung chuyển khoản VietQR "TT HD-…"). Mã khách hàng: KH-<id> (vd KH-0203) như API gán khi đăng ký web /
+-- thêm khách tại quầy. Mã phiếu cọc, lần thanh toán… và nhật ký hệ thống giữ nguyên.
+-- ============================================================
+SET @dp_safe_updates = @@SQL_SAFE_UPDATES;
+SET SQL_SAFE_UPDATES = 0;
+DROP TEMPORARY TABLE IF EXISTS _ma_dp;
+CREATE TEMPORARY TABLE _ma_dp (id BIGINT PRIMARY KEY, ma_cu VARCHAR(50) NOT NULL, ma_moi VARCHAR(50) NOT NULL)
+    ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+INSERT INTO _ma_dp (id, ma_cu, ma_moi)
+SELECT id, ma_dat_phong, CONCAT('DP-', LPAD(CAST(id AS CHAR), GREATEST(4, CHAR_LENGTH(CAST(id AS CHAR))), '0'))
+FROM dat_phong;
+DELETE FROM _ma_dp WHERE ma_cu = ma_moi;
+
+-- Mã tạm trước (tránh trùng khóa unique nếu một mã cũ tình cờ trùng mã mới của booking khác), rồi gán mã DP-.
+UPDATE dat_phong d JOIN _ma_dp m ON m.id = d.id SET d.ma_dat_phong = CONCAT('TMP-DP-', d.id);
+UPDATE dat_phong d JOIN _ma_dp m ON m.id = d.id SET d.ma_dat_phong = m.ma_moi;
+
+UPDATE thong_bao t JOIN _ma_dp m ON m.id = t.dat_phong_id
+SET t.tieu_de = REPLACE(t.tieu_de, m.ma_cu, m.ma_moi), t.noi_dung = REPLACE(t.noi_dung, m.ma_cu, m.ma_moi)
+WHERE t.tieu_de LIKE CONCAT('%', m.ma_cu, '%') OR t.noi_dung LIKE CONCAT('%', m.ma_cu, '%');
+UPDATE vietqr_deposit_order v JOIN _ma_dp m ON m.id = v.booking_id
+SET v.description = REPLACE(v.description, m.ma_cu, m.ma_moi)
+WHERE v.description LIKE CONCAT('%', m.ma_cu, '%');
+
+DROP TEMPORARY TABLE _ma_dp;
+
+-- Hóa đơn phòng / dịch vụ: HD-<id>, HDV-<id> (ít nhất 4 chữ số).
+DROP TEMPORARY TABLE IF EXISTS _ma_hd;
+CREATE TEMPORARY TABLE _ma_hd (id BIGINT PRIMARY KEY, ma_cu VARCHAR(50) NOT NULL, ma_moi VARCHAR(50) NOT NULL)
+    ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+INSERT INTO _ma_hd (id, ma_cu, ma_moi)
+SELECT id, ma_hoa_don, CONCAT('HD-', LPAD(CAST(id AS CHAR), GREATEST(4, CHAR_LENGTH(CAST(id AS CHAR))), '0')) FROM hoa_don_phong;
+DELETE FROM _ma_hd WHERE ma_cu = ma_moi;
+UPDATE hoa_don_phong h JOIN _ma_hd m ON m.id = h.id SET h.ma_hoa_don = CONCAT('TMP-HD-', h.id);
+UPDATE hoa_don_phong h JOIN _ma_hd m ON m.id = h.id SET h.ma_hoa_don = m.ma_moi;
+UPDATE vietqr_payment_order v JOIN _ma_hd m ON m.id = v.hoa_don_phong_id
+SET v.noi_dung = REPLACE(v.noi_dung, m.ma_cu, m.ma_moi)
+WHERE v.noi_dung LIKE CONCAT('%', m.ma_cu, '%');
+DROP TEMPORARY TABLE _ma_hd;
+
+DROP TEMPORARY TABLE IF EXISTS _ma_hdv;
+CREATE TEMPORARY TABLE _ma_hdv (id BIGINT PRIMARY KEY, ma_moi VARCHAR(50) NOT NULL) ENGINE = InnoDB;
+INSERT INTO _ma_hdv (id, ma_moi)
+SELECT id, CONCAT('HDV-', LPAD(CAST(id AS CHAR), GREATEST(4, CHAR_LENGTH(CAST(id AS CHAR))), '0')) FROM hoa_don_dich_vu;
+UPDATE hoa_don_dich_vu h JOIN _ma_hdv m ON m.id = h.id SET h.ma_hoa_don = CONCAT('TMP-HDV-', h.id);
+UPDATE hoa_don_dich_vu h JOIN _ma_hdv m ON m.id = h.id SET h.ma_hoa_don = m.ma_moi;
+DROP TEMPORARY TABLE _ma_hdv;
+-- Khách hàng: KH-<id> (ít nhất 4 chữ số).
+DROP TEMPORARY TABLE IF EXISTS _ma_kh;
+CREATE TEMPORARY TABLE _ma_kh (id BIGINT PRIMARY KEY, ma_moi VARCHAR(30) NOT NULL) ENGINE = InnoDB;
+INSERT INTO _ma_kh (id, ma_moi)
+SELECT id, CONCAT('KH-', LPAD(CAST(id AS CHAR), GREATEST(4, CHAR_LENGTH(CAST(id AS CHAR))), '0')) FROM khach_hang;
+UPDATE khach_hang k JOIN _ma_kh m ON m.id = k.id SET k.ma_khach_hang = CONCAT('TMP-KH-', k.id);
+UPDATE khach_hang k JOIN _ma_kh m ON m.id = k.id SET k.ma_khach_hang = m.ma_moi;
+DROP TEMPORARY TABLE _ma_kh;
+
+SET SQL_SAFE_UPDATES = @dp_safe_updates;
 
 -- Database và dữ liệu demo đã sẵn sàng.
 SET SQL_SAFE_UPDATES = 1;

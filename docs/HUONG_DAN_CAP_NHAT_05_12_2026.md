@@ -79,6 +79,6 @@ Hãy build cả solution và chạy `dotnet test` trên máy Windows trước kh
 
 | Voucher | Khách | Loại |
 |---|---|---|
-| BOI_THUONG-DEMO1 (giảm 30%) | KHDEMO01 – an.nguyen | Chỉ khách này dùng |
-| BOI_THUONG-DEMO2 (giảm 200.000đ/đêm) | KHDEMO02 | Chỉ khách này dùng |
-| BOI_THUONG-DEMO3 (theo mức đợt 15%) | KHDEMO03 | Cho phép chuyển nhượng (ai có mã cũng dùng) |
+| BOI_THUONG-DEMO1 (giảm 30%) | KH-0001 (trước là KHDEMO01) – an.nguyen | Chỉ khách này dùng |
+| BOI_THUONG-DEMO2 (giảm 200.000đ/đêm) | KH-0002 (trước là KHDEMO02) | Chỉ khách này dùng |
+| BOI_THUONG-DEMO3 (theo mức đợt 15%) | KH-0003 (trước là KHDEMO03) | Cho phép chuyển nhượng (ai có mã cũng dùng) |

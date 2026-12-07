@@ -110,6 +110,8 @@ public sealed class ServiceOperations(HotelDbContext db, CurrentActor actor, Not
                 TrangThai = row.ThanhTien == 0 ? "DA_THANH_TOAN" : "DA_PHAT_HANH"
             };
             db.Add(invoice); await db.SaveChangesAsync(ct);
+            // 07/12/2026: mã hóa đơn dịch vụ gọn theo id (HDV-0042); mã GUID ở trên chỉ là mã tạm trước khi có id.
+            invoice.MaHoaDon = "HDV-" + invoice.Id.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
             db.Add(new ChiTietHoaDonDichVu { HoaDonDichVuId = invoice.Id, SuDungDichVuId = row.Id, ThanhTien = row.ThanhTien });
         }
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return new { Request = row, Invoice = invoice };

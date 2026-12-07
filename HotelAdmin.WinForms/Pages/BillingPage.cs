@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using HotelAdmin.Controls;
 using HotelAdmin.Forms.Dialogs;
@@ -62,9 +61,7 @@ public sealed class BillingPage : ModulePage
             .AddAction("Chốt hóa đơn", r => PrepareInvoiceAsync(r!.Value), "BILLING_WRITE", when: r => J.Str(r, "status") == "NHAP")
             .AddAction("Xem chi tiết", r => ShowRoomInvoiceAsync(r!.Value))
             .AddAction("In hóa đơn", r => PrintRoomInvoiceAsync(r!.Value), when: r => J.Str(r, "status") != "NHAP")
-            .AddAction("Bản HTML", r => PrintAsync(r!.Value), when: r => J.Str(r, "status") != "NHAP")
-            .AddAction("Gửi khách", r => SendInvoiceAsync(r!.Value), "BILLING_WRITE",
-                when: r => J.Bool(r, "has_account") && J.Str(r, "status") is not ("NHAP" or "DA_HUY"))
+            // 07/12/2026: bỏ nút "Bản HTML" (trùng với "In hóa đơn") và "Gửi khách" (chỉ gửi đường dẫn API, khách không mở được).
             // Chỉ hủy được khi khách còn ở (để lập lại hóa đơn thay thế); đã trả phòng thì dùng phiếu hoàn.
             .AddAction("Hủy hóa đơn", r => VoidAsync(r!.Value, $"v1/invoices/{J.Long(r.Value, "id")}:void"), "BILLING_WRITE",
                 when: r => J.Str(r, "status") != "DA_HUY" && J.Str(r, "booking_status") != "DA_TRA");
@@ -232,22 +229,6 @@ public sealed class BillingPage : ModulePage
             [("TỔNG CỘNG", J.MoneyVnd(J.Dec(row, "total")), true), ("Đã thu", J.MoneyVnd(J.Dec(row, "paid")), false),
              ("CÒN PHẢI THU", J.MoneyVnd(J.Dec(detail, "due")), true)],
             Note: payments.Count == 0 ? null : "Đã thanh toán: " + string.Join("; ", payments)));
-        return false;
-    }
-
-    private async Task<bool> PrintAsync(JsonElement row)
-    {
-        var html = await Api.GetTextAsync($"v1/invoices/{J.Long(row, "id")}/print");
-        var path = Path.Combine(Path.GetTempPath(), $"hoa-don-{J.Str(row, "invoice_code")}.html");
-        await File.WriteAllTextAsync(path, html);
-        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-        return false;
-    }
-
-    private async Task<bool> SendInvoiceAsync(JsonElement row)
-    {
-        await Api.PostJsonAsync($"v1/invoices/{J.Long(row, "id")}:send");
-        Ui.Info(Owner, "Đã gửi đường dẫn hóa đơn vào hộp thư tài khoản của khách.");
         return false;
     }
 
