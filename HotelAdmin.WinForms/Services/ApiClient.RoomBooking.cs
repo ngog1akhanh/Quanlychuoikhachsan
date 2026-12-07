@@ -20,7 +20,13 @@ public sealed partial class ApiClient
         => SendJsonAsync<RoomBoardItem>(HttpMethod.Patch, $"v1/rooms/{roomId}", request, ct);
 
     public Task<RoomBoardItem> SetRoomStatusAsync(long roomId, string status, string? note, CancellationToken ct = default)
-        => SendJsonAsync<RoomBoardItem>(HttpMethod.Post, $"v1/rooms/{roomId}:set-status", new SetRoomStatusRequest(status, note), ct);
+        => SetRoomStatusAsync(roomId, status, note, false, ct);
+
+    public Task<RoomBoardItem> SetRoomStatusAsync(long roomId, string status, string? note, bool force, CancellationToken ct = default)
+        => SendJsonAsync<RoomBoardItem>(HttpMethod.Post, $"v1/rooms/{roomId}:set-status", new SetRoomStatusRequest(status, note, force), ct);
+
+    public Task<List<FutureRoomBooking>> GetRoomFutureBookingsAsync(long roomId, CancellationToken ct = default)
+        => SendJsonAsync<List<FutureRoomBooking>>(HttpMethod.Get, $"v1/rooms/{roomId}/future-bookings", null, ct);
 
     public Task<RoomTypeSummary> UpdateRoomTypeAsync(long roomTypeId, UpdateRoomTypeRequest request, CancellationToken ct = default)
         => SendJsonAsync<RoomTypeSummary>(HttpMethod.Patch, $"v1/room-types/{roomTypeId}", request, ct);
@@ -31,13 +37,23 @@ public sealed partial class ApiClient
     public async Task CreateRoomAsync(CreateRoomRequest request, CancellationToken ct = default)
         => await SendJsonAsync<ApiEnvelope<RoomResponse>>(HttpMethod.Post, "v1/rooms", request, ct);
 
-    public Task<PricePreview> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, CancellationToken ct = default)
-        => SendJsonAsync<PricePreview>(HttpMethod.Get, $"v1/rooms/{roomId}/price?checkInDate={D(checkIn)}&checkOutDate={D(checkOut)}", null, ct);
+    /// <param name="voucherCode">Mã voucher khách đưa (mục Khuyến mãi); null = không dùng.</param>
+    /// <param name="roomCount">Số phòng trong booking – để tính giảm giá đơn nhóm.</param>
+    /// <param name="promotionId">Hình thức Ưu đãi / Đơn nhóm khách chọn (không dùng cùng voucherCode).</param>
+    /// <param name="customerId">Khách của booking: để báo đúng giá hợp đồng riêng (công ty tour / đối tác).</param>
+    public Task<PricePreview> PreviewPriceAsync(long roomId, DateOnly checkIn, DateOnly checkOut, CancellationToken ct = default, string? voucherCode = null, int roomCount = 1,
+        long? promotionId = null, long? customerId = null)
+        => SendJsonAsync<PricePreview>(HttpMethod.Get, $"v1/rooms/{roomId}/price?checkInDate={D(checkIn)}&checkOutDate={D(checkOut)}&roomCount={roomCount}"
+            + (string.IsNullOrWhiteSpace(voucherCode) ? "" : $"&voucherCode={Uri.EscapeDataString(voucherCode.Trim())}")
+            + (promotionId is { } p ? $"&promotionId={p}" : "")
+            + (customerId is { } c ? $"&customerId={c}" : ""), null, ct);
 
     // ---------------- Đặt phòng (FrontDeskController) ----------------
-    public Task<FrontDeskBookingPage> SearchBookingsAsync(string? q, string? status, DateOnly? from, DateOnly? to, int page, int pageSize, CancellationToken ct = default)
+    /// <param name="sortBy">"booked" = theo thời điểm đặt (mặc định, mới đặt lên trước); "arrival" = theo ngày nhận phòng.</param>
+    public Task<FrontDeskBookingPage> SearchBookingsAsync(string? q, string? status, DateOnly? from, DateOnly? to, int page, int pageSize, CancellationToken ct = default,
+        string sortBy = "booked", bool descending = true)
     {
-        var url = $"v1/front-desk/bookings?page={page}&pageSize={pageSize}";
+        var url = $"v1/front-desk/bookings?page={page}&pageSize={pageSize}&sortBy={sortBy}&descending={descending.ToString().ToLowerInvariant()}";
         if (!string.IsNullOrWhiteSpace(q)) url += $"&q={Uri.EscapeDataString(q.Trim())}";
         if (!string.IsNullOrWhiteSpace(status)) url += $"&status={Uri.EscapeDataString(status)}";
         if (from is { } f) url += $"&from={D(f)}";
@@ -58,6 +74,10 @@ public sealed partial class ApiClient
     public Task<List<FrontDeskCustomer>> FindCustomersAsync(string? q, CancellationToken ct = default)
         => SendJsonAsync<List<FrontDeskCustomer>>(HttpMethod.Get, $"v1/front-desk/customers?q={Uri.EscapeDataString(q ?? "")}", null, ct);
 
+    /// <summary>A2: người đăng nhập có ca thu ngân đang mở không (khoản thu chỉ vào đối soát khi có ca).</summary>
+    public async Task<bool> HasOpenShiftAsync(CancellationToken ct = default)
+        => J.Bool(await GetJsonAsync("v1/shifts/mine", ct), "open");
+
     public Task<List<PaymentMethodItem>> GetPaymentMethodsAsync(CancellationToken ct = default)
         => SendJsonAsync<List<PaymentMethodItem>>(HttpMethod.Get, "v1/front-desk/payment-methods", null, ct);
 
@@ -75,6 +95,10 @@ public sealed partial class ApiClient
 
     public Task<ChangeResult> CancelBookingAsync(long bookingId, string reason, CancellationToken ct = default)
         => SendJsonAsync<ChangeResult>(HttpMethod.Post, $"v1/front-desk/bookings/{bookingId}:cancel", new DeskCancelRequest(reason), ct);
+
+    /// <summary>Hủy bớt một phòng của booking nhiều phòng (trước khi nhận phòng).</summary>
+    public Task<ChangeResult> CancelRoomAsync(long bookingId, long detailId, string reason, CancellationToken ct = default)
+        => SendJsonAsync<ChangeResult>(HttpMethod.Post, $"v1/front-desk/bookings/{bookingId}:cancel-room", new CancelRoomRequest(detailId, reason), ct);
 
     public Task<FrontDeskBookingDetail> MarkNoShowAsync(long bookingId, string? note, CancellationToken ct = default)
         => SendJsonAsync<FrontDeskBookingDetail>(HttpMethod.Post, $"v1/front-desk/bookings/{bookingId}:mark-no-show", new DeskNoteRequest(note), ct);

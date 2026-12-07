@@ -21,8 +21,9 @@ public sealed record SurchargePolicyRequest([param: Required, StringLength(150)]
 [ApiController, Authorize, Route("v1"), RequirePermission("PRICING_WRITE")]
 public sealed class PricingPoliciesController(HotelDbContext db) : ControllerBase
 {
+    /// <summary>Giá theo mùa / ngày lễ (tự áp dụng). Khuyến mãi (ưu đãi, voucher, đơn nhóm) nằm ở /v1/promotions.</summary>
     [HttpGet("pricing-policies")]
-    public async Task<IActionResult> List(CancellationToken ct) => Ok(await db.ChinhSachGias.AsNoTracking().Include(x => x.CacThuApDung).Include(x => x.ChiTiet).OrderByDescending(x => x.Id).ToListAsync(ct));
+    public async Task<IActionResult> List(CancellationToken ct) => Ok(await db.ChinhSachGias.AsNoTracking().Include(x => x.CacThuApDung).Include(x => x.ChiTiet).Where(x => x.LoaiKhuyenMai == null).OrderByDescending(x => x.Id).ToListAsync(ct));
     [HttpPost("pricing-policies")]
     public Task<IActionResult> Create(PricingRequest r, CancellationToken ct) => Save(null, r, ct);
     [HttpPut("pricing-policies/{id:long}")]
@@ -30,11 +31,13 @@ public sealed class PricingPoliciesController(HotelDbContext db) : ControllerBas
     private async Task<IActionResult> Save(long? id, PricingRequest r, CancellationToken ct)
     {
         Input.Range(r.From, r.To); Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG");
-        if (r.Weekdays.Any(x => x is < 1 or > 7) || r.Weekdays.Distinct().Count() != r.Weekdays.Count || r.Lines.Select(x => x.RoomTypeId).Distinct().Count() != r.Lines.Count) throw new InvalidArgumentException("Weekdays and room types must be valid and unique.");
-        foreach (var line in r.Lines) { Input.OneOf(line.AdjustmentType, "GIA_CO_DINH", "TANG_%", "GIAM_%", "TANG_TIEN", "GIAM_TIEN"); Input.Money(line.Value, "value"); if (line.AdjustmentType == "GIAM_%" && line.Value > 100) throw new InvalidArgumentException("Discount percentage exceeds 100."); }
+        if (r.Weekdays.Any(x => x is < 1 or > 7) || r.Weekdays.Distinct().Count() != r.Weekdays.Count || r.Lines.Select(x => x.RoomTypeId).Distinct().Count() != r.Lines.Count) throw new InvalidArgumentException("Thứ áp dụng và loại phòng phải hợp lệ, không trùng nhau.");
+        foreach (var line in r.Lines) { Input.OneOf(line.AdjustmentType, "GIA_CO_DINH", "TANG_%", "GIAM_%", "TANG_TIEN", "GIAM_TIEN"); Input.Money(line.Value, "value"); if (line.AdjustmentType == "GIAM_%" && line.Value > 100) throw new InvalidArgumentException("Phần trăm giảm không được vượt 100."); }
         var ids = r.Lines.Select(x => x.RoomTypeId).ToArray(); if (await db.LoaiPhongs.CountAsync(x => ids.Contains(x.Id), ct) != ids.Length) throw new InvalidArgumentException("Unknown room type.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var x = id.HasValue ? await db.ChinhSachGias.Include(x => x.ChiTiet).Include(x => x.CacThuApDung).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException("Pricing policy was not found.") : new ChinhSachGia();
+        if (await db.ChinhSachGias.AnyAsync(p => p.MaChinhSach == r.Code && p.Id != id, ct)) throw new AlreadyExistsException($"Mã chính sách {r.Code} đã tồn tại.");
+        // Chỉ sửa giá theo mùa ở đây; khuyến mãi sửa ở mục Khuyến mãi (/v1/promotions).
+        var x = id.HasValue ? await db.ChinhSachGias.Include(x => x.ChiTiet).Include(x => x.CacThuApDung).SingleOrDefaultAsync(x => x.Id == id && x.LoaiKhuyenMai == null, ct) ?? throw new ResourceNotFoundException("Không tìm thấy chính sách giá.") : new ChinhSachGia();
         if (id.HasValue) { db.RemoveRange(x.ChiTiet); db.RemoveRange(x.CacThuApDung); await db.SaveChangesAsync(ct); } else db.Add(x);
         x.MaChinhSach = r.Code; x.TenChinhSach = r.Name; x.TuNgay = r.From; x.DenNgay = r.To; x.MucUuTien = r.Priority; x.MoTa = r.Description; x.TrangThai = r.Status;
         x.ChiTiet = r.Lines.Select(l => new ChiTietChinhSachGia { LoaiPhongId = l.RoomTypeId, KieuDieuChinh = l.AdjustmentType, GiaTri = l.Value }).ToList();
@@ -110,9 +113,9 @@ public sealed class PricingPoliciesController(HotelDbContext db) : ControllerBas
         x.TenChinhSach = r.Name; x.Loai = r.Type; x.TuPhut = r.FromMinute; x.DenPhut = r.ToMinute; x.KieuTinh = r.Calculation; x.GiaTri = r.Value; x.TrangThai = r.Status;
     }
     [HttpPatch("deposit-policies/{id:long}/status")]
-    public async Task<IActionResult> DepositStatus(long id, StatusRequest r, CancellationToken ct) { Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG"); var x = await db.Set<ChinhSachCoc>().FindAsync([id], ct) ?? throw new ResourceNotFoundException("Policy was not found."); x.TrangThai = r.Status; await db.SaveChangesAsync(ct); return NoContent(); }
+    public async Task<IActionResult> DepositStatus(long id, StatusRequest r, CancellationToken ct) { Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG"); var x = await db.Set<ChinhSachCoc>().FindAsync([id], ct) ?? throw new ResourceNotFoundException("Không tìm thấy chính sách."); x.TrangThai = r.Status; await db.SaveChangesAsync(ct); return NoContent(); }
     [HttpPatch("cancellation-policies/{id:long}/status")]
-    public async Task<IActionResult> CancelStatus(long id, StatusRequest r, CancellationToken ct) { Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG"); var x = await db.Set<ChinhSachHuy>().FindAsync([id], ct) ?? throw new ResourceNotFoundException("Policy was not found."); x.TrangThai = r.Status; await db.SaveChangesAsync(ct); return NoContent(); }
+    public async Task<IActionResult> CancelStatus(long id, StatusRequest r, CancellationToken ct) { Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG"); var x = await db.Set<ChinhSachHuy>().FindAsync([id], ct) ?? throw new ResourceNotFoundException("Không tìm thấy chính sách."); x.TrangThai = r.Status; await db.SaveChangesAsync(ct); return NoContent(); }
     [HttpPatch("surcharge-policies/{id:long}/status")]
-    public async Task<IActionResult> SurchargeStatus(long id, StatusRequest r, CancellationToken ct) { Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG"); var x = await db.Set<ChinhSachPhuThu>().FindAsync([id], ct) ?? throw new ResourceNotFoundException("Policy was not found."); x.TrangThai = r.Status; await db.SaveChangesAsync(ct); return NoContent(); }
+    public async Task<IActionResult> SurchargeStatus(long id, StatusRequest r, CancellationToken ct) { Input.OneOf(r.Status, "HOAT_DONG", "NGUNG_HOAT_DONG"); var x = await db.Set<ChinhSachPhuThu>().FindAsync([id], ct) ?? throw new ResourceNotFoundException("Không tìm thấy chính sách."); x.TrangThai = r.Status; await db.SaveChangesAsync(ct); return NoContent(); }
 }

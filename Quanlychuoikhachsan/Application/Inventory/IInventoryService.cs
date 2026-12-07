@@ -30,8 +30,8 @@ public sealed partial class InventoryService(HotelDbContext db, CurrentActor act
     public async Task<InventoryItemResponse> CreateItemAsync(CreateInventoryItemRequest r, CancellationToken ct)
     {
         await ValidateItemAsync(r, ct);
-        if (r.ReferenceCost < 0 || r.MinimumStock < 0 || (r.TrackExpiry && !r.TrackLot) || (r.TrackIndividual && r.Type != "TAI_SAN")) throw new InvalidArgumentException("Inventory item tracking flags violate K1 constraints.");
-        if (await db.DanhMucHangHoas.AnyAsync(x => x.MaHang == r.Code, ct)) throw new AlreadyExistsException("The inventory item code already exists.");
+        if (r.ReferenceCost < 0 || r.MinimumStock < 0 || (r.TrackExpiry && !r.TrackLot) || (r.TrackIndividual && r.Type != "TAI_SAN")) throw new InvalidArgumentException("Cách theo dõi của mặt hàng không hợp lệ (không thể vừa theo lô vừa theo từng tài sản).");
+        if (await db.DanhMucHangHoas.AnyAsync(x => x.MaHang == r.Code, ct)) throw new AlreadyExistsException("Mã hàng đã tồn tại.");
         var item = new DanhMucHangHoa { MaHang = r.Code, TenHang = r.Name, LoaiHang = r.Type, DonViTinhId = r.UnitId, NhomHangId = r.GroupId, GiaVonThamChieu = r.ReferenceCost, MucTonToiThieu = r.MinimumStock, TheoDoiLo = r.TrackLot, TheoDoiHanSuDung = r.TrackExpiry, TheoDoiCaThe = r.TrackIndividual, DieuKienBaoQuan = r.StorageCondition, MoTa = r.Description, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         db.DanhMucHangHoas.Add(item); await db.SaveChangesAsync(ct);
         return new(item.Id, item.MaHang, item.TenHang, item.LoaiHang, item.DonViTinhId, item.GiaVonThamChieu, item.TheoDoiLo, item.TheoDoiHanSuDung, item.TheoDoiCaThe, 0);
@@ -41,9 +41,9 @@ public sealed partial class InventoryService(HotelDbContext db, CurrentActor act
     {
         var employeeId = await actor.EmployeeIdAsync(ct);
         await ValidatePurchaseAsync(r.SupplierId, r.WarehouseId, r.Discount, r.Tax, r.Lines, r.Note, ct);
-        if (r.Lines is null || r.Lines.Count == 0) throw new InvalidArgumentException("A purchase order cannot be empty.");
+        if (r.Lines is null || r.Lines.Count == 0) throw new InvalidArgumentException("Phiếu nhập phải có ít nhất một dòng hàng.");
         var lines = r.Lines.Select(x => new ChiTietPhieuNhap { DanhMucHangHoaId = x.ItemId, SoLuong = x.Quantity, DonGiaNhap = x.UnitPrice, ThanhTien = Input.Round(x.Quantity * x.UnitPrice) }).ToList();
-        if (lines.Any(x => x.SoLuong <= 0 || x.DonGiaNhap < 0)) throw new InvalidArgumentException("Purchase quantities must be positive and prices cannot be negative.");
+        if (lines.Any(x => x.SoLuong <= 0 || x.DonGiaNhap < 0)) throw new InvalidArgumentException("Số lượng nhập phải lớn hơn 0 và đơn giá không được âm.");
         var order = new PhieuNhap { MaPhieuNhap = $"PN{Guid.NewGuid():N}", NhaCungCapId = r.SupplierId, KhoId = r.WarehouseId, NhanVienTaoId = employeeId, NgayNhap = DateTime.UtcNow, TongTienHang = lines.Sum(x => x.ThanhTien), ChietKhau = r.Discount, TienThue = r.Tax, TongThanhToan = lines.Sum(x => x.ThanhTien) - r.Discount + r.Tax, GhiChu = r.Note, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, ChiTiet = lines };
         db.PhieuNhaps.Add(order); await db.SaveChangesAsync(ct); return new(order.Id, $"purchase-orders/{order.Id}", order.TrangThai, order.TongThanhToan);
     }
@@ -51,24 +51,24 @@ public sealed partial class InventoryService(HotelDbContext db, CurrentActor act
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await LockPurchaseAsync(id, ct);
-        var order = await db.PhieuNhaps.Include(x => x.ChiTiet).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException($"Purchase order {id} was not found.");
+        var order = await db.PhieuNhaps.Include(x => x.ChiTiet).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException($"Không tìm thấy phiếu nhập (mã {id}).");
         order.NhanVienXacNhanId = await actor.EmployeeIdAsync(ct);
-        if (order.TrangThai != "NHAP") throw new InvalidArgumentException("Only a draft purchase order can be confirmed.");
-        if (order.ChiTiet.Count == 0) throw new InvalidArgumentException("A purchase order cannot be empty.");
+        if (order.TrangThai != "NHAP") throw new InvalidArgumentException("Chỉ xác nhận được phiếu nhập đang ở trạng thái nháp.");
+        if (order.ChiTiet.Count == 0) throw new InvalidArgumentException("Phiếu nhập phải có ít nhất một dòng hàng.");
         var expected = order.ChiTiet.Sum(x => x.ThanhTien);
-        if (expected != order.TongTienHang || order.TongThanhToan != expected - order.ChietKhau + order.TienThue) throw new InvalidArgumentException("Purchase totals do not match purchase details.");
-        if (request.Lines is null || request.Lines.Count != order.ChiTiet.Count || request.Lines.Select(x => x.DetailId).Distinct().Count() != order.ChiTiet.Count) throw new InvalidArgumentException("Every purchase detail must include one receiving allocation.");
+        if (expected != order.TongTienHang || order.TongThanhToan != expected - order.ChietKhau + order.TienThue) throw new InvalidArgumentException("Tổng tiền phiếu nhập không khớp với các dòng hàng.");
+        if (request.Lines is null || request.Lines.Count != order.ChiTiet.Count || request.Lines.Select(x => x.DetailId).Distinct().Count() != order.ChiTiet.Count) throw new InvalidArgumentException("Mỗi dòng hàng của phiếu nhập phải có thông tin nhận hàng (lô / số serial).");
         var confirmations = request.Lines.ToDictionary(x => x.DetailId);
         var itemIds = order.ChiTiet.Select(x => x.DanhMucHangHoaId).ToArray();
         var items = await db.DanhMucHangHoas.Where(x => itemIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
         if (!order.ChiTiet.Select(x => x.Id).ToHashSet().SetEquals(confirmations.Keys))
-            throw new InvalidArgumentException("Receiving allocations must belong to this purchase order.");
+            throw new InvalidArgumentException("Thông tin nhận hàng không thuộc phiếu nhập này.");
         await ValidateReceivingAsync(order, items, confirmations, ct);
         foreach (var line in order.ChiTiet)
         {
             var item = items[line.DanhMucHangHoaId];
             var allocation = confirmations[line.Id];
-            if (item.TheoDoiHanSuDung && (string.IsNullOrWhiteSpace(allocation.LotCode) || allocation.ExpiryDate is null)) throw new InvalidArgumentException("Expiry-tracked purchase lines require a lot with expiry date.");
+            if (item.TheoDoiHanSuDung && (string.IsNullOrWhiteSpace(allocation.LotCode) || allocation.ExpiryDate is null)) throw new InvalidArgumentException("Mặt hàng có hạn sử dụng phải nhập lô kèm hạn sử dụng.");
             long? lotId = null;
             if (item.TheoDoiLo)
             {
@@ -78,23 +78,23 @@ public sealed partial class InventoryService(HotelDbContext db, CurrentActor act
             db.GiaoDichKhos.Add(new GiaoDichKho { MaGiaoDich = $"NK{Guid.NewGuid():N}", KhoId = order.KhoId, DanhMucHangHoaId = line.DanhMucHangHoaId, LoHangId = lotId, PhieuNhapId = order.Id, ChiTietPhieuNhapId = line.Id, NhanVienId = order.NhanVienXacNhanId, LoaiGiaoDich = "NHAP", SoLuongThayDoi = line.SoLuong, ThoiGian = DateTime.UtcNow });
             if (item.TheoDoiCaThe)
             {
-                if (allocation.Serials is not null && allocation.Serials.Count != (int)line.SoLuong) throw new InvalidArgumentException("Asset serial count must equal the received quantity.");
+                if (allocation.Serials is not null && allocation.Serials.Count != (int)line.SoLuong) throw new InvalidArgumentException("Số serial tài sản phải bằng số lượng nhập.");
                 for (var i = 0; i < line.SoLuong; i++) db.TaiSanCaThes.Add(new TaiSanCaThe { MaTaiSan = $"TS{Guid.NewGuid():N}", SoSerial = allocation.Serials?[i].Trim(), DanhMucHangHoaId = item.Id, ChiTietPhieuNhapId = line.Id, KhoId = order.KhoId, GiaMua = line.DonGiaNhap, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
             }
         }
         order.TrangThai = "DA_XAC_NHAN"; order.XacNhanLuc = order.UpdatedAt = DateTime.UtcNow; await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return new(order.Id, $"purchase-orders/{order.Id}", order.TrangThai, order.TongThanhToan);
     }
 
-    public async Task<IssueResponse> CreateIssueAsync(CreateIssueRequest r, CancellationToken ct) { var employeeId = await actor.EmployeeIdAsync(ct); await ValidateIssueAsync(r, ct); if (r.Lines is null || r.Lines.Count == 0) throw new InvalidArgumentException("A stock issue cannot be empty."); var issue = new PhieuXuat { MaPhieuXuat = $"PX{Guid.NewGuid():N}", KhoId = r.WarehouseId, NhanVienTaoId = employeeId, MucDich = r.Purpose, NguoiNhan = r.Recipient, LyDo = r.Reason, NgayXuat = DateTime.UtcNow, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, ChiTiet = r.Lines.Select(x => new ChiTietPhieuXuat { DanhMucHangHoaId = x.ItemId, SoLuong = x.Quantity }).ToList() }; db.PhieuXuats.Add(issue); await db.SaveChangesAsync(ct); return new(issue.Id, $"stock-issues/{issue.Id}", issue.TrangThai); }
+    public async Task<IssueResponse> CreateIssueAsync(CreateIssueRequest r, CancellationToken ct) { var employeeId = await actor.EmployeeIdAsync(ct); await ValidateIssueAsync(r, ct); if (r.Lines is null || r.Lines.Count == 0) throw new InvalidArgumentException("Phiếu xuất phải có ít nhất một dòng hàng."); var issue = new PhieuXuat { MaPhieuXuat = $"PX{Guid.NewGuid():N}", KhoId = r.WarehouseId, NhanVienTaoId = employeeId, MucDich = r.Purpose, NguoiNhan = r.Recipient, LyDo = r.Reason, NgayXuat = DateTime.UtcNow, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, ChiTiet = r.Lines.Select(x => new ChiTietPhieuXuat { DanhMucHangHoaId = x.ItemId, SoLuong = x.Quantity }).ToList() }; db.PhieuXuats.Add(issue); await db.SaveChangesAsync(ct); return new(issue.Id, $"stock-issues/{issue.Id}", issue.TrangThai); }
     public async Task<IssueResponse> ConfirmIssueAsync(long id, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await LockIssueAsync(id, ct);
-        var issue = await db.PhieuXuats.Include(x => x.ChiTiet).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException($"Stock issue {id} was not found.");
+        var issue = await db.PhieuXuats.Include(x => x.ChiTiet).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new ResourceNotFoundException($"Không tìm thấy phiếu xuất (mã {id}).");
         issue.NhanVienXacNhanId = await actor.EmployeeIdAsync(ct);
-        if (issue.ChiTiet.Count == 0 || issue.ChiTiet.Any(x => x.SoLuong <= 0)) throw new InvalidArgumentException("A stock issue must contain positive quantities.");
+        if (issue.ChiTiet.Count == 0 || issue.ChiTiet.Any(x => x.SoLuong <= 0)) throw new InvalidArgumentException("Số lượng xuất phải lớn hơn 0.");
         await LockWarehouseAsync(issue.KhoId, ct);
-        if (issue.TrangThai != "NHAP") throw new InvalidArgumentException("Only a draft stock issue can be confirmed.");
+        if (issue.TrangThai != "NHAP") throw new InvalidArgumentException("Chỉ xác nhận được phiếu xuất đang ở trạng thái nháp.");
         var itemIds = issue.ChiTiet.Select(x => x.DanhMucHangHoaId).ToArray();
         var items = await db.DanhMucHangHoas.Where(x => itemIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
         var itemBalances = await db.GiaoDichKhos
@@ -107,10 +107,10 @@ public sealed partial class InventoryService(HotelDbContext db, CurrentActor act
         foreach (var (itemId, demand) in demandedByItem)
         {
             if (!items.TryGetValue(itemId, out var item))
-                throw new ResourceNotFoundException($"Inventory item {itemId} was not found.");
-            if (item.TheoDoiCaThe || item.TrangThai != "HOAT_DONG") throw new InvalidArgumentException("Use asset transfers for individual assets; inactive items cannot be issued.");
+                throw new ResourceNotFoundException($"Không tìm thấy mặt hàng (mã {itemId}).");
+            if (item.TheoDoiCaThe || item.TrangThai != "HOAT_DONG") throw new InvalidArgumentException("Tài sản theo dõi từng cái thì dùng chức năng điều chuyển tài sản; mặt hàng đã ngừng dùng không xuất được.");
             if (!itemBalances.TryGetValue(itemId, out var available) || available < demand)
-                throw new AlreadyExistsException("Insufficient available stock for the stock issue.");
+                throw new AlreadyExistsException("Tồn kho không đủ để xuất.");
         }
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -151,7 +151,7 @@ public sealed partial class InventoryService(HotelDbContext db, CurrentActor act
                     remaining -= take;
                     if (remaining <= 0) break;
                 }
-                if (remaining > 0) throw new AlreadyExistsException("Insufficient non-expired lot stock for FEFO issue.");
+                if (remaining > 0) throw new AlreadyExistsException("Không đủ hàng còn hạn sử dụng để xuất.");
             }
             else db.GiaoDichKhos.Add(new GiaoDichKho { MaGiaoDich = $"XK{Guid.NewGuid():N}", KhoId = issue.KhoId, DanhMucHangHoaId = item.Id, PhieuXuatId = issue.Id, ChiTietPhieuXuatId = line.Id, NhanVienId = issue.NhanVienXacNhanId, LoaiGiaoDich = "XUAT", SoLuongThayDoi = -line.SoLuong, ThoiGian = DateTime.UtcNow });
         }

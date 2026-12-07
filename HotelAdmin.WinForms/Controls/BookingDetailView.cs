@@ -74,8 +74,11 @@ public sealed class BookingDetailView : Panel
         };
         flow.Controls.Add(head);
 
-        if (d.HoldExpiresAt is { } hold && s.Status is "HOLD" or "CHO_COC")
-            flow.Controls.Add(Banner($"Đang giữ chỗ chờ cọc đến {hold.ToLocalTime():dd/MM HH:mm}. Quá hạn, phòng có thể bị người khác đặt.", AppTheme.WarningBg, AppTheme.WarningFg));
+        if (s.Status is "HOLD" or "CHO_COC" && !d.CanConfirmDeposit && !string.IsNullOrWhiteSpace(d.DepositBlockedReason))
+            flow.Controls.Add(Banner(d.DepositBlockedReason!, AppTheme.WarningBg, AppTheme.WarningFg));
+        // S-03: API đã trả giờ Việt Nam nên hiện thẳng, không ToLocalTime() nữa (trước bị cộng thêm 7 giờ).
+        else if (d.HoldExpiresAt is { } hold && s.Status is "HOLD" or "CHO_COC")
+            flow.Controls.Add(Banner($"Đang giữ chỗ chờ cọc đến {hold:dd/MM HH:mm}. Quá hạn, phòng có thể bị người khác đặt.", AppTheme.WarningBg, AppTheme.WarningFg));
         if (s.Status == "CHO_DUYET_HUY")
             flow.Controls.Add(Banner("Booking đang chờ quản lý duyệt yêu cầu hủy.", AppTheme.WarningBg, AppTheme.WarningFg));
         if (!string.IsNullOrWhiteSpace(d.SpecialRequest))
@@ -85,26 +88,92 @@ public sealed class BookingDetailView : Panel
         flow.Controls.Add(BuildActions(d));
 
         // ---- Phòng ----
-        flow.Controls.Add(SectionTitle($"Phòng ({d.Rooms.Count})"));
+        // 17/11 – đơn nhóm (nhiều phòng trong 1 booking): ghi rõ số phòng, loại phòng, số người; hóa đơn tính chung cho cả đơn.
+        var group = d.Rooms.Count > 1;
+        var people = d.Rooms.Sum(r => r.Adults) > 0
+            ? $"{d.Rooms.Sum(r => r.Adults)} người lớn, {d.Rooms.Sum(r => r.Children)} trẻ em"
+            : $"{s.Adults} người lớn, {s.Children} trẻ em";
+        flow.Controls.Add(SectionTitle(group
+            ? $"Đơn nhóm: {d.Rooms.Count} phòng · {people}"
+            : $"Phòng ({d.Rooms.Count}) · {people}"));
+        if (group)
+        {
+            var types = string.Join(", ", d.Rooms.GroupBy(r => r.RoomTypeName).Select(g => $"{g.Count()} {g.Key}"));
+            flow.Controls.Add(new Label
+            {
+                Text = $"Loại phòng: {types}. Một hóa đơn chung cho cả đơn nhóm (tiền phòng của tất cả phòng, phụ thu, dịch vụ).",
+                AutoSize = false, Height = 38, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Margin = new Padding(0, 0, 0, 4)
+            });
+        }
         var rooms = SmallGrid();
         rooms.AddText("room", "Phòng", 50);
         rooms.AddText("type", "Loại", 80);
+        rooms.AddText("people", "Số người", 60);
         rooms.AddStatus("rstatus", "Tình trạng phòng", v => StatusStyles.ForRoom(v as string), 90);
         rooms.AddText("amount", "Tiền phòng", 80, "#,0 đ", DataGridViewContentAlignment.MiddleRight);
-        foreach (var r in d.Rooms) rooms.Rows.Add(r.RoomNumber, r.RoomTypeName, r.RoomStatus, r.Amount);
+        foreach (var r in d.Rooms)
+            rooms.Rows.Add(r.RoomNumber, r.RoomTypeName, r.Adults + r.Children > 0 ? $"{r.Adults} NL" + (r.Children > 0 ? $" + {r.Children} TE" : "") : "—", r.RoomStatus, r.Amount);
         flow.Controls.Add(Fit(rooms));
 
-        // ---- Giá từng đêm ----
-        flow.Controls.Add(SectionTitle("Giá từng đêm (đã chốt)"));
-        var nights = SmallGrid();
-        nights.AddText("date", "Đêm", 70);
-        nights.AddText("room", "Phòng", 50);
-        nights.AddText("base", "Giá cơ bản", 80, "#,0", DataGridViewContentAlignment.MiddleRight);
-        nights.AddText("adj", "Điều chỉnh", 70, "#,0", DataGridViewContentAlignment.MiddleRight);
-        nights.AddText("sur", "Phụ thu", 60, "#,0", DataGridViewContentAlignment.MiddleRight);
-        nights.AddText("final", "Thành tiền", 80, "#,0", DataGridViewContentAlignment.MiddleRight);
-        foreach (var n in d.Nights) nights.Rows.Add(n.StayDate.ToString("dd/MM/yyyy"), n.RoomNumber, n.BasePrice, n.Adjustment, n.Surcharge, n.FinalPrice);
-        flow.Controls.Add(Fit(nights));
+        // ---- Giá phòng: gộp các đêm liên tiếp của cùng một phòng thành một dòng ----
+        // (đổi phòng giữa kỳ ở → mỗi phòng một dòng). Rê chuột vào cột giá để xem giá từng đêm.
+        flow.Controls.Add(SectionTitle("Giá phòng (đã chốt)"));
+        var prices = SmallGrid();
+        prices.ShowCellToolTips = true; // rê chuột vào cột giá để xem giá từng đêm
+        // Ngày nhận → ngày trả gộp một cột; thành tiền đưa xuống dòng tổng bên dưới để bảng không bị che chữ.
+        prices.AddText("stay", "Nhận → Trả", 95);
+        prices.AddText("room", "Phòng", 45);
+        prices.AddText("base", "Giá phòng × số ngày", 120, null, DataGridViewContentAlignment.MiddleRight);
+        prices.AddText("adj", "Điều chỉnh", 70, "#,0", DataGridViewContentAlignment.MiddleRight);
+        prices.AddText("sur", "Phụ thu", 60, "#,0", DataGridViewContentAlignment.MiddleRight);
+        foreach (var g in PriceSegments(d.Nights))
+        {
+            var count = g.Count;
+            var first = g[0].BasePrice;
+            var baseText = g.All(x => x.BasePrice == first)
+                ? $"{first:#,0} × {count}"
+                : $"{g.Sum(x => x.BasePrice):#,0} ({count} ngày)";
+            var row = prices.Rows[prices.Rows.Add($"{g[0].StayDate:dd/MM} → {g[^1].StayDate.AddDays(1):dd/MM/yyyy}",
+                g[0].RoomNumber, baseText, g.Sum(x => x.Adjustment), g.Sum(x => x.Surcharge))];
+            row.Cells["base"].ToolTipText = string.Join("\n", g.Select(x =>
+                $"{x.StayDate:dd/MM}: {x.BasePrice:#,0}" + (x.Adjustment != 0 ? $" {(x.Adjustment > 0 ? "+" : "−")}{Math.Abs(x.Adjustment):#,0}" : "")
+                + (x.Surcharge != 0 ? $" + phụ thu {x.Surcharge:#,0}" : "") + $" = {x.FinalPrice:#,0}"))
+                + $"\nCộng phòng {g[0].RoomNumber}: {g.Sum(x => x.FinalPrice):#,0} đ";
+        }
+        flow.Controls.Add(Fit(prices));
+        flow.Controls.Add(new Label
+        {
+            Text = $"Thành tiền:  {d.Nights.Sum(x => x.FinalPrice):#,0} đ",
+            Font = AppTheme.BodyBold,
+            ForeColor = AppTheme.Text,
+            TextAlign = ContentAlignment.MiddleRight,
+            AutoSize = false,
+            Height = 28,
+            Padding = new Padding(0, 0, 12, 0),
+            Margin = new Padding(0, 0, 0, 6)
+        });
+
+        // ---- Khuyến mãi khách chọn + quà tặng dịch vụ (lễ tân ghi nhận dịch vụ như thường, hệ thống tự tính 0đ phần được tặng) ----
+        if (d.Promotion is { } promo)
+        {
+            flow.Controls.Add(SectionTitle($"Khuyến mãi: {promo.CampaignName} · {promo.TypeName}"));
+            flow.Controls.Add(Hint($"{promo.Discount}"
+                + (promo.VoucherCode is { } code ? $" · mã {code}" : "")
+                + (promo.MinRooms is { } min ? $" · điều kiện từ {min} phòng (hủy bớt phòng dưới mức này sẽ mất khuyến mãi)" : "")));
+            if (promo.Gifts.Count > 0)
+            {
+                var gifts = SmallGrid();
+                gifts.AddText("service", "Quà tặng", 90);
+                gifts.AddText("rule", "Hạn mức", 150);
+                gifts.AddText("today", "Hôm nay", 60);
+                gifts.AddText("total", "Cả kỳ ở", 60);
+                foreach (var g in promo.Gifts)
+                    gifts.Rows.Add(g.ServiceName, g.Rule,
+                        g.Daily ? $"{g.UsedToday:0.##}/{g.PerDay:0.##}" : "—",
+                        $"{g.UsedTotal:0.##}/{g.Total:0.##} {g.Unit}");
+                flow.Controls.Add(Fit(gifts));
+            }
+        }
 
         // ---- Khách lưu trú ----
         flow.Controls.Add(SectionTitle($"Khách lưu trú ({d.Guests.Count})"));
@@ -196,7 +265,8 @@ public sealed class BookingDetailView : Panel
     private Control BuildActions(FrontDeskBookingDetail d)
     {
         var s = d.Summary;
-        var panel = new FlowLayoutPanel { AutoSize = true, WrapContents = true, BackColor = AppTheme.Surface, Margin = new Padding(0, 4, 0, 4) };
+        // Nút thao tác tự xuống dòng khi khung chi tiết hẹp (26/11): co giãn theo MaximumSize do FitWidths() đặt.
+        var panel = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = AppTheme.Surface, Margin = new Padding(0, 4, 0, 4) };
         var today = DateOnly.FromDateTime(DateTime.Today);
         var arrived = DateOnly.FromDateTime(s.CheckIn) <= today;
         var canWrite = session.HasPermission("BOOKING_WRITE");
@@ -223,15 +293,17 @@ public sealed class BookingDetailView : Panel
         switch (s.Status)
         {
             case "HOLD" or "CHO_COC":
-                if (canDeposit) Add("deposit", "Xác nhận cọc", Glyph.Money, true);
+                if (canDeposit && d.CanConfirmDeposit) Add("deposit", "Xác nhận cọc", Glyph.Money, true);
                 if (canWrite) Add("dates", "Đổi ngày", Glyph.Calendar);
                 if (canWrite) Add("room", "Đổi phòng", Glyph.Switch);
+                if (canWrite && d.Rooms.Count > 1) Add("cancelroom", "Hủy bớt phòng", Glyph.Warning);
                 if (canWrite) Add("cancel", "Hủy", Glyph.Warning);
                 break;
             case "BOOKED":
                 if (canDesk && arrived) Add("checkin", "Nhận phòng", Glyph.ArrowIn, true);
                 if (canWrite) Add("dates", "Đổi ngày", Glyph.Calendar);
                 if (canWrite) Add("room", "Đổi phòng", Glyph.Switch);
+                if (canWrite && d.Rooms.Count > 1) Add("cancelroom", "Hủy bớt phòng", Glyph.Warning);
                 if (canWrite) Add("cancel", "Yêu cầu hủy", Glyph.Warning);
                 if (canWrite && arrived) Add("noshow", "Không đến", Glyph.Clock);
                 break;
@@ -253,6 +325,22 @@ public sealed class BookingDetailView : Panel
             if (c is FlowLayoutPanel f) { f.MaximumSize = new Size(w, 0); f.Width = w; continue; }
             c.Width = w;
         }
+    }
+
+    /// <summary>Gộp giá từng đêm thành các đoạn: cùng một dòng phòng (DetailId + số phòng) và các đêm liên tiếp.</summary>
+    private static List<List<BookingNightLine>> PriceSegments(IEnumerable<BookingNightLine> nights)
+    {
+        var result = new List<List<BookingNightLine>>();
+        foreach (var room in nights.GroupBy(x => (x.DetailId, x.RoomNumber)))
+        {
+            List<BookingNightLine>? current = null;
+            foreach (var night in room.OrderBy(x => x.StayDate))
+            {
+                if (current is null || current[^1].StayDate.AddDays(1) != night.StayDate) result.Add(current = []);
+                current.Add(night);
+            }
+        }
+        return result.OrderBy(x => x[0].StayDate).ThenBy(x => x[0].RoomNumber).ToList();
     }
 
     private static ModernGrid SmallGrid()

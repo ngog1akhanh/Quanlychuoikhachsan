@@ -29,6 +29,10 @@ public static class Labels
         ["FAILED"] = ("Thất bại", Tone.Danger),
         ["REFUND_REQUIRED"] = ("Cần hoàn tiền", Tone.Danger),
         ["REFUNDED"] = ("Đã hoàn", Tone.Neutral),
+        // Yêu cầu hủy / thay đổi đặt phòng (báo cáo Đặt phòng, file xuất Excel/CSV)
+        ["CHO_DUYET"] = ("Chờ duyệt", Tone.Warning),
+        ["DA_DUYET"] = ("Đã duyệt", Tone.Success),
+        ["TU_CHOI"] = ("Từ chối", Tone.Danger),
         // Buồng phòng
         ["DANG_THUC_HIEN"] = ("Đang làm", Tone.Info),
         ["DON_CHECKOUT"] = ("Dọn sau trả phòng", Tone.Neutral),
@@ -106,6 +110,22 @@ public static class Labels
         ["GIAM_%"] = ("Giảm %", Tone.Neutral),
         ["TANG_TIEN"] = ("Tăng tiền", Tone.Neutral),
         ["GIAM_TIEN"] = ("Giảm tiền", Tone.Neutral),
+        //Ưu đai / sự kiện
+        ["CHINH_SACH"] = ("Chính sách", Tone.Info),
+        ["UU_DAI"] = ("Ưu đãi", Tone.Lime),
+        // Khuyến mãi
+        ["VOUCHER"] = ("Voucher", Tone.Info),
+        ["DON_NHOM"] = ("Đơn nhóm", Tone.Warning),
+        // Đợt khuyến mãi (tình trạng hôm nay) và voucher tặng
+        ["DANG_CHAY"] = ("Đang chạy", Tone.Success),
+        ["CHUA_BAT_DAU"] = ("Chưa bắt đầu", Tone.Info),
+        ["DA_KET_THUC"] = ("Đã kết thúc", Tone.Neutral),
+        ["CHUA_DUNG"] = ("Chưa dùng", Tone.Success),
+        ["DA_DUNG"] = ("Đã dùng", Tone.Info),
+        ["DA_THU_HOI"] = ("Đã thu hồi", Tone.Danger),
+        ["TU_DONG"] = ("Tự động", Tone.Lime),
+        ["THU_CONG"] = ("Tặng tay", Tone.Neutral),
+        ["SU_KIEN"] = ("Sự kiện", Tone.Warning),
     };
 
     public static string Of(string? code)

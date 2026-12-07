@@ -632,11 +632,11 @@ FROM dat_phong dp
 WHERE dp.ma_dat_phong LIKE 'DEMO-%' AND dp.trang_thai IN ('BOOKED', 'DANG_O', 'DA_TRA');
 
 -- Hóa đơn phòng
--- DA_TRA: đã thanh toán đủ (VAT 10%), cọc trừ vào hóa đơn, phần còn lại thu khi trả phòng
+-- DA_TRA: đã thanh toán đủ (VAT 10%), cọc trừ vào hóa đơn, phần còn lại thu khi trả phòng (gồm DPDEMO0001/0002 khách web đã trả phòng)
 INSERT IGNORE INTO hoa_don_phong (ma_hoa_don, dat_phong_id, nhan_vien_lap_id, ngay_lap, tien_phong, tien_phu_thu, tien_boi_thuong, tien_thue, tong_tien, trang_thai)
 SELECT CONCAT('HD-', dp.ma_dat_phong), dp.id, (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV002'),
        dp.du_kien_tra, dp.tong_tien_du_kien, 0, 0, ROUND(dp.tong_tien_du_kien * 0.1, 0), ROUND(dp.tong_tien_du_kien * 1.1, 0), 'DA_THANH_TOAN'
-FROM dat_phong dp WHERE dp.ma_dat_phong LIKE 'DEMO-%' AND dp.trang_thai = 'DA_TRA';
+FROM dat_phong dp WHERE (dp.ma_dat_phong LIKE 'DEMO-%' OR dp.ma_dat_phong LIKE 'DPDEMO%') AND dp.trang_thai = 'DA_TRA';
 
 -- DANG_O: hóa đơn nháp như lúc check-in; khi trả phòng app sẽ chốt -> thu tiền -> trả phòng
 INSERT IGNORE INTO hoa_don_phong (ma_hoa_don, dat_phong_id, nhan_vien_lap_id, ngay_lap, tien_phong, tong_tien, trang_thai)
@@ -649,7 +649,7 @@ SELECT h.id, pc.id, pc.so_tien
 FROM hoa_don_phong h
 JOIN dat_phong dp ON dp.id = h.dat_phong_id AND dp.trang_thai = 'DA_TRA'
 JOIN phieu_coc pc ON pc.dat_phong_id = dp.id AND pc.trang_thai = 'DA_THANH_TOAN'
-WHERE h.ma_hoa_don LIKE 'HD-DEMO-%';
+WHERE h.ma_hoa_don LIKE 'HD-DEMO-%' OR h.ma_hoa_don LIKE 'HD-DPDEMO%';
 
 INSERT IGNORE INTO thanh_toan_hoa_don_phong (ma_thanh_toan, hoa_don_phong_id, nhan_vien_thu_id, phuong_thuc_id, so_tien, thoi_gian_thanh_toan, cong_thanh_toan, ma_giao_dich, trang_thai)
 SELECT CONCAT('TT-', dp.ma_dat_phong), h.id, (SELECT id FROM nhan_vien WHERE ma_nhan_vien = 'NV002'),
@@ -658,7 +658,7 @@ SELECT CONCAT('TT-', dp.ma_dat_phong), h.id, (SELECT id FROM nhan_vien WHERE ma_
 FROM hoa_don_phong h
 JOIN dat_phong dp ON dp.id = h.dat_phong_id AND dp.trang_thai = 'DA_TRA'
 JOIN phieu_coc pc ON pc.dat_phong_id = dp.id
-WHERE h.ma_hoa_don LIKE 'HD-DEMO-%';
+WHERE h.ma_hoa_don LIKE 'HD-DEMO-%' OR h.ma_hoa_don LIKE 'HD-DPDEMO%';
 
 -- Lịch sử trạng thái
 INSERT INTO lich_su_trang_thai_dat_phong (dat_phong_id, trang_thai_cu, trang_thai_moi, tai_khoan_thuc_hien_id, ly_do, created_at)
@@ -685,13 +685,13 @@ SELECT h.id, g.chi_tiet_dat_phong_id, 'TIEN_PHONG', CONCAT('Tiền phòng đêm 
 FROM hoa_don_phong h
 JOIN chi_tiet_dat_phong ct ON ct.dat_phong_id = h.dat_phong_id
 JOIN gia_dem_dat_phong g ON g.chi_tiet_dat_phong_id = ct.id
-WHERE h.ma_hoa_don LIKE 'HD-DEMO-%' AND h.trang_thai = 'DA_THANH_TOAN'
+WHERE (h.ma_hoa_don LIKE 'HD-DEMO-%' OR h.ma_hoa_don LIKE 'HD-DPDEMO%') AND h.trang_thai = 'DA_THANH_TOAN'
   AND NOT EXISTS (SELECT 1 FROM chi_tiet_hoa_don_phong x WHERE x.hoa_don_phong_id = h.id);
 
 INSERT INTO chi_tiet_hoa_don_phong (hoa_don_phong_id, loai_dong, noi_dung, so_luong, don_gia, thanh_tien)
 SELECT h.id, 'THUE', 'VAT 10%', 1, h.tien_thue, h.tien_thue
 FROM hoa_don_phong h
-WHERE h.ma_hoa_don LIKE 'HD-DEMO-%' AND h.trang_thai = 'DA_THANH_TOAN' AND h.tien_thue > 0
+WHERE (h.ma_hoa_don LIKE 'HD-DEMO-%' OR h.ma_hoa_don LIKE 'HD-DPDEMO%') AND h.trang_thai = 'DA_THANH_TOAN' AND h.tien_thue > 0
   AND NOT EXISTS (SELECT 1 FROM chi_tiet_hoa_don_phong x WHERE x.hoa_don_phong_id = h.id AND x.loai_dong = 'THUE');
 
 -- 7c. DANH MUC DICH VU ----------------------------------------------------------

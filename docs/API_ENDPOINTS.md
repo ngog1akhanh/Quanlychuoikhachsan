@@ -1,6 +1,6 @@
 # Danh mục API
 
-Tổng hiện tại: **245 thao tác HTTP** trên **200 đường dẫn** (bao gồm API có sẵn và API bổ sung).
+Tổng hiện tại: **265 thao tác HTTP** trên **216 đường dẫn** (bao gồm API có sẵn và API bổ sung).
 
 Sinh từ Swagger và metadata phân quyền của HTTP test host. Body/response chi tiết xem [OpenAPI](openapi.json); luồng sử dụng xem [hướng dẫn](API_WORKFLOWS.md).
 
@@ -89,6 +89,7 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 | POST | `/v1/refunds/{id}:confirm` | REFUND_CONFIRM |
 | GET | `/v1/shifts` | BILLING_READ |
 | POST | `/v1/shifts` | BILLING_PAYMENT_WRITE |
+| GET | `/v1/shifts/mine` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 | GET | `/v1/shifts/{id}/reconciliation` | BILLING_READ |
 | POST | `/v1/shifts/{id}:close` | BILLING_PAYMENT_WRITE |
 
@@ -152,6 +153,9 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 | GET | `/v1/front-desk/bookings/{id}/checkout-preview` | BILLING_READ |
 | PUT | `/v1/front-desk/bookings/{id}/guests` | BOOKING_WRITE |
 | POST | `/v1/front-desk/bookings/{id}:cancel` | BOOKING_WRITE |
+| POST | `/v1/front-desk/bookings/{id}:cancel-room` | BOOKING_WRITE |
+| GET | `/v1/front-desk/promotions?customerId=` | BOOKING_WRITE; ưu đãi / đơn nhóm chọn được tại quầy (kể cả đợt nội bộ, giá hợp đồng của khách) |
+| GET | `/v1/front-desk/promotions/vouchers?customerId=` | BOOKING_WRITE; voucher trong ví của khách (chưa dùng, còn hạn) để lễ tân chọn khi tạo booking (05/12/2026) |
 | POST | `/v1/front-desk/bookings/{id}:change-dates` | BOOKING_WRITE |
 | POST | `/v1/front-desk/bookings/{id}:change-room` | BOOKING_WRITE |
 | POST | `/v1/front-desk/bookings/{id}:check-in` | BOOKING_WRITE |
@@ -206,6 +210,7 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 | PUT | `/v1/housekeeping-tasks/{id}/assignee` | HOUSEKEEPING_ASSIGN |
 | PATCH | `/v1/housekeeping-tasks/{id}/status` | HOUSEKEEPING_WRITE |
 | GET | `/v1/room-conditions` | HOUSEKEEPING_READ |
+| PUT | `/v1/room-conditions/{id}` | HOUSEKEEPING_WRITE |
 | PATCH | `/v1/room-conditions/{id}` | HOUSEKEEPING_WRITE |
 
 ## Inventory
@@ -259,7 +264,24 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 |---|---|---|
 | GET | `/v1/reports/invoice-stats/periods` | REPORT_READ |
 | GET | `/v1/reports/invoice-stats/products` | REPORT_READ |
+| GET | `/v1/reports/invoice-stats/revenue` | REPORT_READ |
 | GET | `/v1/reports/invoice-stats/staff` | REPORT_READ |
+
+## Promotions
+
+| Method | Endpoint | Quyền truy cập |
+|---|---|---|
+| GET | `/v1/promotions/campaigns` | PRICING_WRITE |
+| GET | `/v1/promotions/campaigns/{id}` | PRICING_WRITE |
+| POST | `/v1/promotions/campaigns` | PRICING_WRITE |
+| PUT | `/v1/promotions/campaigns/{id}` | PRICING_WRITE |
+| PATCH | `/v1/promotions/campaigns/{id}/status` | PRICING_WRITE |
+| PATCH | `/v1/promotions/offers/{id}/status` | PRICING_WRITE |
+| GET | `/v1/promotions/gift-vouchers` | PRICING_WRITE |
+| POST | `/v1/promotions/gift-vouchers` | PRICING_WRITE |
+| POST | `/v1/promotions/gift-vouchers/{id}/revoke` | PRICING_WRITE |
+| GET | `/v1/promotions/usages` | PRICING_WRITE |
+| GET | `/v1/promotions/usages/{bookingId}` | PRICING_WRITE |
 
 ## MyAccount
 
@@ -271,6 +293,7 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 | GET | `/v1/me` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 | PUT | `/v1/me` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 | GET | `/v1/me/bookings` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
+| GET | `/v1/me/vouchers` | JWT; voucher được tặng của khách đang đăng nhập |
 | POST | `/v1/me/change-password` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 
 ## Notifications
@@ -279,8 +302,11 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 |---|---|---|
 | GET | `/v1/notifications` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 | POST | `/v1/notifications` | NOTIFICATION_WRITE |
+| POST | `/v1/notifications/read-all` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
+| GET | `/v1/notifications/recipients` | NOTIFICATION_WRITE |
 | GET | `/v1/notifications/settings` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 | PUT | `/v1/notifications/settings` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
+| GET | `/v1/notifications/unread-count` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 | POST | `/v1/notifications/{id}:read` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 
 ## OperationalReports
@@ -291,6 +317,7 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 | GET | `/v1/reports/customers` | REPORT_READ |
 | GET | `/v1/reports/inventory` | REPORT_READ |
 | GET | `/v1/reports/operations` | REPORT_READ |
+| GET | `/v1/reports/purchases` | REPORT_READ |
 | GET | `/v1/reports/revenue-breakdown` | REPORT_READ |
 | GET | `/v1/reports/services` | REPORT_READ |
 
@@ -308,15 +335,18 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 |---|---|---|
 | GET | `/v1/cancellation-policies` | Công khai |
 | POST | `/v1/cancellation-policies` | PRICING_WRITE |
+| PUT | `/v1/cancellation-policies/{id}` | PRICING_WRITE |
 | PATCH | `/v1/cancellation-policies/{id}/status` | PRICING_WRITE |
 | GET | `/v1/deposit-policies` | PRICING_WRITE |
 | POST | `/v1/deposit-policies` | PRICING_WRITE |
+| PUT | `/v1/deposit-policies/{id}` | PRICING_WRITE |
 | PATCH | `/v1/deposit-policies/{id}/status` | PRICING_WRITE |
 | GET | `/v1/pricing-policies` | PRICING_WRITE |
 | POST | `/v1/pricing-policies` | PRICING_WRITE |
 | PUT | `/v1/pricing-policies/{id}` | PRICING_WRITE |
 | GET | `/v1/surcharge-policies` | PRICING_WRITE |
 | POST | `/v1/surcharge-policies` | PRICING_WRITE |
+| PUT | `/v1/surcharge-policies/{id}` | PRICING_WRITE |
 | PATCH | `/v1/surcharge-policies/{id}/status` | PRICING_WRITE |
 
 ## Reports
@@ -354,7 +384,22 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 | GET | `/v1/room-calendar` | ROOM_READ |
 | PATCH | `/v1/room-types/{id}` | ROOM_TYPE_WRITE |
 | PATCH | `/v1/rooms/{id}` | ROOM_WRITE |
+| GET | `/v1/rooms/{id}/future-bookings` | ROOM_READ |
 | POST | `/v1/rooms/{id}:set-status` | ROOM_WRITE |
+
+## RoomConditionEvidence
+
+| Method | Endpoint | Quyền truy cập |
+|---|---|---|
+| GET | `/v1/room-conditions/evidence/{name}` | HOUSEKEEPING_READ |
+| POST | `/v1/room-conditions/evidence:upload` | HOUSEKEEPING_WRITE |
+
+## RoomTypeImages
+
+| Method | Endpoint | Quyền truy cập |
+|---|---|---|
+| GET | `/v1/room-types/{id}/images` | ROOM_TYPE_READ |
+| POST | `/v1/room-types/{id}/images:upload` | ROOM_TYPE_WRITE |
 
 ## RoomTypes
 
@@ -410,3 +455,14 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 |---|---|---|
 | POST | `/v1/invoices/{invoiceId}/vietqr-payment` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
 | POST | `/v1/payments/vietqr/{orderId}/inquiry` | JWT; kiểm tra chủ sở hữu/quyền trong nghiệp vụ |
+
+## WebContent
+
+| Method | Endpoint | Quyền truy cập |
+|---|---|---|
+| GET | `/v1/public/hotel-info` | Công khai |
+| GET | `/v1/web-contents` | HOTEL_WRITE |
+| POST | `/v1/web-contents` | HOTEL_WRITE |
+| PUT | `/v1/web-contents/{id}` | HOTEL_WRITE |
+| DELETE | `/v1/web-contents/{id}` | HOTEL_WRITE |
+| PATCH | `/v1/web-contents/{id}/status` | HOTEL_WRITE |

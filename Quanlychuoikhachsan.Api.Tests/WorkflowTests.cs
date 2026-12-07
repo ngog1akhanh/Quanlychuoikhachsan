@@ -76,6 +76,8 @@ public sealed class WorkflowTests
     public async Task Draft_cancel_preserves_financial_source_and_requires_manager_approval()
     {
         await using var s = new TestStore(); await s.SeedAsync(); var b = await s.SeedStayAsync("BOOKED"); s.UseAccount(2);
+        // 05/12/2026: chỉ booking ĐÃ CỌC mới cần quản lý duyệt hủy (booking chưa cọc hủy ngay – xem ReviewFixes0512Tests).
+        s.Db.Add(new PhieuCoc { MaPhieuCoc = "PC-W1", DatPhongId = b.Id, PhuongThucId = 1, SoTien = 30, TrangThai = "DA_THANH_TOAN" }); await s.Db.SaveChangesAsync();
         var r = await s.Bookings.CancelAsync(2, b.Id, new("Plans changed"), Ct); Assert.Equal("CHO_DUYET_HUY", b.TrangThai);
         Assert.Equal("CHO_DUYET", r.Status); await Assert.ThrowsAsync<InvalidArgumentException>(() => s.Bookings.CancelAsync(2, b.Id, new("again"), Ct));
     }

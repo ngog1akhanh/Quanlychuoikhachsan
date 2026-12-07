@@ -43,7 +43,7 @@ Thư mục trong `Quanlychuoikhachsan/`:
 
 > Người mới, máy chưa có database: xem hướng dẫn từng bước [HUONG_DAN_CAI_DAT_TU_DAU.md](HUONG_DAN_CAI_DAT_TU_DAU.md).
 
-Dựng database **mới**: chạy **một file** `Quanlychuoikhachsan/Database/Install/hotel_management_full.sql` (Workbench: File → Open SQL Script → ⚡ Execute all). File tạo database `hotel_management` gồm schema, bảng VietQR, quyền, ràng buộc (67 bảng, 5 view, 6 vai trò, 42 quyền) **và toàn bộ dữ liệu demo**: `seed_demo`, `seed_operations_demo`, `seed_kho_demo`, `seed_thong_ke`. Không chạy thêm script nguồn sau file này.
+Dựng database **mới**: chạy **một file** `Quanlychuoikhachsan/Database/Install/hotel_management_full.sql` (Workbench: File → Open SQL Script → ⚡ Execute all). File tạo database `hotel_management` gồm schema, bảng VietQR, quyền, ràng buộc (71 bảng, 5 view, 6 vai trò, 42 quyền) **và toàn bộ dữ liệu demo**: `seed_demo`, `seed_operations_demo`, `seed_kho_demo`, `seed_bo_sung`, `seed_khuyen_mai`, `seed_lich_su_3_nam`, `seed_lich_su_van_hanh`, `seed_chuan_hoa` (thứ tự trong `scripts/build_database.py`). Không chạy thêm script nguồn sau file này.
 
 - Database tên này đã tồn tại thì import dừng ở dòng đầu; muốn dựng lại thì `DROP DATABASE hotel_management;` trước.
 - Tài khoản demo nằm trong `tai khoan test demo.txt`, mật khẩu chung `12345`.
@@ -120,9 +120,9 @@ dotnet run --project Quanlychuoikhachsan --launch-profile http
 | Cọc QR | Đủ tiền + phòng còn giữ → `BOOKED`. Thiếu tiền hoặc hết giữ phòng → phiếu hoàn chờ xử lý. |
 | Nhận phòng | Chỉ khi đã đến ngày lưu trú và mọi phòng ở trạng thái Sẵn sàng |
 | Trả phòng | 3 bước: **chốt hóa đơn → thu tiền → trả phòng**. API từ chối trả phòng khi hóa đơn chưa phát hành hoặc còn nợ |
-| Hóa đơn | Đã phát hành thì không sửa; sai thì hủy và lập lại. Gửi lại cùng `transaction_id` không bị thu hai lần |
+| Hóa đơn | Đã phát hành thì không sửa; sai thì hủy và lập lại **khi khách còn đang ở**. Booking đã trả phòng thì không hủy được hóa đơn (không lập lại được hóa đơn thay thế); thu thừa thì lập phiếu hoàn. Gửi lại cùng `transaction_id` không bị thu hai lần |
 | Thu cọc tại quầy | Có trường `reference` để chống thu trùng khi bấm lại |
-| Hủy booking | Khách gửi yêu cầu → quản lý duyệt. Duyệt tạo phiếu hoàn `CHO_XU_LY`; đây chỉ là ghi nhận, không tự chuyển tiền |
+| Hủy booking | Khách gửi yêu cầu → quản lý duyệt. Duyệt tạo phiếu hoàn `CHO_XU_LY` (đồng ý hoàn, chưa chi tiền). Thu ngân trả tiền cho khách rồi xác nhận `/refunds/{id}:confirm` → `THANH_CONG`; lúc này mới trừ vào ca thu ngân của người chi và báo khách đã hoàn. Cọc VietQR hoàn bằng phương thức thực tế (chuyển khoản/tiền mặt) |
 | Dịch vụ | Hoàn thành yêu cầu dịch vụ tạo hóa đơn dịch vụ riêng, không cộng vào hóa đơn phòng |
 | Kho | Tồn kho tính từ sổ kho; phiếu đã xác nhận không sửa; xuất kho theo lô hết hạn trước (FEFO) |
 

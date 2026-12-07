@@ -86,7 +86,9 @@ public sealed class FrontDeskPage : PageBase
 
     public override async Task LoadDataAsync()
     {
-        day = await Api.GetFrontDeskDayAsync(DateOnly.FromDateTime(date.Value));
+        var data = await Api.GetFrontDeskDayAsync(DateOnly.FromDateTime(date.Value));
+        if (IsDisposed || Disposing) return; // trang đã bị đóng khi đang chờ API
+        day = data;
         Fill(arrivals, day.Arrivals, b => b.CheckIn);
         Fill(departures, day.Departures, b => b.CheckOut);
         Fill(inHouse, day.InHouse, b => b.CheckOut);
@@ -105,6 +107,7 @@ public sealed class FrontDeskPage : PageBase
     private static void Fill(ModernGrid grid, List<FrontDeskBookingItem> items, Func<FrontDeskBookingItem, DateTime> time)
     {
         grid.Tag = items;
+        if (grid.IsDisposed || grid.ColumnCount == 0) return;
         grid.Rows.Clear();
         foreach (var b in items)
             grid.Rows.Add(b.BookingCode, b.CustomerName, b.Rooms, time(b).ToString(time(b).Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm"), b.Status);
@@ -136,6 +139,8 @@ public sealed class FrontDeskPage : PageBase
     private async Task ReloadSafeAsync()
     {
         try { await LoadDataAsync(); }
-        catch (ApiException ex) { Ui.Error(FindForm(), ex.Message); }
+        catch (ApiException ex) { if (!IsDisposed) Ui.Error(FindForm(), ex.Message); }
+        // Trang đã đóng (chuyển menu) khi đang chờ API: bỏ qua.
+        catch (Exception) when (IsDisposed || Disposing) { }
     }
 }

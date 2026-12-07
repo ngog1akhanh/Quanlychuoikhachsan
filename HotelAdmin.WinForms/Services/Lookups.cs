@@ -55,6 +55,14 @@ public sealed class Lookups(ApiClient api)
     public Task<List<(string Text, long Value)>> EmployeesAsync()
         => OptionsAsync(EmployeesUrl, e => $"{J.Str(e, "full_name")} ({J.Str(e, "position")})");
 
+    /// <summary>Nhân viên có chức vụ Buồng phòng (để giao việc dọn). Chưa ai có chức vụ này thì trả mọi nhân viên đang làm.</summary>
+    public async Task<List<(string Text, long Value)>> HousekeepersAsync()
+    {
+        var staff = await OptionsAsync(EmployeesUrl, e => J.Str(e, "full_name"),
+            e => J.Str(e, "position_code").ToUpperInvariant() is "BUONG_PHONG" or "HOUSEKEEPING");
+        return staff.Count > 0 ? staff : await EmployeesAsync();
+    }
+
     public Task<List<(string Text, long Value)>> RoomTypesAsync()
         => OptionsAsync(RoomTypesUrl, e => $"{J.Str(e, "code")} · {J.Str(e, "name")}");
 

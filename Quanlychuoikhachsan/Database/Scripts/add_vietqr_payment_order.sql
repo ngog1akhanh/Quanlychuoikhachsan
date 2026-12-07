@@ -30,27 +30,4 @@ INSERT INTO phuong_thuc_thanh_toan (ma_phuong_thuc, ten_phuong_thuc, trang_thai)
 VALUES ('VIETQR', 'VietQR', 'HOAT_DONG')
 ON DUPLICATE KEY UPDATE ten_phuong_thuc = VALUES(ten_phuong_thuc);
 
--- Khai báo quyền VietQR trước khi liên kết các quyền theo vai trò.
-INSERT INTO quyen (ma_quyen, ten_quyen, nhom_quyen, mo_ta)
-VALUES
-  ('VIETQR_PAYMENT_READ', 'Xem yêu cầu thanh toán VietQR', 'PAYMENT', 'Xem danh sách yêu cầu thanh toán VietQR.'),
-  ('VIETQR_PAYMENT_NOTE_WRITE', 'Cập nhật ghi chú VietQR', 'PAYMENT', 'Cập nhật ghi chú của yêu cầu VietQR.'),
-  ('VIETQR_PAYMENT_STATUS_WRITE', 'Cập nhật trạng thái VietQR', 'PAYMENT', 'Quản lý trạng thái không được xác nhận PAID thủ công.')
-ON DUPLICATE KEY UPDATE ten_quyen = VALUES(ten_quyen), nhom_quyen = VALUES(nhom_quyen), mo_ta = VALUES(mo_ta);
-
--- ADMIN được quản lý trạng thái; MANAGER chỉ đọc và sửa ghi chú.
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT roles.id, permissions.id
-FROM vai_tro roles
-JOIN quyen permissions ON permissions.ma_quyen IN (
-  'VIETQR_PAYMENT_READ', 'VIETQR_PAYMENT_NOTE_WRITE', 'VIETQR_PAYMENT_STATUS_WRITE'
-)
-WHERE roles.ma_vai_tro = 'ADMIN';
-
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT roles.id, permissions.id
-FROM vai_tro roles
-JOIN quyen permissions ON permissions.ma_quyen IN (
-  'VIETQR_PAYMENT_READ', 'VIETQR_PAYMENT_NOTE_WRITE'
-)
-WHERE roles.ma_vai_tro = 'MANAGER';
+-- Quyền VietQR (VIETQR_PAYMENT_*) được khai báo và gán cho vai trò trong seed_api_permissions.sql.

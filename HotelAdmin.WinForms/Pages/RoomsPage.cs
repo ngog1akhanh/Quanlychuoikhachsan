@@ -215,7 +215,9 @@ public sealed class RoomsPage : PageBase
 
     private async Task LoadBoardAsync()
     {
-        boardItems = await Api.GetRoomBoardAsync();
+        var board = await Api.GetRoomBoardAsync();
+        if (IsDisposed || Disposing) return; // trang đã bị đóng khi đang chờ API
+        boardItems = board;
         RenderFilters();
         RenderBoard();
     }
@@ -303,7 +305,9 @@ public sealed class RoomsPage : PageBase
 
     private async Task LoadTypesAsync()
     {
-        types = await Api.GetRoomTypeSummariesAsync();
+        var list = await Api.GetRoomTypeSummariesAsync();
+        if (IsDisposed || Disposing) return;
+        types = list;
         typesPanel.SuspendLayout();
         typesPanel.Controls.Clear();
         foreach (var t in types) typesPanel.Controls.Add(TypeCard(t));
@@ -354,7 +358,9 @@ public sealed class RoomsPage : PageBase
     {
         var fromDate = DateOnly.FromDateTime(calFrom.Value);
         var toDate = fromDate.AddDays(SelectedDays() - 1);
-        calendarData = await Api.GetRoomCalendarAsync(fromDate, toDate);
+        var cal = await Api.GetRoomCalendarAsync(fromDate, toDate);
+        if (IsDisposed || Disposing || calendar.IsDisposed) return;
+        calendarData = cal;
         RenderCalendar();
     }
 
@@ -460,7 +466,9 @@ public sealed class RoomsPage : PageBase
     private async Task ReloadSafeAsync()
     {
         try { await LoadDataAsync(); }
-        catch (ApiException ex) { Ui.Error(FindForm(), ex.Message); }
+        catch (ApiException ex) { if (!IsDisposed) Ui.Error(FindForm(), ex.Message); }
+        // Trang đã đóng (chuyển menu) khi đang chờ API: bỏ qua.
+        catch (Exception) when (IsDisposed || Disposing) { }
     }
 
     private async Task<T> SafeAsync<T>(Func<CancellationToken, Task<T>> call, T fallback)

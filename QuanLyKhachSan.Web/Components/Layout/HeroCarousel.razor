@@ -1,0 +1,121 @@
+@* Hero trang chủ dạng trình chiếu (05/12):
+   trang 1 = "Một kỳ nghỉ theo cách của bạn", sau đó mỗi đợt khuyến mãi đang chạy là một trang, hết thì quay lại trang 1.
+   Tự chuyển sau 7 giây, rê chuột vào thì dừng; chấm tròn / mũi tên để chuyển tay.
+   Không có ưu đãi nào thì chỉ còn trang 1, không hiện nút chuyển. Thay cho thanh thông báo ưu đãi cũ (PromoBanner). *@
+@inject HotelInfoService InfoSvc
+@implements IDisposable
+
+<section class="booking-hero @BackgroundClass" aria-roledescription="carousel" aria-label="Giới thiệu và ưu đãi"
+         @onmouseenter="() => _hold = true" @onmouseleave="() => _hold = false">
+    <div class="booking-hero-shade"></div>
+
+    @if (_index == 0)
+    {
+        <div class="container booking-hero-inner hero-slide" @key="0">
+            <div class="hero-copy">
+                <span class="hero-kicker"><span class="kicker-dot"></span> TRẢI NGHIỆM NGHỈ DƯỠNG ĐÁNG NHỚ</span>
+                <h1>Một kỳ nghỉ<br /><em>theo cách của bạn.</em></h1>
+                <p>@HotelInfo.Slogan. Khám phá không gian lưu trú tinh tế, chọn căn phòng phù hợp và đặt trực tuyến chỉ trong vài bước.</p>
+                <div class="hero-actions">
+                    <a class="btn btn-lime btn-lg" href="rooms">Khám phá phòng <span aria-hidden="true">↗</span></a>
+                    <a class="hero-text-link" href="#trai-nghiem">Khám phá khách sạn <span aria-hidden="true">↓</span></a>
+                </div>
+                <div class="hero-proof">
+                    <div class="proof-avatars"><span>H</span><span>G</span><span>K</span></div>
+                    <div><strong>Đặt phòng dễ dàng</strong><small>Chủ động chọn phòng và thời gian lưu trú</small></div>
+                </div>
+            </div>
+            <div class="hero-note">
+                <span class="note-icon">✦</span>
+                <div><strong>Stay a little longer.</strong><small>Thoải mái tận hưởng từng khoảnh khắc.</small></div>
+            </div>
+        </div>
+        <div class="hero-bottom-label"><span>01</span> / NGHỈ NGƠI · KHÁM PHÁ · TẬN HƯỞNG</div>
+    }
+    else
+    {
+        var c = _items[_index - 1];
+        <div class="container booking-hero-inner hero-slide hero-promo" @key="_index">
+            <div class="hero-copy">
+                <span class="hero-kicker hero-promo-kicker"><span class="kicker-dot"></span> ƯU ĐÃI ĐANG DIỄN RA · @_index/@_items.Count</span>
+                <h1>@c.Name</h1>
+                <p>@(string.IsNullOrWhiteSpace(c.Lead) ? c.Text : c.Lead)</p>
+                <div class="hero-actions">
+                    <a class="btn btn-lime btn-lg" href="rooms">Đặt phòng với ưu đãi <span aria-hidden="true">↗</span></a>
+                    <a class="hero-text-link" href="thong-tin-chinh-sach#uu-dai">Xem điều kiện áp dụng</a>
+                </div>
+            </div>
+            <div class="hero-promo-card">
+                <div class="hero-promo-badge">@(c.Badge ?? "Ưu đãi")</div>
+                @if (c.Points is { Count: > 0 })
+                {
+                    <ul>
+                        @foreach (var point in c.Points)
+                        {
+                            <li><span aria-hidden="true">✓</span>@point</li>
+                        }
+                    </ul>
+                }
+                <div class="hero-promo-until">Áp dụng đến hết @c.To.ToString("dd/MM/yyyy")</div>
+            </div>
+        </div>
+        <div class="hero-bottom-label"><span>@((_index + 1).ToString("00"))</span> / ƯU ĐÃI ĐANG DIỄN RA</div>
+    }
+
+    @if (_items.Count > 0)
+    {
+        <div class="hero-carousel-nav">
+            <div class="hero-dots">
+                @for (var i = 0; i <= _items.Count; i++)
+                {
+                    var k = i;
+                    <button type="button" class="@(k == _index ? "on" : "")" aria-label="@(k == 0 ? "Trang giới thiệu" : "Ưu đãi: " + _items[k - 1].Name)"
+                            aria-current="@(k == _index ? "true" : "false")" @onclick="() => Go(k)"></button>
+                }
+            </div>
+            <button type="button" class="hero-arrow" aria-label="Trang trước" @onclick="() => Go(_index - 1)">‹</button>
+            <button type="button" class="hero-arrow" aria-label="Trang tiếp theo" @onclick="() => Go(_index + 1)">›</button>
+        </div>
+    }
+</section>
+
+@code {
+    /// <summary>Số giây mỗi trang được hiện trước khi tự chuyển.</summary>
+    private const int SlideSeconds = 7;
+
+    private IReadOnlyList<CampaignNotice> _items = [];
+    private int _index;
+    private bool _hold;
+    private System.Threading.Timer? _timer;
+
+    /// <summary>Trang 1 giữ ảnh nền cũ; trang ưu đãi lần lượt dùng 3 ảnh nền ưu đãi (lặp lại nếu nhiều đợt).</summary>
+    private string BackgroundClass => _index == 0 ? "" : $"hero-bg-promo-{(_index - 1) % 3}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _items = await InfoSvc.GetRunningCampaignsAsync(); }
+        catch { _items = []; }
+        if (_items.Count > 0)
+            _timer = new System.Threading.Timer(_ => Tick(), null, TimeSpan.FromSeconds(SlideSeconds), TimeSpan.FromSeconds(SlideSeconds));
+    }
+
+    private void Tick()
+    {
+        if (_hold) return;
+        _ = InvokeAsync(() =>
+        {
+            _index = (_index + 1) % (_items.Count + 1);
+            StateHasChanged();
+        });
+    }
+
+    /// <summary>Chuyển tay tới trang k (vòng tròn) và đếm lại 7 giây từ đầu.</summary>
+    private void Go(int k)
+    {
+        var n = _items.Count + 1;
+        _index = ((k % n) + n) % n;
+        _timer?.Change(TimeSpan.FromSeconds(SlideSeconds), TimeSpan.FromSeconds(SlideSeconds));
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

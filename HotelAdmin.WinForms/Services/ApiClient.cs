@@ -95,7 +95,8 @@ public sealed partial class ApiClient
     }
 
     /// <summary>Đọc lần lượt các trang booking (tối đa maxPages trang x 100 dòng).</summary>
-    public async Task<List<BookingListItem>> GetAllBookingsAsync(int maxPages = 20, CancellationToken ct = default)
+    /// <summary>Đọc hết danh sách booking (100 dòng / trang). S-09: trước chỉ 20 trang = 2.000 booking nên Tổng quan đếm thiếu.</summary>
+    public async Task<List<BookingListItem>> GetAllBookingsAsync(int maxPages = 1000, CancellationToken ct = default)
     {
         var result = new List<BookingListItem>();
         string? token = null;

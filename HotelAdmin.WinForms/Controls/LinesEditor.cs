@@ -123,6 +123,11 @@ public sealed class LinesEditor : Panel
 
     private static decimal ParseNumber(string text, string header)
     {
+        // App dùng định dạng Việt Nam (S-04): "1.000" = một nghìn, "1,5" = một phẩy năm.
+        // Riêng kiểu gõ "1.5" / "2.25" (1–2 chữ số sau dấu chấm) vẫn hiểu là số thập phân như trước.
+        var t = text.Trim();
+        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^-?\d+\.\d{1,2}$")
+            && decimal.TryParse(t, NumberStyles.Number, CultureInfo.InvariantCulture, out var dot)) return dot;
         if (decimal.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out var d)) return d;
         if (decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out d)) return d;
         throw new FormatException($"Cột \"{header}\": \"{text}\" không phải là số.");

@@ -16,6 +16,10 @@ SOURCES = (
     "hotel_management_final_food_inventory.sql",
     "add_vietqr_payment_order.sql",
     "add_operational_api_support.sql",
+    "add_promotions.sql",          # mục Khuyến mãi: loại khuyến mãi, mã voucher, đơn nhóm, giới hạn lượt
+    "add_promotion_campaigns.sql", # đợt khuyến mãi, quà tặng dịch vụ, voucher tặng, khuyến mãi của booking
+    "add_promotion_scope.sql",     # phạm vi đợt (công khai / nội bộ / hợp đồng riêng khách hàng), mức giảm riêng voucher tặng
+    "add_voucher_transfer.sql",    # 05/12/2026: voucher tặng "chỉ khách được tặng dùng" / "cho phép chuyển nhượng"
     "seed_api_permissions.sql",
 )
 # Dữ liệu demo (thứ tự bắt buộc: seed_demo trước).
@@ -23,7 +27,11 @@ DEMO_SEEDS = (
     "seed_demo.sql",
     "seed_operations_demo.sql",
     "seed_kho_demo.sql",
-    "seed_thong_ke.sql",
+    "seed_bo_sung.sql",   # sự cố, dịch vụ gần đây, ca thu ngân, phiếu hoàn, chính sách giá, nội dung web
+    "seed_khuyen_mai.sql",  # voucher và giảm giá đoàn mẫu
+    "seed_lich_su_3_nam.sql",  # ~3 năm lịch sử cho báo cáo (sinh bởi scripts/gen_seed_lich_su.py)
+    "seed_lich_su_van_hanh.sql",  # nhân viên, ca làm, buồng phòng, lưu trú, kho, thông báo, nhật ký 3 năm
+    "seed_chuan_hoa.sql",  # 06/12/2026: chuẩn hóa trạng thái lô hàng, ngày tạo khách, việc dọn phòng (chạy cuối)
 )
 # Mốc để test MySQL cắt lấy phần cấu trúc (không dữ liệu demo); đừng đổi nội dung dòng này.
 DEMO_MARKER = "-- ===== DEMO DATA BELOW ====="
@@ -44,6 +52,9 @@ def build(name: str) -> str:
         "SET NAMES utf8mb4;",
         "SET time_zone = '+00:00';",
         "SET SESSION sql_mode = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION,ONLY_FULL_GROUP_BY';",
+        "-- MySQL Workbench bật Safe Updates mặc định (lỗi 1175): tắt trong lúc cài, bật lại ở cuối file.",
+        "SET SQL_SAFE_UPDATES = 0;",
+        "SET SQL_BIG_SELECTS = 1;",
     ]
     for filename in SOURCES:
         sql = (DATABASE / "Scripts" / filename).read_text(encoding="utf-8-sig")
@@ -62,9 +73,10 @@ def build(name: str) -> str:
     parts.append("\n" + DEMO_MARKER)
     for filename in DEMO_SEEDS:
         sql = (DATABASE / "Scripts" / filename).read_text(encoding="utf-8-sig")
-        parts.extend([f"\n-- SOURCE: {filename}", "SET NAMES utf8mb4;", sql.rstrip()])
+        parts.extend([f"\n-- SOURCE: {filename}", "SET NAMES utf8mb4;", "SET SQL_SAFE_UPDATES = 0;", sql.rstrip()])
     parts.extend([
         "\n-- Database và dữ liệu demo đã sẵn sàng.",
+        "SET SQL_SAFE_UPDATES = 1;",
         "SELECT DATABASE() AS database_name, 'READY_WITH_DEMO_DATA' AS installation_status;",
         "",
     ])

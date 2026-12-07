@@ -1,22 +1,23 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text;
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
-using Microsoft.OpenApi;
-using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 using Quanlychuoikhachsan.Api.Contracts;
-using Quanlychuoikhachsan.Infrastructure.Authentication;
+using Quanlychuoikhachsan.Application.Rooms;
+using Quanlychuoikhachsan.Domain.Entities;
 using Quanlychuoikhachsan.Infrastructure.Auditing;
+using Quanlychuoikhachsan.Infrastructure.Authentication;
 using Quanlychuoikhachsan.Infrastructure.Middleware;
 using Quanlychuoikhachsan.Infrastructure.Persistence;
-using Quanlychuoikhachsan.Domain.Entities;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -28,9 +29,12 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Common.CurrentActor>();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Inventory.InventoryService>();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Bookings.BookingService>();
+builder.Services.AddScoped<Quanlychuoikhachsan.Application.Promotions.PromotionMailer>();
 // Adapter WinForms dùng chung nghiệp vụ với REST API mới.
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.FrontDesk.IFrontDeskService, Quanlychuoikhachsan.Application.FrontDesk.FrontDeskService>();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Rooms.IRoomAdminService, Quanlychuoikhachsan.Application.Rooms.RoomAdminService>();
+builder.Services.Configure<RoomPhotoOptions>(builder.Configuration.GetSection(RoomPhotoOptions.SectionName));
+builder.Services.AddSingleton<RoomPhotoStorage>();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Bookings.BookingMaintenance>();
 builder.Services.AddHostedService<Quanlychuoikhachsan.Application.Bookings.BookingMaintenanceWorker>();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Services.ServiceOperations>();
@@ -83,14 +87,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 context.HandleResponse();
                 await AuthenticationErrorResponse.WriteAsync(
                     context.Response, StatusCodes.Status401Unauthorized,
-                    "UNAUTHENTICATED", "A valid Bearer token is required.");
+                    "UNAUTHENTICATED", "Vui lòng đăng nhập.");
             },
             OnForbidden = async context =>
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await AuthenticationErrorResponse.WriteAsync(
                     context.Response, StatusCodes.Status403Forbidden,
-                    "PERMISSION_DENIED", "You do not have permission to perform this operation.");
+                    "PERMISSION_DENIED", "Bạn không có quyền thực hiện thao tác này.");
             }
         };
     });
@@ -100,7 +104,9 @@ builder.Services.AddAuthorization();
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
-builder.Services.Configure<ApiBehaviorOptions>(options =>
+// 05/12 (KM-10): PostConfigure chạy SAU cấu hình mặc định của AddControllers, nếu dùng Configure (đăng ký trước
+// AddControllers) thì InvalidModelStateResponseFactory bị ghi đè và lỗi validation vẫn ra câu tiếng Anh.
+builder.Services.PostConfigure<ApiBehaviorOptions>(options =>
 {
     // Chuẩn hóa lỗi validation tự động; API thanh toán giữ payment envelope riêng.
     options.InvalidModelStateResponseFactory = context =>
@@ -122,12 +128,15 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
         {
             return new BadRequestObjectResult(
                 new Quanlychuoikhachsan.Application.Payments.PaymentApiResponse<object?>(
-                    false, "The request contains invalid fields.", details, context.HttpContext.TraceIdentifier));
+                    false, "Dữ liệu gửi lên chưa hợp lệ.", details, context.HttpContext.TraceIdentifier));
         }
 
+        // 05/12 (KM-10): thông báo tiếng Việt, nêu rõ trường bị thiếu / sai thay vì câu tiếng Anh chung chung.
         return new BadRequestObjectResult(new GoogleErrorResponse(new GoogleError(
             StatusCodes.Status400BadRequest,
-            "The request contains invalid fields.",
+            Quanlychuoikhachsan.Application.Common.ValidationText.Describe(context.ModelState
+                .Where(pair => pair.Value?.Errors.Count > 0)
+                .Select(pair => (pair.Key, pair.Value!.Errors.Select(error => error.ErrorMessage).ToList()))),
             "INVALID_ARGUMENT",
             details)));
     };
@@ -205,6 +214,8 @@ builder.Services.AddScoped<Quanlychuoikhachsan.Application.Reports.IReportServic
     Quanlychuoikhachsan.Application.Reports.ReportService>();
 builder.Services.AddScoped<Quanlychuoikhachsan.Application.Reports.IInvoiceStatsService,
     Quanlychuoikhachsan.Application.Reports.InvoiceStatsService>(); // Thống kê hóa đơn theo kỳ / nhân viên / sản phẩm
+builder.Services.AddScoped<Quanlychuoikhachsan.Application.Reports.IOperationalReportService,
+    Quanlychuoikhachsan.Application.Reports.OperationalReportService>(); // Báo cáo vận hành: đặt phòng, dịch vụ, khách, kho, công suất, chi phí nhập
 
 var app = builder.Build();
 

@@ -102,9 +102,18 @@ public static class Modules
              Has("GET /v1/invoices/{id}"), Has("POST /v1/invoices/{id}:void"),
              Has("GET /v1/deposits"), Has("POST /v1/refunds"), Has("GET /v1/shifts/{id}/reconciliation")]),
 
+        new("promotions", Glyph.Money, "Khuyến mãi", "TÀI CHÍNH", [Roles.Manager],
+            "Đợt khuyến mãi gồm ưu đãi, voucher, giảm giá đơn nhóm (khách chọn 1): phòng áp dụng, mức giảm, ngày khuyến mãi, quà tặng dịch vụ, voucher tặng và lịch sử sử dụng.",
+            ["Đợt khuyến mãi: thêm, sửa, bật / tắt đợt hoặc từng hình thức",
+             "Ưu đãi và Đơn nhóm kèm quà tặng (ăn sáng, spa, giặt ủi, đưa đón…) – tự tính 0đ khi ghi nhận dịch vụ",
+             "Voucher: mã chung có giới hạn lượt; voucher riêng tặng tự động khi trả phòng hoặc tặng tay",
+             "Lịch sử khuyến mãi đã sử dụng theo booking"],
+            [Has("GET/POST /v1/promotions/campaigns"), Has("PUT /v1/promotions/campaigns/{id}"), Has("PATCH /v1/promotions/campaigns/{id}/status"),
+             Has("GET/POST /v1/promotions/gift-vouchers"), Has("GET /v1/promotions/usages")]),
+
         new("pricing", Glyph.Calculator, "Giá phòng", "TÀI CHÍNH", [Roles.Manager],
-            "Thiết lập giá linh hoạt theo thời gian, cuối tuần, ngày lễ, mùa (mục 10).",
-            ["10.1 Chính sách giá theo khoảng thời gian / thứ trong tuần / ngày lễ",
+            "Thiết lập giá linh hoạt theo thời gian, cuối tuần, ngày lễ, mùa (mục 10). Khuyến mãi / voucher nằm ở mục Khuyến mãi.",
+            ["10.1 Giá theo mùa / thứ trong tuần / ngày lễ (tự áp dụng)",
              "10.2 Giá từng đêm được chốt vào booking tại thời điểm đặt"],
             [Has("GET /v1/rooms/{id}/price (xem trước giá)"), Has("GET/POST /v1/pricing-policies")]),
 

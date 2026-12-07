@@ -40,7 +40,7 @@ public sealed class LmtRegressionTests
         await store.Db.SaveChangesAsync();
         var report = await new ReportService(store.Db).RevenueAsync(new(date, date), default);
         Assert.Equal(300m, report.TotalRevenue);
-        var action = await new OperationalReportsController(store.Db).Revenue(date, date, default);
+        var action = await new OperationalReportsController(new OperationalReportService(store.Db)).Revenue(date, date, default);
         var json = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(action).Value);
         Assert.Equal(300m, json.GetProperty("Daily")[0].GetProperty("Rooms").GetDecimal());
     }

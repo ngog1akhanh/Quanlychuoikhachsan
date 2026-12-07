@@ -12,7 +12,7 @@ public sealed partial class BookingService
     // Quy tắc khai báo lưu trú dùng chung cho thao tác thêm và thay danh sách.
     private static KhachLuuTru GuestEntity(BookingGuest guest)
     {
-        if (guest.BirthDate > HotelTime.Today) throw new InvalidArgumentException("Birth date cannot be in the future.");
+        if (guest.BirthDate > HotelTime.Today) throw new InvalidArgumentException("Ngày sinh không được ở tương lai.");
         Input.Optional(guest.Gender, 20, "gender");
         Input.Optional(guest.DocumentType, 30, "document_type");
         Input.Optional(guest.Nationality, 80, "nationality");
@@ -30,11 +30,11 @@ public sealed partial class BookingService
         await using var tx = await BookingTransaction.BeginAsync(dbContext, ct);
         await LockBookingAsync(bookingId, ct);
         var detail = await dbContext.ChiTietDatPhongs.SingleOrDefaultAsync(x => x.Id == guest.DetailId && x.DatPhongId == bookingId && (x.TrangThai == "BOOKED" || x.TrangThai == "DANG_O"), ct)
-            ?? throw new ResourceNotFoundException("Active booked room was not found.");
+            ?? throw new ResourceNotFoundException("Không tìm thấy phòng đang đặt của booking.");
         if (await dbContext.Set<KhachLuuTru>().CountAsync(x => x.ChiTietDatPhongId == detail.Id, ct) >= detail.SoNguoiLon + detail.SoTreEm)
-            throw new InvalidArgumentException("Guest count exceeds this room's reservation.");
+            throw new InvalidArgumentException("Số khách vượt quá số khách đã đặt cho phòng này.");
         if (guest.Representative && await dbContext.Set<KhachLuuTru>().AnyAsync(x => x.ChiTietDatPhongId == detail.Id && x.LaKhachDaiDien, ct))
-            throw new InvalidArgumentException("This room already has a representative.");
+            throw new InvalidArgumentException("Phòng này đã có khách đại diện.");
         var entity = GuestEntity(guest);
         dbContext.Add(entity);
         await dbContext.SaveChangesAsync(ct);
@@ -47,12 +47,12 @@ public sealed partial class BookingService
         await using var tx = await BookingTransaction.BeginAsync(dbContext, ct);
         await LockBookingAsync(bookingId, ct);
         var details = await dbContext.ChiTietDatPhongs.Where(x => x.DatPhongId == bookingId && (x.TrangThai == "BOOKED" || x.TrangThai == "DANG_O")).ToListAsync(ct);
-        if (details.Count == 0) throw new ResourceNotFoundException("Active booked rooms were not found.");
+        if (details.Count == 0) throw new ResourceNotFoundException("Không tìm thấy phòng đang đặt của booking.");
         foreach (var group in guests.GroupBy(x => x.DetailId))
         {
-            var detail = details.SingleOrDefault(x => x.Id == group.Key) ?? throw new InvalidArgumentException("Guest room does not belong to this booking.");
+            var detail = details.SingleOrDefault(x => x.Id == group.Key) ?? throw new InvalidArgumentException("Phòng của khách không thuộc booking này.");
             if (group.Count() > detail.SoNguoiLon + detail.SoTreEm || group.Count(x => x.Representative) > 1)
-                throw new InvalidArgumentException("Invalid guest count or duplicate representative.");
+                throw new InvalidArgumentException("Số khách không hợp lệ hoặc có nhiều hơn một khách đại diện.");
         }
         var entities = guests.Select(GuestEntity).ToList();
         var ids = details.Select(x => x.Id).ToArray();

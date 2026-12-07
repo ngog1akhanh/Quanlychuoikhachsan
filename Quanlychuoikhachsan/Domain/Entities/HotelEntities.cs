@@ -101,6 +101,22 @@ public sealed class ChinhSachGia : EntityBase
     public int MucUuTien { get; set; }
     public string? MoTa { get; set; }
     public string TrangThai { get; set; } = "HOAT_DONG";
+    /// <summary>null = giá theo mùa / ngày lễ (tự áp dụng); UU_DAI / VOUCHER / DON_NHOM = khuyến mãi (mục Khuyến mãi).</summary>
+    public string? LoaiKhuyenMai { get; set; }
+    /// <summary>Mã khách nhập khi đặt phòng (chỉ loại VOUCHER), duy nhất.</summary>
+    public string? MaVoucher { get; set; }
+    /// <summary>Số phòng tối thiểu trong một booking (chỉ loại DON_NHOM).</summary>
+    public int? SoPhongToiThieu { get; set; }
+    /// <summary>Giới hạn số booking được dùng; null = không giới hạn.</summary>
+    public int? SoLuotToiDa { get; set; }
+    /// <summary>Đợt khuyến mãi chứa hình thức này (null = giá theo mùa).</summary>
+    public long? DotKhuyenMaiId { get; set; }
+    public DotKhuyenMai? DotKhuyenMai { get; set; }
+    /// <summary>Hình thức Voucher: tự tặng một voucher riêng khi khách trả phòng sau khi ở từ chừng này đêm (null = không tặng).</summary>
+    public int? VoucherTangKhiOTuDem { get; set; }
+    /// <summary>Hạn dùng (số ngày) của voucher tặng.</summary>
+    public int? HanVoucherTangNgay { get; set; }
+    public ICollection<QuaTangKhuyenMai> QuaTang { get; set; } = [];
     public ICollection<ChinhSachGiaThu> CacThuApDung { get; set; } = [];
     public ICollection<ChiTietChinhSachGia> ChiTiet { get; set; } = [];
 }
@@ -306,6 +322,12 @@ public sealed class DatPhong : EntityBase
     public string? ContactEmail { get; set; }
     public decimal TongTienPhongGoc { get; set; }
     public decimal TongTienDuKien { get; set; }
+    /// <summary>Hình thức khuyến mãi khách chọn cho booking (chinh_sach_gia loại UU_DAI / VOUCHER / DON_NHOM); tối đa 1.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.Column("khuyen_mai_id")]
+    public long? KhuyenMaiId { get; set; }
+    /// <summary>Voucher tặng riêng mà booking dùng (nếu khách nhập mã voucher tặng).</summary>
+    [System.ComponentModel.DataAnnotations.Schema.Column("voucher_tang_id")]
+    public long? VoucherTangId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public KhachHang KhachHang { get; set; } = null!;

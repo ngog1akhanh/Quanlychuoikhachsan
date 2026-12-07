@@ -13,11 +13,16 @@
             <div class="room-price"><small>Giá từ</small><b>@Fmt.Money(Room.UnitPrice)</b><small>/đêm (bình quân)</small></div>
             <div class="room-actions">
                 <a class="btn btn-outline btn-sm" href="@DetailHref">Xem chi tiết</a>
-                <button class="btn btn-primary btn-sm" disabled="@(SelectedCount >= (SelectionLimit ?? AvailableCount))" @onclick="OnAdd">Chọn phòng</button>
-                @if (SelectedCount > 0)
+                @if (SelectedCount == 0)
                 {
-                    <span>Đã chọn @SelectedCount</span>
-                    <button class="btn btn-outline btn-sm" @onclick="OnRemove" aria-label="Bớt một phòng">−</button>
+                    <button class="btn btn-primary btn-sm" disabled="@(Limit <= 0)" @onclick="OnAdd">Chọn phòng</button>
+                }
+                else
+                {
+                    @* Đã chọn: hiện ô [− số +], gõ tay được; về 0 thì bỏ chọn *@
+                    <QtyStepper Value="SelectedCount" Min="0" Max="Limit" Small="true" Label="@($"Số phòng {Room.RoomTypeName}")"
+                                ValueChanged="OnSetCount" />
+                    <small class="muted text-center">Đã chọn @SelectedCount phòng</small>
                 }
             </div>
         </div>
@@ -33,4 +38,7 @@
     [Parameter] public string DetailHref { get; set; } = "#";
     [Parameter] public EventCallback OnAdd { get; set; }
     [Parameter] public EventCallback OnRemove { get; set; }
+    /// <summary>Đặt số phòng đã chọn (gõ tay hoặc bấm − / +).</summary>
+    [Parameter] public EventCallback<int> OnSetCount { get; set; }
+    private int Limit => SelectionLimit ?? AvailableCount;
 }

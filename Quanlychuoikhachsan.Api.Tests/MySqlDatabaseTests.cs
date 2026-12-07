@@ -83,7 +83,8 @@ public sealed partial class MySqlDatabaseTests(ITestOutputHelper output)
                 .MakeGenericMethod(entity.ClrType).Invoke(null, [db])!;
         }
         Assert.True(failures.Count == 0, string.Join("\n", failures));
-        Assert.Equal(67, await database.ScalarAsync<int>("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'"));
+        // 71 bảng: thêm dot_khuyen_mai, qua_tang_khuyen_mai, voucher_tang (mục Khuyến mãi theo đợt).
+        Assert.Equal(71, await database.ScalarAsync<int>("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'"));
         Assert.Equal(5, await database.ScalarAsync<int>("SELECT COUNT(*) FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE()"));
         foreach (var view in new[] { "vw_ton_kho", "vw_ton_kho_theo_lo", "vw_hang_sap_het_han", "vw_cong_no_hoa_don_phong", "vw_cong_no_hoa_don_dich_vu" })
             await database.ExecuteAsync($"SELECT * FROM {view} LIMIT 1");
@@ -94,7 +95,7 @@ public sealed partial class MySqlDatabaseTests(ITestOutputHelper output)
             Assert.Equal(1, await database.ScalarAsync<int>($"SELECT COUNT(*) FROM quyen q JOIN vai_tro_quyen vq ON vq.quyen_id=q.id JOIN vai_tro v ON v.id=vq.vai_tro_id WHERE v.ma_vai_tro='ADMIN' AND q.ma_quyen='{permission}'"));
         var duplicate = await Assert.ThrowsAsync<MySqlException>(() => database.ExecuteAsync($"CREATE DATABASE `{database.Name}`"));
         Assert.Equal(1007, duplicate.Number);
-        output.WriteLine($"Verified {db.Model.GetEntityTypes().Count()} entity mappings / {propertyCount} columns, 67 tables, 5 views and ADMIN permission coverage.");
+        output.WriteLine($"Verified {db.Model.GetEntityTypes().Count()} entity mappings / {propertyCount} columns, 71 tables, 5 views and ADMIN permission coverage.");
     }
 
     [MySqlFact]

@@ -2,32 +2,12 @@
 @inject NavigationManager Nav
 @inject BookingState State
 @inject RoomService Rooms
+@inject ReviewService ReviewSvc
 
 <PageTitle>@HotelInfo.Name – Đặt phòng trực tuyến</PageTitle>
 
-<section class="booking-hero">
-    <div class="booking-hero-shade"></div>
-    <div class="container booking-hero-inner">
-        <div class="hero-copy">
-            <span class="hero-kicker"><span class="kicker-dot"></span> TRẢI NGHIỆM NGHỈ DƯỠNG ĐÁNG NHỚ</span>
-            <h1>Một kỳ nghỉ<br /><em>theo cách của bạn.</em></h1>
-            <p>@HotelInfo.Slogan. Khám phá không gian lưu trú tinh tế, chọn căn phòng phù hợp và đặt trực tuyến chỉ trong vài bước.</p>
-            <div class="hero-actions">
-                <a class="btn btn-lime btn-lg" href="rooms">Khám phá phòng <span aria-hidden="true">↗</span></a>
-                <a class="hero-text-link" href="#trai-nghiem">Khám phá khách sạn <span aria-hidden="true">↓</span></a>
-            </div>
-            <div class="hero-proof">
-                <div class="proof-avatars"><span>H</span><span>G</span><span>K</span></div>
-                <div><strong>Đặt phòng dễ dàng</strong><small>Chủ động chọn phòng và thời gian lưu trú</small></div>
-            </div>
-        </div>
-        <div class="hero-note">
-            <span class="note-icon">✦</span>
-            <div><strong>Stay a little longer.</strong><small>Thoải mái tận hưởng từng khoảnh khắc.</small></div>
-        </div>
-    </div>
-    <div class="hero-bottom-label"><span>01</span> / NGHỈ NGƠI · KHÁM PHÁ · TẬN HƯỞNG</div>
-</section>
+@* Hero trình chiếu: trang giới thiệu + mỗi đợt ưu đãi một trang (Components/Layout/HeroCarousel.razor) *@
+<HeroCarousel />
 
 <div class="container search-section">
     <div class="search-intro"><span class="section-kicker">BẮT ĐẦU HÀNH TRÌNH</span><h2>Tìm kỳ nghỉ của bạn</h2><p>Chọn ngày lưu trú và số khách để tìm phòng phù hợp.</p></div>
@@ -83,6 +63,25 @@
     </div>
 </section>
 
+@if (_reviews is { Items.Count: > 0 })
+{
+    <section class="section container" id="danh-gia">
+        <div class="section-heading-row">
+            <div class="section-head section-head-left">
+                <div class="section-kicker">KHÁCH NÓI GÌ VỀ CHÚNG TÔI</div>
+                <h2>@_reviews.Average.ToString("0.0")/5 từ @_reviews.Total đánh giá</h2>
+            </div>
+            <a class="btn btn-outline" href="danh-gia">Xem tất cả đánh giá</a>
+        </div>
+        <div class="review-list">
+            @foreach (var r in _reviews.Items)
+            {
+                <ReviewCard Review="r" />
+            }
+        </div>
+    </section>
+}
+
 <section class="section container" id="chinh-sach">
     <div class="section-head">
         <div class="section-kicker">AN TÂM TRƯỚC MỖI CHUYẾN ĐI</div>
@@ -105,10 +104,15 @@
     private string? _catalogError;
     private string HighlightUrl(PublicRoom room) => $"rooms?{_query.ToQueryString()}&type={Uri.EscapeDataString(room.RoomTypeCode)}";
 
+    private PublicReviewPage? _reviews;
+
     protected override async Task OnInitializedAsync()
     {
         try { Highlights = await Rooms.GetHighlightsAsync(); }
         catch (ApiException ex) { _catalogError = ex.Message; }
+        // Mục "Đánh giá của khách" trên trang chủ: 3 đánh giá mới nhất; lỗi thì ẩn mục, không chặn trang.
+        try { _reviews = await ReviewSvc.GetPublicAsync(1, 3); }
+        catch (ApiException) { _reviews = null; }
     }
 
     private Task SearchAsync(RoomSearchQuery q)

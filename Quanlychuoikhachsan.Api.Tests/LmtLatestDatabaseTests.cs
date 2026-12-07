@@ -15,16 +15,16 @@ public sealed partial class MySqlDatabaseTests
         await using var database = await TestDatabase.CreateAsync();
         var scripts = Path.Combine(TestDatabase.Root, "Quanlychuoikhachsan/Database/Scripts");
         await database.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(scripts, "seed_demo.sql")));
-        var history = await File.ReadAllTextAsync(Path.Combine(scripts, "seed_thong_ke.sql"));
+        var history = await File.ReadAllTextAsync(Path.Combine(scripts, "seed_lich_su_3_nam.sql"));
         await database.ExecuteAsync(history);
-        var count = await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_phong WHERE ma_hoa_don LIKE 'HD-TK-%'");
+        var count = await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_phong WHERE ma_hoa_don LIKE 'HD-LS-%'");
         Assert.True(count > 250);
-        var serviceCount = await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_dich_vu WHERE ma_hoa_don LIKE 'HDV-TK-%'");
+        var serviceCount = await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_dich_vu WHERE ma_hoa_don LIKE 'HDV-LS-%'");
         Assert.True(serviceCount > 100);
         var details = await database.ScalarAsync<int>("SELECT COUNT(*) FROM chi_tiet_dat_phong");
         await database.ExecuteAsync(history);
-        Assert.Equal(count, await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_phong WHERE ma_hoa_don LIKE 'HD-TK-%'"));
-        Assert.Equal(serviceCount, await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_dich_vu WHERE ma_hoa_don LIKE 'HDV-TK-%'"));
+        Assert.Equal(count, await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_phong WHERE ma_hoa_don LIKE 'HD-LS-%'"));
+        Assert.Equal(serviceCount, await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_dich_vu WHERE ma_hoa_don LIKE 'HDV-LS-%'"));
         Assert.Equal(details, await database.ScalarAsync<int>("SELECT COUNT(*) FROM chi_tiet_dat_phong"));
 
         await using var db = database.Context();

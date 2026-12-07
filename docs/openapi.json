@@ -890,6 +890,20 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeSystem",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2715,6 +2729,19 @@
         ]
       }
     },
+    "/v1/shifts/mine": {
+      "get": {
+        "tags": [
+          "BillingManagement"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": []
+      }
+    },
     "/v1/shifts/{id}/reconciliation": {
       "get": {
         "tags": [
@@ -4198,6 +4225,27 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "ArrivalDescending",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "SortBy",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Descending",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -5466,6 +5514,14 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "promotionId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "responses": {
@@ -6063,6 +6119,56 @@
         "x-required-permissions": [
           "ROOM_TYPE_WRITE"
         ]
+      },
+      "get": {
+        "tags": [
+          "RoomTypeImages"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.RoomTypeImageItem"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.RoomTypeImageItem"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.RoomTypeImageItem"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [
+          "ROOM_TYPE_READ"
+        ]
       }
     },
     "/v1/rooms/{id}/images/{imageId}": {
@@ -6504,6 +6610,49 @@
       }
     },
     "/v1/room-conditions/{id}": {
+      "put": {
+        "tags": [
+          "HousekeepingOperations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.EditConditionRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.EditConditionRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.EditConditionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "HOUSEKEEPING_WRITE"
+        ]
+      },
       "patch": {
         "tags": [
           "HousekeepingOperations"
@@ -8103,6 +8252,15 @@
               "type": "string",
               "default": "month"
             }
+          },
+          {
+            "name": "months",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
           }
         ],
         "responses": {
@@ -8462,6 +8620,13 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8504,6 +8669,19 @@
         ]
       }
     },
+    "/v1/notifications/unread-count": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": []
+      }
+    },
     "/v1/notifications/{id}:read": {
       "post": {
         "tags": [
@@ -8519,6 +8697,19 @@
               "format": "int64"
             }
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": []
+      }
+    },
+    "/v1/notifications/read-all": {
+      "post": {
+        "tags": [
+          "Notifications"
         ],
         "responses": {
           "200": {
@@ -8569,6 +8760,21 @@
           }
         },
         "x-required-permissions": []
+      }
+    },
+    "/v1/notifications/recipients": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "NOTIFICATION_WRITE"
+        ]
       }
     },
     "/v1/reports/bookings": {
@@ -8671,6 +8877,47 @@
       }
     },
     "/v1/reports/inventory": {
+      "get": {
+        "tags": [
+          "OperationalReports"
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "REPORT_READ"
+        ]
+      }
+    },
+    "/v1/reports/purchases": {
       "get": {
         "tags": [
           "OperationalReports"
@@ -9006,6 +9253,51 @@
         ]
       }
     },
+    "/v1/deposit-policies/{id}": {
+      "put": {
+        "tags": [
+          "PricingPolicies"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.DepositPolicyRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.DepositPolicyRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.DepositPolicyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "PRICING_WRITE"
+        ]
+      }
+    },
     "/v1/cancellation-policies": {
       "get": {
         "tags": [
@@ -9054,6 +9346,51 @@
         ]
       }
     },
+    "/v1/cancellation-policies/{id}": {
+      "put": {
+        "tags": [
+          "PricingPolicies"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.CancellationPolicyRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.CancellationPolicyRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.CancellationPolicyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "PRICING_WRITE"
+        ]
+      }
+    },
     "/v1/surcharge-policies": {
       "get": {
         "tags": [
@@ -9071,6 +9408,51 @@
       "post": {
         "tags": [
           "PricingPolicies"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.SurchargePolicyRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.SurchargePolicyRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.SurchargePolicyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "PRICING_WRITE"
+        ]
+      }
+    },
+    "/v1/surcharge-policies/{id}": {
+      "put": {
+        "tags": [
+          "PricingPolicies"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
         ],
         "requestBody": {
           "content": {
@@ -9886,6 +10268,147 @@
         ]
       }
     },
+    "/v1/rooms/{id}/future-bookings": {
+      "get": {
+        "tags": [
+          "RoomAdmin"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Application.Rooms.FutureRoomBooking"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Application.Rooms.FutureRoomBooking"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Application.Rooms.FutureRoomBooking"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [
+          "ROOM_READ"
+        ]
+      }
+    },
+    "/v1/room-conditions/evidence:upload": {
+      "post": {
+        "tags": [
+          "RoomConditionEvidence"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "Files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "Files": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [
+          "HOUSEKEEPING_WRITE"
+        ]
+      }
+    },
+    "/v1/room-conditions/evidence/{name}": {
+      "get": {
+        "tags": [
+          "RoomConditionEvidence"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "HOUSEKEEPING_READ"
+        ]
+      }
+    },
     "/v1/rooms": {
       "get": {
         "tags": [
@@ -10032,6 +10555,81 @@
         },
         "x-required-permissions": [
           "ROOM_READ"
+        ]
+      }
+    },
+    "/v1/room-types/{id}/images:upload": {
+      "post": {
+        "tags": [
+          "RoomTypeImages"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "Files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "Files": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.RoomTypeImageItem"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.RoomTypeImageItem"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.RoomTypeImageItem"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [
+          "ROOM_TYPE_WRITE"
         ]
       }
     },
@@ -10889,6 +11487,233 @@
         },
         "x-required-permissions": []
       }
+    },
+    "/v1/public/hotel-info": {
+      "get": {
+        "tags": [
+          "WebContent"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicHotelInfo"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicHotelInfo"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicHotelInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "x-required-permissions": []
+      }
+    },
+    "/v1/web-contents": {
+      "get": {
+        "tags": [
+          "WebContent"
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.WebContentItem"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.WebContentItem"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.WebContentItem"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-required-permissions": [
+          "HOTEL_WRITE"
+        ]
+      },
+      "post": {
+        "tags": [
+          "WebContent"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.WebContentRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.WebContentRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.WebContentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "HOTEL_WRITE"
+        ]
+      }
+    },
+    "/v1/web-contents/{id}": {
+      "put": {
+        "tags": [
+          "WebContent"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.WebContentRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.WebContentRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.WebContentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "HOTEL_WRITE"
+        ]
+      },
+      "delete": {
+        "tags": [
+          "WebContent"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "HOTEL_WRITE"
+        ]
+      }
+    },
+    "/v1/web-contents/{id}/status": {
+      "patch": {
+        "tags": [
+          "WebContent"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Application.Common.StatusRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Application.Common.StatusRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quanlychuoikhachsan.Application.Common.StatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-required-permissions": [
+          "HOTEL_WRITE"
+        ]
+      }
     }
   },
   "components": {
@@ -11200,6 +12025,40 @@
         },
         "additionalProperties": false
       },
+      "Quanlychuoikhachsan.Api.Controllers.EditConditionRequest": {
+        "type": "object",
+        "properties": {
+          "booking_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "severity": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "estimated_cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "caused_by_guest": {
+            "type": "boolean"
+          },
+          "evidence": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "Quanlychuoikhachsan.Api.Controllers.ForgotPasswordRequest": {
         "type": "object",
         "properties": {
@@ -11465,6 +12324,274 @@
         },
         "additionalProperties": false
       },
+      "Quanlychuoikhachsan.Api.Controllers.PublicCancellationPolicy": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicCancellationRule"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.PublicCancellationRule": {
+        "type": "object",
+        "properties": {
+          "minimum_hours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refund_percent": {
+            "type": "number",
+            "format": "double"
+          },
+          "fixed_fee": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.PublicDepositPolicy": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.PublicHotel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "website": {
+            "type": "string",
+            "nullable": true
+          },
+          "check_in_time": {
+            "type": "string",
+            "nullable": true
+          },
+          "check_out_time": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.PublicHotelInfo": {
+        "type": "object",
+        "properties": {
+          "hotel": {
+            "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicHotel"
+          },
+          "hold_minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deposit_policy": {
+            "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicDepositPolicy"
+          },
+          "cancellation_policy": {
+            "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicCancellationPolicy"
+          },
+          "surcharges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicSurcharge"
+            },
+            "nullable": true
+          },
+          "promotions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicPromotion"
+            },
+            "nullable": true
+          },
+          "contents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicWebContent"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.PublicPromotion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Quanlychuoikhachsan.Api.Controllers.PublicPromotionLine"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.PublicPromotionLine": {
+        "type": "object",
+        "properties": {
+          "room_type_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "room_type_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "adjustment_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.PublicSurcharge": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "from_minute": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "to_minute": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "calculation": {
+            "type": "string",
+            "nullable": true
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.PublicWebContent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          },
+          "tag": {
+            "type": "string",
+            "nullable": true
+          },
+          "period_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "event_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "Quanlychuoikhachsan.Api.Controllers.ReconcileLine": {
         "type": "object",
         "properties": {
@@ -11589,6 +12716,9 @@
           },
           "release_maintenance": {
             "type": "boolean"
+          },
+          "move_to_maintenance": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -11649,6 +12779,35 @@
           "status": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.RoomTypeImageItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "room_type_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "alt_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "cover": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -11753,6 +12912,17 @@
             "type": "integer",
             "format": "int64",
             "nullable": true
+          },
+          "role_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "nullable": true
+          },
+          "important": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -11880,6 +13050,112 @@
           "value": {
             "type": "number",
             "format": "double"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.WebContentItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          },
+          "tag": {
+            "type": "string",
+            "nullable": true
+          },
+          "period_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "event_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "show_from": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "show_to": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quanlychuoikhachsan.Api.Controllers.WebContentRequest": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          },
+          "tag": {
+            "type": "string",
+            "nullable": true
+          },
+          "period_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "event_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "show_from": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "show_to": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
           },
           "status": {
             "type": "string",
@@ -12284,6 +13560,10 @@
               "$ref": "#/components/schemas/Quanlychuoikhachsan.Application.Bookings.NightPriceResponse"
             },
             "nullable": true
+          },
+          "required_deposit": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -12424,6 +13704,11 @@
           },
           "contact_email": {
             "type": "string",
+            "nullable": true
+          },
+          "promotion_id": {
+            "type": "integer",
+            "format": "int64",
             "nullable": true
           }
         },
@@ -13012,6 +14297,31 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "deposit_paid": {
+            "type": "number",
+            "format": "double"
+          },
+          "hours_before": {
+            "type": "number",
+            "format": "double"
+          },
+          "refund_percent": {
+            "type": "number",
+            "format": "double"
+          },
+          "cancellation_fee": {
+            "type": "number",
+            "format": "double"
+          },
+          "policy_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "check_in": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -13029,6 +14339,11 @@
           },
           "reason": {
             "type": "string",
+            "nullable": true
+          },
+          "extension_room_id": {
+            "type": "integer",
+            "format": "int64",
             "nullable": true
           }
         },
@@ -13393,6 +14708,17 @@
             "items": {
               "$ref": "#/components/schemas/Quanlychuoikhachsan.Application.FrontDesk.StatusHistoryLine"
             },
+            "nullable": true
+          },
+          "required_deposit": {
+            "type": "number",
+            "format": "double"
+          },
+          "can_confirm_deposit": {
+            "type": "boolean"
+          },
+          "deposit_blocked_reason": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -14701,6 +16027,36 @@
         },
         "additionalProperties": false
       },
+      "Quanlychuoikhachsan.Application.Rooms.FutureRoomBooking": {
+        "type": "object",
+        "properties": {
+          "booking_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booking_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "customer_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "check_in": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "check_out": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "Quanlychuoikhachsan.Application.Rooms.RoomBoardItem": {
         "type": "object",
         "properties": {
@@ -14956,6 +16312,9 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "force": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -15197,6 +16556,9 @@
       "name": "RoomTypes"
     },
     {
+      "name": "RoomTypeImages"
+    },
+    {
       "name": "Housekeeping"
     },
     {
@@ -15230,6 +16592,9 @@
       "name": "Reviews"
     },
     {
+      "name": "RoomConditionEvidence"
+    },
+    {
       "name": "Services"
     },
     {
@@ -15237,6 +16602,9 @@
     },
     {
       "name": "VietQrPayments"
+    },
+    {
+      "name": "WebContent"
     }
   ]
 }

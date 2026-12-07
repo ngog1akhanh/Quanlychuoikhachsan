@@ -26,3 +26,9 @@ public sealed record ReviewResponse(
     string? Content,
     DateTime CreatedAt,
     string? HotelReply);
+
+/// <summary>Đánh giá công khai (GET /v1/reviews) hiện trên trang Đánh giá.</summary>
+public sealed record PublicReview(long Id, int Rating, int? RoomRating, int? ServiceRating, string? Content, DateTime CreatedAt,
+    string? Reply, string CustomerName, string? RoomTypes);
+
+public sealed record PublicReviewPage(List<PublicReview> Items, int Total, double Average);

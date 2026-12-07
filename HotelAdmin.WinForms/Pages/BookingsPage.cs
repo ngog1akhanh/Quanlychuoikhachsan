@@ -32,6 +32,11 @@ public sealed class BookingsPage : PageBase
     private readonly BookingDetailView detail;
     private List<FrontDeskBookingItem> rows = [];
     private int page = 1;
+    // Thứ tự danh sách: mặc định theo thời điểm khách đặt, booking mới đặt hiện trước.
+    // Bấm tiêu đề "Mã / Đặt lúc" hoặc "Nhận" để đổi cột sắp xếp / đảo chiều.
+    private string sortBy = "booked";
+    private bool sortDescending = true;
+    private bool changingOrder;
     private int total;
     private long? selectedId;
 
@@ -89,17 +94,18 @@ public sealed class BookingsPage : PageBase
         listLayout.ColumnCount = 2;
         listLayout.RowCount = 1;
         listLayout.BackColor = AppTheme.Background;
-        listLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57));
-        listLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43));
+        listLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
+        listLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
         listLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         // ---- Trái: bộ lọc + lưới + phân trang ----
         var (listCard, listBody, _) = CreateCard("Danh sách booking", 0);
         listCard.Margin = new Padding(0, 0, 12, 0);
-        var filters = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, WrapContents = false, BackColor = Color.Transparent };
+        // B3: màn hình hẹp thì bộ lọc tự xuống dòng (trước đây không xuống dòng nên nút "Lọc" bị che mất).
+        var filters = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = Color.Transparent, Padding = new Padding(0, 0, 0, 6) };
         status.Width = 160;
-        fromDate.Width = 130;
-        toDate.Width = 130;
+        fromDate.Width = 150;
+        toDate.Width = 150;
         var apply = new FlatButton { Text = "Lọc", Size = new Size(70, 36) };
         apply.Click += async (_, _) => { page = 1; await ReloadSafeAsync(); };
         search.Inner.KeyDown += async (_, e) =>
@@ -114,15 +120,46 @@ public sealed class BookingsPage : PageBase
         foreach (Control c in filters.Controls) c.Margin = new Padding(0, c is Label ? 12 : 4, 8, 0);
 
         grid.AutoGenerateColumns = false;
-        grid.AddText("code", "Mã", 90);
+        // 26/11: giảm bề rộng tối thiểu để không che chữ; hẹp quá thì bảng cuộn ngang (không cắt chữ).
+        grid.AddText("code", "Mã / Đặt lúc", 115).MinimumWidth = 115;
+        grid.Columns["code"]!.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        grid.Columns["code"]!.SortMode = DataGridViewColumnSortMode.Programmatic;
+        grid.Columns["code"]!.HeaderCell.ToolTipText = "Sắp theo thời điểm khách đặt phòng (bấm để đảo chiều)";
         grid.AddText("guest", "Khách", 120).DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         grid.AddText("rooms", "Phòng", 60);
-        grid.AddText("in", "Nhận", 70);
-        grid.AddText("out", "Trả", 70);
-        grid.AddText("total", "Tổng tiền", 80, "#,0", DataGridViewContentAlignment.MiddleRight);
-        grid.AddText("channel", "Kênh", 60);
-        grid.AddStatus("status", "Trạng thái", v => StatusStyles.ForBooking(v as string), 95);
+        grid.AddText("in", "Nhận", 92, "dd/MM/yyyy\nHH:mm").MinimumWidth = 92;
+        grid.Columns["in"]!.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        grid.Columns["in"]!.SortMode = DataGridViewColumnSortMode.Programmatic;
+        grid.Columns["in"]!.HeaderCell.ToolTipText = "Sắp theo ngày nhận phòng (bấm để đảo chiều)";
+        UpdateSortGlyphs();
+        grid.ColumnHeaderMouseClick += async (_, e) =>
+        {
+            var column = e.ColumnIndex == grid.Columns["code"]!.Index ? "booked"
+                : e.ColumnIndex == grid.Columns["in"]!.Index ? "arrival" : null;
+            if (column is null || changingOrder) return;
+            changingOrder = true;
+            try
+            {
+                // Bấm lại cùng cột: đảo chiều. Chuyển sang cột khác: bắt đầu từ mới nhất / muộn nhất.
+                sortDescending = column != sortBy || !sortDescending;
+                sortBy = column;
+                page = 1;
+                UpdateSortGlyphs();
+                await ReloadSafeAsync();
+            }
+            finally { changingOrder = false; }
+        };
+        grid.AddText("out", "Trả", 92, "dd/MM/yyyy\nHH:mm").MinimumWidth = 92;
+        grid.Columns["out"]!.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        grid.AddText("total", "Tổng tiền", 90, "#,0", DataGridViewContentAlignment.MiddleRight).MinimumWidth = 90;
+        grid.AddText("channel", "Kênh", 75).MinimumWidth = 75;
+        grid.AddStatus("status", "Trạng thái", v => StatusStyles.ForBooking(v as string), 110).MinimumWidth = 110;
+        grid.ScrollBars = ScrollBars.Both;
         grid.SelectionChanged += async (_, _) => await OnSelectionChangedAsync();
+        // Bấm đúp một dòng: mở trang chi tiết booking (cửa sổ lớn, có đủ nút thao tác).
+        grid.CellDoubleClick += async (_, e) => { if (e.RowIndex >= 0) await OpenDetailPageAsync(e.RowIndex); };
+        grid.ShowCellToolTips = true;
+        grid.Cursor = Cursors.Hand;
 
         var pager = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, FlowDirection = FlowDirection.RightToLeft, BackColor = Color.Transparent, Padding = new Padding(0, 8, 0, 0) };
         var next = new FlatButton { IconGlyph = "", Size = new Size(40, 32), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border };
@@ -201,7 +238,10 @@ public sealed class BookingsPage : PageBase
         var st = status.SelectedItem is Choice<string?> c ? c.Value : null;
         DateOnly? fromD = fromDate.Checked ? DateOnly.FromDateTime(fromDate.Value) : null;
         DateOnly? toD = toDate.Checked ? DateOnly.FromDateTime(toDate.Value) : null;
-        var result = await Api.SearchBookingsAsync(search.Text, st, fromD, toD, page, PageSize);
+        var result = await Api.SearchBookingsAsync(search.Text, st, fromD, toD, page, PageSize, sortBy: sortBy, descending: sortDescending);
+        // Trang đã bị đóng (chuyển menu) khi đang chờ API → FrmMain đã Dispose trang, bảng không còn cột:
+        // dừng lại thay vì ném "No row can be added to a DataGridView control that does not have columns".
+        if (Gone(grid)) return;
         rows = result.Items;
         total = result.Total;
         var pages = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
@@ -210,8 +250,13 @@ public sealed class BookingsPage : PageBase
         var keep = selectedId;
         grid.Rows.Clear();
         foreach (var b in rows)
-            grid.Rows.Add(b.BookingCode, $"{b.CustomerName}\n{b.CustomerPhone}".Trim(), b.Rooms, b.CheckIn.ToString("dd/MM HH:mm"),
-                b.CheckOut.ToString("dd/MM HH:mm"), b.Total, BookingDetailView.ChannelText(b.Channel), b.Status);
+        {
+            var added = grid.Rows.Add($"{b.BookingCode}\n{b.BookedAt:dd/MM HH:mm}", $"{b.CustomerName}\n{b.CustomerPhone}".Trim(), b.Rooms, b.CheckIn,
+                b.CheckOut, b.Total, BookingDetailView.ChannelText(b.Channel), b.Status);
+            // Lia chuột vào dòng: khung xem nhanh thông tin booking.
+            var tip = PreviewText(b);
+            foreach (DataGridViewCell cell in grid.Rows[added].Cells) cell.ToolTipText = tip;
+        }
 
         // Giữ dòng đang chọn sau khi tải lại.
         var index = keep is null ? -1 : rows.FindIndex(r => r.Id == keep);
@@ -222,7 +267,7 @@ public sealed class BookingsPage : PageBase
             grid.CurrentCell = grid.Rows[index].Cells[0];
             await ShowDetailAsync(rows[index].Id);
         }
-        else if (rows.Count == 0)
+        else if (rows.Count == 0 && !IsDisposed)
         {
             detail.ShowMessage("Không có booking phù hợp bộ lọc.");
         }
@@ -238,7 +283,41 @@ public sealed class BookingsPage : PageBase
         catch (ApiException ex) { detail.ShowMessage(ex.Message); }
     }
 
-    private async Task ShowDetailAsync(long id) => detail.SetDetail(await Api.GetBookingDetailAsync(id));
+    private async Task ShowDetailAsync(long id)
+    {
+        var d = await Api.GetBookingDetailAsync(id);
+        if (IsDisposed || detail.IsDisposed) return;
+        detail.SetDetail(d);
+    }
+
+    /// <summary>Trang/bảng đã bị hủy hoặc chưa có cột (sau await).</summary>
+    private bool Gone(DataGridView g) => IsDisposed || Disposing || g.IsDisposed || g.ColumnCount == 0;
+
+    private async Task OpenDetailPageAsync(int rowIndex)
+    {
+        if (rowIndex >= rows.Count) return;
+        using var dlg = new DlgBookingDetail(Api, Session, rows[rowIndex].Id);
+        dlg.ShowDialog(FindForm());
+        if (dlg.Changed) await ReloadSafeAsync();
+    }
+
+    private void UpdateSortGlyphs()
+    {
+        var glyph = sortDescending ? SortOrder.Descending : SortOrder.Ascending;
+        grid.Columns["code"]!.HeaderCell.SortGlyphDirection = sortBy == "booked" ? glyph : SortOrder.None;
+        grid.Columns["in"]!.HeaderCell.SortGlyphDirection = sortBy == "arrival" ? glyph : SortOrder.None;
+    }
+
+    private static string PreviewText(FrontDeskBookingItem b) => string.Join(Environment.NewLine,
+        $"Mã: {b.BookingCode}",
+        $"Đặt lúc: {b.BookedAt:dd/MM/yyyy HH:mm}",
+        $"Khách: {b.CustomerName}{(string.IsNullOrWhiteSpace(b.CustomerPhone) ? "" : " · " + b.CustomerPhone)}",
+        $"Phòng: {b.Rooms}",
+        $"Nhận: {b.CheckIn:dd/MM/yyyy HH:mm}  →  Trả: {b.CheckOut:dd/MM/yyyy HH:mm} ({b.Nights} đêm)",
+        $"Khách lưu trú: {b.Adults} người lớn, {b.Children} trẻ em",
+        $"Tổng tiền: {b.Total:#,0} đ · Đã cọc: {b.DepositPaid:#,0} đ",
+        $"Kênh: {BookingDetailView.ChannelText(b.Channel)} · Trạng thái: {StatusStyles.ForBooking(b.Status).Label}",
+        "» Bấm đúp để mở trang chi tiết");
 
     private async Task OnDetailActionAsync(string action)
     {
@@ -261,7 +340,9 @@ public sealed class BookingsPage : PageBase
     // ---------------- Yêu cầu hủy ----------------
     private async Task LoadCancelsAsync()
     {
-        cancels = await Api.GetCancellationRequestsAsync(onlyPending.Checked ? "CHO_DUYET" : null);
+        var list = await Api.GetCancellationRequestsAsync(onlyPending.Checked ? "CHO_DUYET" : null);
+        if (Gone(cancelGrid)) return;
+        cancels = list;
         cancelGrid.Rows.Clear();
         foreach (var c in cancels)
             cancelGrid.Rows.Add(c.RequestedAt.ToString("dd/MM HH:mm"), c.BookingCode, c.CustomerName, c.Reason,
@@ -279,11 +360,12 @@ public sealed class BookingsPage : PageBase
         {
             if (approve)
             {
-                var refund = Ui.PromptMoney(FindForm(), $"Duyệt hủy {c.BookingCode}", $"Số tiền hoàn cọc (tối đa {c.ExpectedRefund:#,0} đ)", c.ExpectedRefund, c.ExpectedRefund);
-                if (refund is null) return;
-                var note = Ui.Prompt(FindForm(), "Ghi chú duyệt", "Ghi chú (không bắt buộc):", null, required: false);
-                await Api.ApproveCancellationAsync(c.Id, refund.Value, note);
-                Ui.Info(FindForm(), $"Đã hủy booking {c.BookingCode}, hoàn {refund.Value:#,0} đ. Phiếu hoàn tiền xử lý ở module Hóa đơn (GĐ3).");
+                if (ApproveDialog(c) is not var (refund, note)) return;
+                await Api.ApproveCancellationAsync(c.Id, refund, note);
+                Ui.Info(FindForm(), refund > 0
+                    ? $"Đã hủy booking {c.BookingCode}. Đã lập phiếu hoàn {refund:#,0} đ ở trạng thái Chờ xử lý.\n\n" +
+                      "Sau khi trả tiền cho khách, thu ngân vào Hóa đơn → Phiếu hoàn tiền, bấm \"Xác nhận đã hoàn\" và nhập mã giao dịch."
+                    : $"Đã hủy booking {c.BookingCode}. Không hoàn tiền cọc theo chính sách hủy (không lập phiếu hoàn).");
             }
             else
             {
@@ -297,9 +379,51 @@ public sealed class BookingsPage : PageBase
         catch (ApiException ex) { Ui.Error(FindForm(), ex.Message); }
     }
 
+    /// <summary>
+    /// A3: hộp duyệt hủy ghi rõ "Hủy trước X giờ → hoàn Y% = Z đ theo chính sách". Không còn tiền hoàn theo chính sách thì
+    /// mặc định 0 đ (không lập phiếu hoàn) và nói rõ lý do; quản lý vẫn có thể hoàn vượt chính sách nhưng bắt buộc nhập lý do.
+    /// </summary>
+    private (decimal Refund, string? Note)? ApproveDialog(CancellationRequestItem c)
+    {
+        var hours = c.HoursBefore;
+        var when = hours <= 0 ? "sau giờ nhận phòng" : hours >= 48 ? $"trước {hours / 24:0.#} ngày ({hours:0} giờ)" : $"trước {hours:0.#} giờ";
+        var policy = string.IsNullOrWhiteSpace(c.PolicyName) ? "chính sách hủy của booking" : $"chính sách \"{c.PolicyName}\"";
+        var rule = $"Khách yêu cầu hủy {when} giờ nhận phòng ({c.CheckIn:dd/MM/yyyy HH:mm}).\n" +
+            $"Theo {policy}: hoàn {c.RefundPercent:0.##}% tiền cọc" + (c.CancellationFee > 0 ? $" trừ phí hủy {c.CancellationFee:#,0} đ" : "") +
+            $" = {c.ExpectedRefund:#,0} đ (đã cọc {c.DepositPaid:#,0} đ).";
+        var dlg = new FormDialog($"Duyệt hủy {c.BookingCode}", 600, c.CustomerName, columns: 1, okText: "Duyệt hủy");
+        dlg.Note(rule).Height = 56;
+        if (c.ExpectedRefund <= 0)
+            dlg.Note(c.DepositPaid <= 0
+                ? "Booking chưa có tiền cọc nên không có gì để hoàn."
+                : "Theo chính sách không còn tiền hoàn → để 0 đ (không lập phiếu hoàn). Nhập số lớn hơn 0 chỉ khi quản lý quyết định hoàn ngoại lệ.").ForeColor = AppTheme.WarningFg;
+        var amount = dlg.Money("refund", "Số tiền hoàn cọc (đ)", c.ExpectedRefund, Math.Max(c.DepositPaid, c.ExpectedRefund));
+        amount.Enabled = c.DepositPaid > 0;
+        dlg.TextField("note", "Ghi chú duyệt (bắt buộc nếu hoàn vượt chính sách)", null, multiline: true);
+        dlg.Validator = v => (decimal)v["refund"]! > c.ExpectedRefund && string.IsNullOrWhiteSpace((string?)v["note"])
+            ? $"Số tiền hoàn vượt mức chính sách ({c.ExpectedRefund:#,0} đ). Hãy nhập lý do hoàn ngoại lệ."
+            : null;
+        if (!dlg.ShowFor(FindForm())) return null;
+        var note = (string?)dlg.Values["note"];
+        return ((decimal)dlg.Values["refund"]!, string.IsNullOrWhiteSpace(note) ? null : note.Trim());
+    }
+
+    private void InitializeComponent()
+    {
+        SuspendLayout();
+        // 
+        // BookingsPage
+        // 
+        Name = "BookingsPage";
+        Size = new Size(1428, 891);
+        ResumeLayout(false);
+
+    }
+
     private async Task ReloadSafeAsync()
     {
         try { await LoadDataAsync(); }
-        catch (ApiException ex) { Ui.Error(FindForm(), ex.Message); }
+        catch (ApiException ex) { if (!IsDisposed) Ui.Error(FindForm(), ex.Message); }
+        catch (Exception) when (IsDisposed || Disposing) { }
     }
 }

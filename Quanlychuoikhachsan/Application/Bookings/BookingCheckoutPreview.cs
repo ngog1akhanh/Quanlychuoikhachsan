@@ -14,7 +14,7 @@ public sealed partial class BookingService
     public async Task<CheckoutQuote> PreviewCheckoutAsync(long bookingId, CancellationToken ct)
     {
         var booking = await LoadBookingForBillingAsync(bookingId, ct);
-        if (booking.TrangThai != "DANG_O") throw new InvalidArgumentException("Only an active stay can check out.");
+        if (booking.TrangThai != "DANG_O") throw new InvalidArgumentException("Chỉ booking đang ở mới trả phòng được.");
         var issued = await dbContext.HoaDonPhongs.SingleOrDefaultAsync(x => x.DatPhongId == bookingId && x.TrangThai != "NHAP" && x.TrangThai != "DA_HUY", ct);
         if (issued is not null)
         {
@@ -27,7 +27,7 @@ public sealed partial class BookingService
 
         var ids = booking.ChiTietDatPhongs.Select(x => x.Id).ToArray();
         var roomAmount = await dbContext.GiaDemDatPhongs.Where(x => ids.Contains(x.ChiTietDatPhongId)).SumAsync(x => x.GiaSauDieuChinh, ct);
-        var compensation = await dbContext.TinhTrangPhongs.Where(x => x.DatPhongId == bookingId && x.DoKhachGayRa).SumAsync(x => (decimal?)x.ChiPhiThucTe, ct) ?? 0;
+        var compensation = await dbContext.TinhTrangPhongs.Where(x => x.DatPhongId == bookingId && x.DoKhachGayRa).SumAsync(x => (decimal?)(x.TrangThaiXuLy == "DA_XU_LY" ? x.ChiPhiThucTe : x.ChiPhiThucTe > 0 ? x.ChiPhiThucTe : x.ChiPhiDuKien), ct) ?? 0; // = CompensationRules.Amount
         var parts = await SurchargePartsAsync(booking, ct);
         var taxableAmount = roomAmount + compensation + parts.Early + parts.Late;
         var total = taxableAmount + Input.Round(taxableAmount * 0.1m);

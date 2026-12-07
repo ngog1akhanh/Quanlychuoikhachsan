@@ -32,15 +32,31 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         }
         if (!string.IsNullOrWhiteSpace(query.Q))
         {
+            // 05/12/2026: tìm theo CẢ tên người liên hệ và tên hồ sơ khách (trước đây có tên liên hệ thì không tìm được theo tên khách);
+            // "đ" = "d"; số điện thoại bỏ dấu cách / chấm, +84 → 0.
             var text = query.Q.Trim();
+            var noD = SearchText.FoldD(text);
+            var phone = SearchText.PhoneDigits(text) ?? text;
             q = q.Where(x => x.MaDatPhong.Contains(text)
-                || (x.ContactName ?? x.KhachHang.HoTen).Contains(text)
-                || ((x.ContactPhone ?? x.KhachHang.SoDienThoai) != null && (x.ContactPhone ?? x.KhachHang.SoDienThoai)!.Contains(text))
+                || x.KhachHang.HoTen.Contains(text) || x.KhachHang.HoTen.Replace("Đ", "D").Replace("đ", "d").Contains(noD)
+                || (x.ContactName != null && (x.ContactName.Contains(text) || x.ContactName.Replace("Đ", "D").Replace("đ", "d").Contains(noD)))
+                || (x.KhachHang.SoDienThoai != null && x.KhachHang.SoDienThoai.Contains(phone))
+                || (x.ContactPhone != null && x.ContactPhone.Contains(phone))
                 || x.ChiTietDatPhongs.Any(d => d.Phong.SoPhong == text));
         }
 
         var total = await q.CountAsync(ct);
-        var paged = q.OrderByDescending(x => x.DuKienNhan).ThenByDescending(x => x.Id).Skip((page - 1) * size).Take(size);
+        // Mặc định: booking mới đặt hiện trước (theo ngay_dat). Id tăng theo thứ tự tạo nên dùng làm khóa phụ ổn định.
+        var byArrival = query.ArrivalDescending.HasValue || string.Equals(query.SortBy, "arrival", StringComparison.OrdinalIgnoreCase);
+        var descending = query.ArrivalDescending ?? query.Descending;
+        var ordered = (byArrival, descending) switch
+        {
+            (true, true) => q.OrderByDescending(x => x.DuKienNhan).ThenByDescending(x => x.Id),
+            (true, false) => q.OrderBy(x => x.DuKienNhan).ThenBy(x => x.Id),
+            (false, true) => q.OrderByDescending(x => x.NgayDat).ThenByDescending(x => x.Id),
+            (false, false) => q.OrderBy(x => x.NgayDat).ThenBy(x => x.Id)
+        };
+        var paged = ordered.Skip((page - 1) * size).Take(size);
         var items = await ProjectAsync(paged, ct);
         return new FrontDeskBookingPage(items, total, page, size);
     }
@@ -64,12 +80,17 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         var roomNumberByDetail = details.ToDictionary(d => d.Id, d => d.Phong.SoPhong);
 
         var rooms = details.Select(d => new BookingRoomLine(d.Id, d.PhongId, d.Phong.SoPhong, d.Phong.LoaiPhong.TenLoaiPhong,
-            d.Phong.TrangThai, d.TrangThai, d.TienPhongDuKien, HotelTime.Local(d.NhanPhongLuc), HotelTime.Local(d.TraPhongLuc))).ToList();
+            d.Phong.TrangThai, d.TrangThai, d.TienPhongDuKien, HotelTime.Local(d.NhanPhongLuc), HotelTime.Local(d.TraPhongLuc), d.SoNguoiLon, d.SoTreEm)).ToList();
 
         var nightRows = await db.GiaDemDatPhongs.AsNoTracking()
             .Where(x => detailIds.Contains(x.ChiTietDatPhongId))
             .OrderBy(x => x.NgayLuuTru).ToListAsync(ct);
-        var nights = nightRows.Select(n => new BookingNightLine(n.ChiTietDatPhongId, roomNumberByDetail.GetValueOrDefault(n.ChiTietDatPhongId, "?"),
+        // Số phòng theo TỪNG ĐÊM lấy từ lịch khóa phòng (D2: đêm gia hạn có thể ở phòng khác); không có khóa thì lấy phòng của dòng đặt.
+        var nightRooms = (await db.KhoaLichPhongs.AsNoTracking().Where(x => detailIds.Contains(x.ChiTietDatPhongId))
+                .Join(db.Phongs, k => k.PhongId, p => p.Id, (k, p) => new { k.ChiTietDatPhongId, k.NgayLuuTru, p.SoPhong }).ToListAsync(ct))
+            .GroupBy(x => (x.ChiTietDatPhongId, x.NgayLuuTru)).ToDictionary(g => g.Key, g => g.First().SoPhong);
+        var nights = nightRows.Select(n => new BookingNightLine(n.ChiTietDatPhongId,
+            nightRooms.GetValueOrDefault((n.ChiTietDatPhongId, n.NgayLuuTru)) ?? roomNumberByDetail.GetValueOrDefault(n.ChiTietDatPhongId, "?"),
             n.NgayLuuTru, n.GiaCoBan, n.PhuThuPhong, n.TienDieuChinh, n.GiaSauDieuChinh)).ToList();
 
         var guests = await db.Set<KhachLuuTru>().AsNoTracking()
@@ -103,8 +124,35 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
             .Where(x => detailIds.Contains(x.ChiTietDatPhongId) && x.TrangThai == "HOLD")
             .Select(x => x.HetHanGiuCho).MaxAsync(ct);
 
+        // A1: cùng điều kiện với BookingService.ConfirmDepositAsync để app chỉ hiện nút khi API cho phép.
+        var requiredDeposit = booking.TrangThai == "HOLD" ? await bookings.RequiredDepositAsync(booking, ct) : 0;
+        var holdLocks = await db.KhoaLichPhongs.AsNoTracking().Where(x => detailIds.Contains(x.ChiTietDatPhongId)).ToListAsync(ct);
+        string? depositBlocked = null;
+        if (booking.TrangThai != "HOLD")
+            depositBlocked = "Chỉ xác nhận cọc cho booking đang giữ chỗ.";
+        else if (holdLocks.Count == 0 || holdLocks.Any(x => x.TrangThai != "HOLD" || x.HetHanGiuCho <= DateTime.UtcNow))
+            depositBlocked = "Booking đã hết hạn giữ chỗ (quá thời gian chờ cọc). Hãy hủy và tạo booking mới.";
+        else if (!bookings.IsVietQrDemo && await db.Set<DepositPaymentOrder>().AnyAsync(x => x.BookingId == bookingId && x.Status == "PENDING", ct))
+            depositBlocked = "Booking còn đơn QR chờ thanh toán. Vào Hóa đơn → Đơn cọc QR, bấm \"Kiểm tra ngay\" để đối soát trước khi thu cọc tại quầy.";
+
         return new FrontDeskBookingDetail(summary, customer, booking.YeuCauDacBiet, HotelTime.Local(holdExpires), rooms, nights, guests,
-            deposits, invoices, cancellations, history);
+            deposits, invoices, cancellations, history, requiredDeposit, depositBlocked is null, depositBlocked,
+            await PromotionInfoAsync(booking.Id, booking.KhuyenMaiId, booking.VoucherTangId, ct));
+    }
+
+    /// <summary>Khuyến mãi khách đã chọn cho booking + tình trạng quà tặng (null nếu không dùng khuyến mãi).</summary>
+    private async Task<BookingPromotionInfo?> PromotionInfoAsync(long bookingId, long? policyId, long? giftId, CancellationToken ct)
+    {
+        if (policyId is not { } id) return null;
+        var policy = await Promotions.PromotionRules.LoadPolicyQuery(db).SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (policy is null) return null;
+        var gift = giftId is { } g ? await db.Set<VoucherTang>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == g, ct) : null;
+        var code = gift?.MaVoucher ?? policy.MaVoucher;
+        return new BookingPromotionInfo(policy.Id, policy.LoaiKhuyenMai ?? "", Promotions.PromotionRules.TypeName(policy.LoaiKhuyenMai),
+            policy.DotKhuyenMai?.MaDot ?? policy.MaChinhSach, policy.DotKhuyenMai?.TenDot ?? policy.TenChinhSach,
+            policy.LoaiKhuyenMai == Promotions.PromotionRules.Group ? policy.SoPhongToiThieu : null,
+            policy.LoaiKhuyenMai == Promotions.PromotionRules.Voucher ? code : null,
+            Promotions.PromotionMailer.DiscountText(policy, gift), await Promotions.PromotionGifts.StatusAsync(db, bookingId, ct));
     }
 
     public async Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct)
@@ -136,9 +184,13 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         var query = db.KhachHangs.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(q))
         {
+            // 05/12/2026: "đ" = "d", số điện thoại có dấu cách / +84, thêm tìm theo mã khách.
             var text = q.Trim();
-            query = query.Where(x => x.HoTen.Contains(text)
-                || (x.SoDienThoai != null && x.SoDienThoai.Contains(text))
+            var noD = SearchText.FoldD(text);
+            var phone = SearchText.PhoneDigits(text) ?? text;
+            query = query.Where(x => x.HoTen.Contains(text) || x.HoTen.Replace("Đ", "D").Replace("đ", "d").Contains(noD)
+                || x.MaKhachHang.Contains(text)
+                || (x.SoDienThoai != null && x.SoDienThoai.Contains(phone))
                 || (x.Email != null && x.Email.Contains(text))
                 || (x.CccdHoChieu != null && x.CccdHoChieu.Contains(text)));
         }
@@ -162,7 +214,9 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
                 select new { r, b.MaDatPhong, b.KhachHang.HoTen };
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(x => x.r.TrangThai == status);
         var rows = await q.OrderByDescending(x => x.r.ThoiGianYeuCau).Take(200).ToListAsync(ct);
-        return rows.Select(x => ToItem(x.r, x.MaDatPhong, x.HoTen)).ToList();
+        var items = new List<CancellationRequestItem>(rows.Count);
+        foreach (var x in rows) items.Add(await ExplainAsync(ToItem(x.r, x.MaDatPhong, x.HoTen), x.r, ct));
+        return items;
     }
 
     public async Task<FrontDeskDay> GetDayAsync(DateOnly date, CancellationToken ct)
@@ -238,9 +292,12 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         }
         var n = request.NewCustomer ?? throw new InvalidArgumentException("Chọn khách hàng hoặc nhập khách mới.");
         if (string.IsNullOrWhiteSpace(n.FullName)) throw new InvalidArgumentException("Họ tên khách không được trống.");
+        // S-11: khách mới tại quầy phải có ít nhất SĐT hoặc email để liên hệ / gửi thông báo, voucher.
+        if (Clean(n.Phone) is null && Clean(n.Email) is null)
+            throw new InvalidArgumentException("Khách mới cần có số điện thoại hoặc email.");
         var customer = new KhachHang
         {
-            MaKhachHang = $"KH{Guid.NewGuid():N}"[..30],
+            MaKhachHang = await CustomerCode.NewAsync(db, ct),
             HoTen = Input.Text(n.FullName, 120, "full_name"),
             SoDienThoai = Clean(n.Phone),
             Email = Clean(n.Email)?.ToLowerInvariant(),
@@ -254,6 +311,28 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         await db.SaveChangesAsync(ct);
         return customer.Id;
     }
+    /// <summary>
+    /// A3: kèm diễn giải chính sách hủy cho hộp duyệt: hủy trước bao nhiêu giờ, mốc hoàn bao nhiêu %, phí hủy,
+    /// tổng cọc đã thu. Tính theo thời điểm khách gửi yêu cầu (cùng cách tính số tiền hoàn dự kiến lúc tạo yêu cầu).
+    /// </summary>
+    private async Task<CancellationRequestItem> ExplainAsync(CancellationRequestItem item, YeuCauHuyDatPhong r, CancellationToken ct)
+    {
+        var booking = await db.DatPhongs.AsNoTracking().Where(b => b.Id == r.DatPhongId)
+            .Select(b => new { b.DuKienNhan, b.ChinhSachHuyId }).SingleAsync(ct);
+        var deposit = await db.PhieuCocs.AsNoTracking().Where(x => x.DatPhongId == r.DatPhongId && x.TrangThai == "DA_THANH_TOAN")
+            .SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
+        var hours = (booking.DuKienNhan - r.ThoiGianYeuCau).TotalHours;
+        var policy = await db.Set<ChinhSachHuy>().AsNoTracking().Where(x => x.Id == booking.ChinhSachHuyId).Select(x => x.TenChinhSach).FirstOrDefaultAsync(ct);
+        var rule = await db.Set<ChiTietChinhSachHuy>().AsNoTracking()
+            .Where(x => x.ChinhSachHuyId == booking.ChinhSachHuyId && x.SoGioTruocToiThieu <= hours)
+            .OrderByDescending(x => x.SoGioTruocToiThieu).FirstOrDefaultAsync(ct);
+        return item with
+        {
+            DepositPaid = deposit, HoursBefore = Math.Round(hours, 1), RefundPercent = rule?.PhanTramHoan ?? 0,
+            CancellationFee = rule?.PhiHuyCoDinh ?? 0, PolicyName = policy, CheckIn = HotelTime.Local(booking.DuKienNhan)
+        };
+    }
+
     private static CancellationRequestItem ToItem(YeuCauHuyDatPhong r, string code, string customer)
         => new(r.Id, r.MaYeuCau, r.DatPhongId, code, customer, r.LyDo, HotelTime.Local(r.ThoiGianYeuCau), r.SoTienHoanDuKien, r.SoTienHoanDuyet, r.TrangThai, r.GhiChuXuLy);
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

@@ -33,5 +33,9 @@ public static class OperationalModel
         b.Entity<ThongBaoTaiKhoan>();
         b.Entity<CaiDatThongBao>();
         b.Entity<DanhGia>();
+        b.Entity<NoiDungWeb>();
+        b.Entity<DotKhuyenMai>();
+        b.Entity<QuaTangKhuyenMai>();
+        b.Entity<VoucherTang>();
     }
 }

@@ -1,49 +1,50 @@
 -- Chạy trên database hotel_management sau schema chính. Có thể chạy lại.
+-- Sinh bởi scripts/generate_api_permissions.py – sửa script rồi sinh lại, không sửa tay.
 -- Không tạo tài khoản hoặc mật khẩu mặc định. Gán tài khoản đầu tiên vào ADMIN bằng quy trình quản trị hiện có.
 START TRANSACTION;
 INSERT INTO quyen (ma_quyen, ten_quyen, nhom_quyen) VALUES
-  ('ACCOUNT_MANAGE', 'ACCOUNT_MANAGE', 'ACCOUNT'),
-  ('ASSET_WRITE', 'ASSET_WRITE', 'ASSET'),
-  ('AUDIT_READ', 'AUDIT_READ', 'AUDIT'),
-  ('BILLING_PAYMENT_WRITE', 'BILLING_PAYMENT_WRITE', 'BILLING'),
-  ('BILLING_READ', 'BILLING_READ', 'BILLING'),
-  ('BILLING_WRITE', 'BILLING_WRITE', 'BILLING'),
-  ('BOOKING_READ', 'BOOKING_READ', 'BOOKING'),
-  ('BOOKING_WRITE', 'BOOKING_WRITE', 'BOOKING'),
-  ('CANCELLATION_APPROVE', 'CANCELLATION_APPROVE', 'CANCELLATION'),
-  ('CUSTOMER_READ', 'CUSTOMER_READ', 'CUSTOMER'),
-  ('CUSTOMER_WRITE', 'CUSTOMER_WRITE', 'CUSTOMER'),
-  ('HOTEL_WRITE', 'HOTEL_WRITE', 'HOTEL'),
-  ('HOUSEKEEPING_ASSIGN', 'HOUSEKEEPING_ASSIGN', 'HOUSEKEEPING'),
-  ('HOUSEKEEPING_READ', 'HOUSEKEEPING_READ', 'HOUSEKEEPING'),
-  ('HOUSEKEEPING_WRITE', 'HOUSEKEEPING_WRITE', 'HOUSEKEEPING'),
-  ('INVENTORY_READ', 'INVENTORY_READ', 'INVENTORY'),
-  ('INVENTORY_WRITE', 'INVENTORY_WRITE', 'INVENTORY'),
-  ('NOTIFICATION_WRITE', 'NOTIFICATION_WRITE', 'NOTIFICATION'),
-  ('PRICING_WRITE', 'PRICING_WRITE', 'PRICING'),
-  ('PURCHASE_CONFIRM', 'PURCHASE_CONFIRM', 'PURCHASE'),
-  ('PURCHASE_WRITE', 'PURCHASE_WRITE', 'PURCHASE'),
-  ('REFUND_CONFIRM', 'REFUND_CONFIRM', 'REFUND'),
-  ('REFUND_WRITE', 'REFUND_WRITE', 'REFUND'),
-  ('REPORT_READ', 'REPORT_READ', 'REPORT'),
-  ('REVIEW_MANAGE', 'REVIEW_MANAGE', 'REVIEW'),
-  ('ROLE_READ', 'ROLE_READ', 'ROLE'),
-  ('ROLE_WRITE', 'ROLE_WRITE', 'ROLE'),
-  ('ROOM_READ', 'ROOM_READ', 'ROOM'),
-  ('ROOM_TYPE_READ', 'ROOM_TYPE_READ', 'ROOM'),
-  ('ROOM_TYPE_WRITE', 'ROOM_TYPE_WRITE', 'ROOM'),
-  ('ROOM_WRITE', 'ROOM_WRITE', 'ROOM'),
-  ('SERVICE_CATALOG_WRITE', 'SERVICE_CATALOG_WRITE', 'SERVICE'),
-  ('SERVICE_READ', 'SERVICE_READ', 'SERVICE'),
-  ('SERVICE_WRITE', 'SERVICE_WRITE', 'SERVICE'),
-  ('STAFF_READ', 'STAFF_READ', 'STAFF'),
-  ('STAFF_WRITE', 'STAFF_WRITE', 'STAFF'),
-  ('STOCK_ADJUST', 'STOCK_ADJUST', 'STOCK'),
-  ('STOCK_ISSUE_CONFIRM', 'STOCK_ISSUE_CONFIRM', 'STOCK'),
-  ('STOCK_ISSUE_WRITE', 'STOCK_ISSUE_WRITE', 'STOCK'),
-  ('VIETQR_PAYMENT_NOTE_WRITE', 'VIETQR_PAYMENT_NOTE_WRITE', 'VIETQR'),
-  ('VIETQR_PAYMENT_READ', 'VIETQR_PAYMENT_READ', 'VIETQR'),
-  ('VIETQR_PAYMENT_STATUS_WRITE', 'VIETQR_PAYMENT_STATUS_WRITE', 'VIETQR')
+  ('ACCOUNT_MANAGE', 'Quản lý tài khoản đăng nhập', 'ACCOUNT'),
+  ('ASSET_WRITE', 'Quản lý tài sản', 'ASSET'),
+  ('AUDIT_READ', 'Xem nhật ký thao tác', 'AUDIT'),
+  ('BILLING_PAYMENT_WRITE', 'Thu tiền hóa đơn', 'BILLING'),
+  ('BILLING_READ', 'Xem hóa đơn, cọc, thanh toán', 'BILLING'),
+  ('BILLING_WRITE', 'Lập / sửa hóa đơn', 'BILLING'),
+  ('BOOKING_READ', 'Xem đặt phòng', 'BOOKING'),
+  ('BOOKING_WRITE', 'Tạo / sửa đặt phòng, nhận - trả phòng', 'BOOKING'),
+  ('CANCELLATION_APPROVE', 'Duyệt yêu cầu hủy', 'CANCELLATION'),
+  ('CUSTOMER_READ', 'Xem khách hàng', 'CUSTOMER'),
+  ('CUSTOMER_WRITE', 'Thêm / sửa khách hàng', 'CUSTOMER'),
+  ('HOTEL_WRITE', 'Cập nhật thông tin khách sạn, nội dung web', 'HOTEL'),
+  ('HOUSEKEEPING_ASSIGN', 'Phân công buồng phòng', 'HOUSEKEEPING'),
+  ('HOUSEKEEPING_READ', 'Xem công việc buồng phòng', 'HOUSEKEEPING'),
+  ('HOUSEKEEPING_WRITE', 'Cập nhật công việc buồng phòng, sự cố', 'HOUSEKEEPING'),
+  ('INVENTORY_READ', 'Xem kho, tồn kho', 'INVENTORY'),
+  ('INVENTORY_WRITE', 'Quản lý kho, hàng hóa, nhà cung cấp', 'INVENTORY'),
+  ('NOTIFICATION_WRITE', 'Gửi thông báo', 'NOTIFICATION'),
+  ('PRICING_WRITE', 'Quản lý giá phòng, khuyến mãi', 'PRICING'),
+  ('PURCHASE_CONFIRM', 'Xác nhận phiếu nhập', 'PURCHASE'),
+  ('PURCHASE_WRITE', 'Lập phiếu nhập', 'PURCHASE'),
+  ('REFUND_CONFIRM', 'Xác nhận đã hoàn tiền', 'REFUND'),
+  ('REFUND_WRITE', 'Lập phiếu hoàn tiền', 'REFUND'),
+  ('REPORT_READ', 'Xem báo cáo', 'REPORT'),
+  ('REVIEW_MANAGE', 'Phản hồi / ẩn đánh giá', 'REVIEW'),
+  ('ROLE_READ', 'Xem vai trò, quyền', 'ROLE'),
+  ('ROLE_WRITE', 'Phân quyền vai trò', 'ROLE'),
+  ('ROOM_READ', 'Xem phòng', 'ROOM'),
+  ('ROOM_TYPE_READ', 'Xem loại phòng', 'ROOM'),
+  ('ROOM_TYPE_WRITE', 'Quản lý loại phòng', 'ROOM'),
+  ('ROOM_WRITE', 'Quản lý phòng', 'ROOM'),
+  ('SERVICE_CATALOG_WRITE', 'Quản lý danh mục dịch vụ', 'SERVICE'),
+  ('SERVICE_READ', 'Xem dịch vụ', 'SERVICE'),
+  ('SERVICE_WRITE', 'Ghi nhận sử dụng dịch vụ', 'SERVICE'),
+  ('STAFF_READ', 'Xem nhân viên', 'STAFF'),
+  ('STAFF_WRITE', 'Thêm / sửa nhân viên', 'STAFF'),
+  ('STOCK_ADJUST', 'Điều chỉnh tồn kho', 'STOCK'),
+  ('STOCK_ISSUE_CONFIRM', 'Xác nhận phiếu xuất', 'STOCK'),
+  ('STOCK_ISSUE_WRITE', 'Lập phiếu xuất', 'STOCK'),
+  ('VIETQR_PAYMENT_NOTE_WRITE', 'Cập nhật ghi chú VietQR', 'VIETQR'),
+  ('VIETQR_PAYMENT_READ', 'Xem yêu cầu thanh toán VietQR', 'VIETQR'),
+  ('VIETQR_PAYMENT_STATUS_WRITE', 'Cập nhật trạng thái VietQR', 'VIETQR')
 ON DUPLICATE KEY UPDATE ten_quyen = VALUES(ten_quyen), nhom_quyen = VALUES(nhom_quyen);
 
 INSERT IGNORE INTO vai_tro (ma_vai_tro, ten_vai_tro, trang_thai) VALUES
@@ -83,24 +84,4 @@ INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
 SELECT r.id, p.id FROM vai_tro r JOIN quyen p ON p.ma_quyen IN (
   'INVENTORY_READ', 'INVENTORY_WRITE', 'PURCHASE_WRITE', 'PURCHASE_CONFIRM', 'STOCK_ISSUE_WRITE', 'STOCK_ISSUE_CONFIRM', 'STOCK_ADJUST', 'ASSET_WRITE')
 WHERE r.ma_vai_tro = 'WAREHOUSE';
-
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT r.id, p.id FROM vai_tro r JOIN quyen p ON p.ma_quyen IN (
-  'BOOKING_READ', 'BOOKING_WRITE', 'CUSTOMER_READ', 'CUSTOMER_WRITE', 'ROOM_READ', 'ROOM_TYPE_READ', 'BILLING_READ', 'BILLING_WRITE', 'BILLING_PAYMENT_WRITE', 'HOUSEKEEPING_READ', 'HOUSEKEEPING_WRITE', 'SERVICE_READ', 'SERVICE_WRITE')
-WHERE r.ma_vai_tro = 'LE_TAN';
-
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT r.id, p.id FROM vai_tro r JOIN quyen p ON p.ma_quyen IN (
-  'ROOM_READ', 'HOUSEKEEPING_READ', 'HOUSEKEEPING_WRITE', 'INVENTORY_READ')
-WHERE r.ma_vai_tro = 'BUONG_PHONG';
-
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT r.id, p.id FROM vai_tro r JOIN quyen p ON p.ma_quyen IN (
-  'SERVICE_READ', 'SERVICE_WRITE', 'BILLING_READ', 'BILLING_PAYMENT_WRITE')
-WHERE r.ma_vai_tro = 'DICH_VU';
-
-INSERT IGNORE INTO vai_tro_quyen (vai_tro_id, quyen_id)
-SELECT r.id, p.id FROM vai_tro r JOIN quyen p ON p.ma_quyen IN (
-  'INVENTORY_READ', 'INVENTORY_WRITE', 'PURCHASE_WRITE', 'PURCHASE_CONFIRM', 'STOCK_ISSUE_WRITE', 'STOCK_ISSUE_CONFIRM', 'STOCK_ADJUST', 'ASSET_WRITE')
-WHERE r.ma_vai_tro = 'KHO';
 COMMIT;

@@ -1,0 +1,109 @@
+@page "/account/vouchers"
+@inject AuthState Auth
+@inject CustomerService CustomerSvc
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Voucher của tôi – @HotelInfo.Name</PageTitle>
+
+<div class="container section" style="max-width:900px">
+    <div class="flex between center-y flex-wrap gap-2 mb-2">
+        <h1 class="page-title mb-0">Voucher của tôi</h1>
+        <a class="btn btn-primary" href="rooms">Dùng voucher – đặt phòng</a>
+    </div>
+    <div class="tabs">
+        <a class="chip" href="account/profile">Thông tin cá nhân</a>
+        <a class="chip" href="account/bookings">Lịch sử đặt phòng</a>
+        <span class="chip on">Voucher của tôi</span>
+    </div>
+
+    @if (_loading)
+    {
+        <Loading />
+    }
+    else if (_error is not null)
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="empty">Bạn chưa có voucher nào. Voucher được tặng khi bạn lưu trú đủ số đêm trong đợt khuyến mãi hoặc do khách sạn gửi tặng.</div>
+    }
+    else
+    {
+        <p class="muted small">
+            Khi đặt phòng (đã đăng nhập), bấm <b>"Áp dụng ưu đãi / voucher"</b> và chọn voucher trong mục <b>Voucher của bạn</b> – không cần nhớ mã.
+            Voucher <b>chỉ dành cho bạn</b> chỉ dùng được với tài khoản này; voucher <b>có thể tặng</b> thì hiện mã để bạn đưa cho người khác.
+            Mỗi voucher dùng cho 1 lần đặt.
+        </p>
+        <div class="voucher-list">
+            @foreach (var v in _items)
+            {
+                var item = v;
+                var usable = item.Status == "CHUA_DUNG";
+                <div class="voucher-card @(usable ? "" : "off")">
+                    <div class="voucher-left">
+                        <div class="voucher-discount">@item.Discount</div>
+                        <small>@item.CampaignName</small>
+                    </div>
+                    <div class="voucher-right">
+                        @if (item.Transferable)
+                        {
+                            @* Voucher trao tay: hiện mã + nút chép để khách tặng lại người khác *@
+                            <div class="voucher-code">
+                                <code>@item.Code</code>
+                                @if (usable)
+                                {
+                                    <button type="button" class="btn btn-outline btn-sm" @onclick="() => CopyAsync(item.Code)">@(_copied == item.Code ? "Đã chép ✓" : "Chép mã")</button>
+                                }
+                            </div>
+                            <div class="small muted">Có thể tặng mã cho người khác</div>
+                        }
+                        else
+                        {
+                            @* 05/12/2026: voucher trong ví – không hiện mã, chỉ tài khoản này dùng được *@
+                            <div class="small"><b>Chỉ dành cho bạn</b> · chọn voucher này ở bước "Áp dụng ưu đãi / voucher" khi đặt phòng</div>
+                        }
+                        <div class="small">
+                            <span class="badge voucher-@item.Status.ToLowerInvariant()">@StatusText(item.Status)</span>
+                            @if (item.UsedBookingCode is not null) { <span> · booking @item.UsedBookingCode</span> }
+                            else if (item.UsedByOther) { <span> · người được bạn tặng mã đã dùng</span> }
+                        </div>
+                        <div class="small muted">Áp dụng cho các đêm lưu trú đến hết @item.ExpiresOn.ToString("dd/MM/yyyy") · tặng ngày @item.IssuedAt.ToLocalTime().ToString("dd/MM/yyyy")</div>
+                        @if (!string.IsNullOrWhiteSpace(item.Reason)) { <div class="small muted">Lý do: @item.Reason</div> }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<MyVoucher> _items = [];
+    private bool _loading = true;
+    private string? _error;
+    private string? _copied;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Auth.RequireLoginAsync(Nav)) return;
+        try { _items = await CustomerSvc.GetMyVouchersAsync(); }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private async Task CopyAsync(string code)
+    {
+        try { await JS.InvokeVoidAsync("hotel.copyText", code); _copied = code; }
+        catch (JSException) { _copied = null; }
+    }
+
+    private static string StatusText(string status) => status switch
+    {
+        "CHUA_DUNG" => "Chưa dùng",
+        "DA_DUNG" => "Đã dùng",
+        "HET_HAN" => "Hết hạn",
+        "DA_THU_HOI" => "Đã thu hồi",
+        _ => status
+    };
+}

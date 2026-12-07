@@ -17,10 +17,20 @@
     {
         <div class="card result-card">
             <div class="result-icon ok">✓</div>
-            <h2>Đã gửi yêu cầu hủy</h2>
-            <p>Booking <b>@_item?.BookingCode</b> chuyển sang trạng thái <span class="badge badge-warn">Chờ duyệt hủy</span>.</p>
-            <p>Số tiền cọc dự kiến được hoàn: <b>@Fmt.Money(_result.ExpectedRefund)</b></p>
-            <p class="muted small">Quản lý sẽ duyệt hoặc từ chối yêu cầu. Số tiền hoàn thực tế phụ thuộc chính sách hủy và thời điểm gửi yêu cầu.</p>
+            @if (_result.Status == "DA_DUYET")
+            {
+                @* 05/12/2026: booking chưa đặt cọc được hủy ngay, không cần quản lý duyệt *@
+                <h2>Đã hủy đặt phòng</h2>
+                <p>Booking <b>@_item?.BookingCode</b> đã được hủy. Vì bạn chưa đặt cọc nên không cần chờ duyệt.</p>
+                <p class="muted small">Phòng đã được trả lại; voucher (nếu có dùng) đã trở lại mục Voucher của tôi.</p>
+            }
+            else
+            {
+                <h2>Đã gửi yêu cầu hủy</h2>
+                <p>Booking <b>@_item?.BookingCode</b> chuyển sang trạng thái <span class="badge badge-warn">Chờ duyệt hủy</span>.</p>
+                <p>Số tiền cọc dự kiến được hoàn: <b>@Fmt.Money(_result.ExpectedRefund)</b></p>
+                <p class="muted small">Quản lý sẽ duyệt hoặc từ chối yêu cầu. Số tiền hoàn thực tế phụ thuộc chính sách hủy và thời điểm gửi yêu cầu. Voucher (nếu có dùng) được trả lại sau khi duyệt hủy.</p>
+            }
             <a class="btn btn-navy" href="account/bookings">Về lịch sử đặt phòng</a>
         </div>
     }
@@ -46,8 +56,8 @@
         </div>
 
         <div class="alert alert-info">
-            <b>Lưu ý:</b> bạn không thể tự hủy trực tiếp. Yêu cầu sẽ được quản lý duyệt; tiền cọc hoàn theo chính sách hủy và thời điểm gửi yêu cầu.
-            Số tiền hoàn dự kiến sẽ hiển thị ngay sau khi gửi.
+            <b>Lưu ý:</b> booking <b>chưa đặt cọc</b> sẽ được hủy ngay. Booking <b>đã đặt cọc</b> cần quản lý duyệt; tiền cọc hoàn theo chính sách hủy
+            và thời điểm gửi yêu cầu. Số tiền hoàn dự kiến sẽ hiển thị ngay sau khi gửi.
         </div>
 
         <div class="card card-body">
@@ -70,7 +80,7 @@
 
 <ConfirmDialog Visible="_confirm"
                Title="Gửi yêu cầu hủy phòng?"
-               Message="Yêu cầu sẽ được gửi tới quản lý để duyệt. Bạn có chắc chắn muốn hủy booking này?"
+               Message="Booking chưa cọc sẽ bị hủy ngay; booking đã cọc sẽ được gửi tới quản lý duyệt. Bạn có chắc chắn muốn hủy booking này?"
                ConfirmText="Gửi yêu cầu"
                ConfirmClass="btn-danger"
                Busy="_busy"

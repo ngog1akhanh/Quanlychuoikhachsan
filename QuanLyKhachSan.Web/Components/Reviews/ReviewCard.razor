@@ -1,0 +1,36 @@
+@* Thẻ một đánh giá công khai: sao, tên khách (đã che bớt), loại phòng, nội dung, phản hồi của khách sạn. *@
+<article class="review-card">
+    <header>
+        <span class="review-stars" aria-label="@Review.Rating trên 5 sao">@Stars(Review.Rating)</span>
+        <span class="muted small">@Fmt.Date(Review.CreatedAt)</span>
+    </header>
+    @if (!string.IsNullOrWhiteSpace(Review.Content))
+    {
+        <p class="review-text">@Review.Content</p>
+    }
+    else
+    {
+        <p class="review-text muted">Khách chấm điểm, không để lại nhận xét.</p>
+    }
+    @if (Review.RoomRating is not null || Review.ServiceRating is not null)
+    {
+        <p class="small muted">
+            @if (Review.RoomRating is { } room) { <span>Phòng @room/5</span> }
+            @if (Review.RoomRating is not null && Review.ServiceRating is not null) { <span> · </span> }
+            @if (Review.ServiceRating is { } service) { <span>Dịch vụ @service/5</span> }
+        </p>
+    }
+    <footer>
+        <strong>@Review.CustomerName</strong>
+        @if (!string.IsNullOrWhiteSpace(Review.RoomTypes)) { <span class="muted small"> · @Review.RoomTypes</span> }
+    </footer>
+    @if (!string.IsNullOrWhiteSpace(Review.Reply))
+    {
+        <div class="review-reply"><span class="small">Phản hồi của khách sạn</span><p>@Review.Reply</p></div>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public PublicReview Review { get; set; } = default!;
+    private static string Stars(int n) => new string('★', Math.Clamp(n, 0, 5)) + new string('☆', 5 - Math.Clamp(n, 0, 5));
+}

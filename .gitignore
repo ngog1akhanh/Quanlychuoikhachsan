@@ -366,3 +366,6 @@ FodyWeavers.xsd
 
 # Local source snapshots; Git preserves the original history.
 /_backup/
+
+# Ảnh minh chứng sự cố tải lên khi chạy API (dữ liệu nội bộ, không commit)
+Quanlychuoikhachsan/App_Data/

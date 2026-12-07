@@ -27,6 +27,24 @@ public sealed class FrmMain : Form
     private readonly Label lblSubtitle = new();
     private readonly List<SidebarButton> menuButtons = [];
 
+    // Từ khóa phụ (không dấu, chữ thường) để ô "Tìm chức năng" mở đúng màn hình khi người dùng không gõ đúng tên menu.
+    private static readonly Dictionary<string, string> ModuleKeywords = new()
+    {
+        [Modules.Dashboard] = "tong quan,trang chu,dashboard,cong suat",
+        ["bookings"] = "booking,dat phong,giu cho,coc,huy phong,no-show",
+        ["frontdesk"] = "check-in,checkin,check-out,checkout,nhan phong,tra phong,le tan,gia han",
+        ["rooms"] = "phong,so do phong,trang thai phong",
+        ["housekeeping"] = "don phong,buong phong,su co,ve sinh,can don",
+        ["services"] = "dich vu,an sang,giat ui,dua don,minibar",
+        ["billing"] = "hoa don,thanh toan,phieu thu,hoan tien,vietqr,qr,cong no",
+        ["promotions"] = "khuyen mai,voucher,uu dai,don nhom,qua tang,dot",
+        ["pricing"] = "gia phong,gia mua,phu thu,tet,cuoi tuan,bang gia",
+        ["customers"] = "khach hang,khach doan,hop dong,sdt,so dien thoai",
+        ["inventory"] = "kho,tai san,nhap hang,vat tu,ton kho",
+        ["staff"] = "nhan vien,phan quyen,tai khoan,vai tro,ca lam",
+        ["reports"] = "bao cao,doanh thu,thong ke,excel,bieu do,chi",
+    };
+
     private PageBase? currentPage;
     private bool sessionExpiredHandled;
 
@@ -58,7 +76,8 @@ public sealed class FrmMain : Form
         Controls.Add(sidebar);
 
         api.SessionExpired += OnSessionExpired;
-        Shown += async (_, _) => await NavigateAsync(Modules.Dashboard);
+        // Không để ô tìm kiếm ở header tự nhận focus khi mở app (focus làm ẩn chữ gợi ý, ô trông trống trơn).
+        Shown += async (_, _) => { ActiveControl = null; await NavigateAsync(Modules.Dashboard); };
     }
 
     /// <summary>true khi người dùng bấm Đăng xuất (Program sẽ mở lại màn hình đăng nhập).</summary>
@@ -200,13 +219,31 @@ public sealed class FrmMain : Form
         };
 
         var search = new RoundedTextBox(Glyph.Search) { Width = 280, Height = 42, PlaceholderText = "Tìm chức năng (vd: hóa đơn, kho)...", Margin = new Padding(0, 0, 14, 0) };
+        // Ô tìm CHỨC NĂNG (không tìm dữ liệu): gõ tên hoặc từ khóa của màn hình rồi Enter để mở.
+        // 05/12: không phân biệt dấu ("hoa don" = "Hóa đơn"), có từ khóa phụ ("voucher" → Khuyến mãi),
+        // gợi ý khi gõ, báo khi không tìm thấy; chỉ tìm trong các chức năng tài khoản được phép dùng.
+        var searchTip = new ToolTip();
+        searchTip.SetToolTip(search.Inner, "Gõ tên chức năng rồi Enter để mở nhanh (vd: hoa don, voucher, check-in)");
+        search.Inner.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+        search.Inner.AutoCompleteSource = AutoCompleteSource.CustomSource;
+        search.Inner.AutoCompleteCustomSource.AddRange(menuButtons.Select(b => b.Text).ToArray());
         search.Inner.KeyDown += async (_, e) =>
         {
+            if (e.KeyCode == Keys.Escape) { search.Text = ""; e.SuppressKeyPress = true; return; }
             if (e.KeyCode != Keys.Enter) return;
             e.SuppressKeyPress = true;
-            var q = search.Text.Trim();
-            var match = menuButtons.FirstOrDefault(b => b.Text.Contains(q, StringComparison.CurrentCultureIgnoreCase));
-            if (q.Length > 0 && match is not null) await NavigateAsync(match.PageKey);
+            var q = DataView.Fold(search.Text).Trim();
+            if (q.Length == 0) return;
+            var match = menuButtons.FirstOrDefault(b => DataView.Fold(b.Text).Contains(q, StringComparison.Ordinal))
+                ?? menuButtons.FirstOrDefault(b => ModuleKeywords.TryGetValue(b.PageKey, out var k)
+                    && k.Split(',').Any(w => w.Contains(q, StringComparison.Ordinal)));
+            if (match is null)
+            {
+                searchTip.Show($"Không có chức năng \"{search.Text.Trim()}\" trong menu của bạn.", search.Inner, 0, search.Inner.Height + 6, 2500);
+                return;
+            }
+            search.Text = "";
+            await NavigateAsync(match.PageKey);
         };
 
         var refresh = HeaderIcon(Glyph.Refresh, "Làm mới dữ liệu");
@@ -339,6 +376,7 @@ public sealed class FrmMain : Form
             "customers" => new CustomersPage(api, session),
             "reports" => new ReportsPage(api, session),
             "pricing" => new PricingPage(api, session),
+            "promotions" => new PromotionsPage(api, session),
             "staff" => new StaffPage(api, session),
             "inventory" => new InventoryPage(api, session),
             _ => new ModulePlaceholderPage(api, session, module)
