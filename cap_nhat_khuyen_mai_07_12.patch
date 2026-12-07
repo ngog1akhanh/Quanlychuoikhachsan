@@ -1,0 +1,1047 @@
+diff --git a/HUONG_DAN_CAP_NHAT_KHUYEN_MAI_07_12.md b/HUONG_DAN_CAP_NHAT_KHUYEN_MAI_07_12.md
+new file mode 100644
+index 0000000..1ceeb74
+--- /dev/null
++++ b/HUONG_DAN_CAP_NHAT_KHUYEN_MAI_07_12.md
+@@ -0,0 +1,41 @@
++# Cập nhật Khuyến mãi (App) + Chính sách & Ưu đãi (Web) – 07/12/2026
++
++## 1. Cách cài
++1. Giải nén, chép toàn bộ nội dung bên trong thư mục `CapNhatKhuyenMai_07_12` đè lên thư mục gốc của repo (thư mục có `HeThongQuanLyKhachSan.sln`).
++2. Database đang chạy: mở `Quanlychuoikhachsan/Database/Install/CAP_NHAT_KHUYEN_MAI_07_12.sql` trong MySQL Workbench → Execute (chỉ 1 lệnh DELETE, chạy lại vẫn an toàn).
++   Cài database mới từ `hotel_management_full.sql` thì không cần bước này.
++3. Rebuild Solution, chạy lại API (5005), Web (5100) và App.
++   - Dùng git: có thể thay bước 1 bằng `git apply cap_nhat_khuyen_mai_07_12.patch`.
++
++## 2. App – mục Khuyến mãi › Đợt khuyến mãi (`HotelAdmin.WinForms/Pages/PromotionsPage.cs`)
++Khung chi tiết bên phải đổi sang kiểu tab + bảng:
++- Trên: thông tin chung của đợt (ngày + thứ, phạm vi + ưu tiên, đối tác, tình trạng + số booking đã dùng, tổng tiền đã giảm, mô tả).
++- 3 tab **Ưu đãi (n) / Voucher (n) / Đơn nhóm (n)** – n = số loại phòng áp dụng. Tab đang mở được giữ khi chọn đợt khác.
++- Dải tóm tắt của tab: bật/tắt, điều kiện, lượt đã dùng, tiền đã giảm, quà tặng hoặc voucher tặng; nút **Tắt / Bật** ngay bên phải.
++- Bảng: mỗi dòng một loại phòng (tab Voucher có thêm cột Mã voucher). Chân bảng: "Hiển thị n loại phòng… • Nhấp đúp dòng để sửa, phím Delete để bỏ loại phòng".
++  - **Nhấp đúp** dòng → hộp thoại Sửa đợt khuyến mãi.
++  - **Delete** → hỏi xác nhận rồi bỏ loại phòng đó khỏi hình thức (gửi lại đúng hình thức đó, các hình thức khác giữ nguyên). Không bỏ được loại phòng cuối cùng – khi đó dùng nút Tắt.
++- Tab chưa có hình thức: lời nhắn + nút "Thêm …" (mở hộp thoại sửa đợt).
++
++Thêm: hộp thoại "Nội dung web" (`PricingPage.cs`) ghi rõ loại "Ưu đãi" chỉ là THÔNG BÁO, muốn giảm giá thật phải tạo đợt ở mục Khuyến mãi.
++
++## 3. Web – sửa chỗ lệch với App
++| # | Lỗi | Sửa |
++|---|---|---|
++| 0 | **Trang "Thông tin & chính sách" và mục chính sách ở trang chủ đọc chữ viết sẵn trong code** (vd "Ở dài ngày giảm 10% từ 3 đêm", "Đặt sớm nhận quà", "cọc 30%") – không lấy gì từ database | `ThongTinChinhSach.razor`, `Home.razor` gọi `HotelInfoService.GetAsync()` → `GET /v1/public/hotel-info`. Bỏ danh sách ưu đãi / sự kiện viết sẵn trong `RoomModels.cs` |
++| 1 | Có mô tả đợt thì web bỏ mất mức giảm thật | Mỗi hình thức luôn in mức giảm thật theo loại phòng; mô tả đợt chỉ là dòng giới thiệu |
++| 2 | Một đợt tách thành nhiều thẻ trùng tên, voucher không có dòng riêng, đợt chỉ có voucher (vd "Chào mừng khách mới") không hiện | Mỗi đợt **một thẻ**, liệt kê Ưu đãi / Voucher / Đơn nhóm như 3 tab của App (không công khai mã voucher, có số lượt còn lại) |
++| 3 | Thẻ viết tay "Giảm 10% đêm thứ Hai – thứ Năm" trùng đợt thật và vẫn hiện khi đợt tắt | Xóa thẻ này (SQL). Nội dung web loại "Ưu đãi" còn lại (vd "Khách hàng thân thiết") hiện ở khung riêng **"Thông báo khác"** |
++| 4 | "Có voucher" vẫn hiện khi voucher đã hết lượt | API chỉ trả voucher còn lượt (đếm lượt mã chung như cột "Đã dùng" của App) |
++| 5 | Tiền cọc tạm tính ở trang chi tiết phòng luôn 30% | Tính theo chính sách cọc áp dụng cho **ngày nhận phòng** (giống API lúc giữ phòng): %, đêm đầu, hoặc số tiền cố định |
++
++File: `QuanLyKhachSan.Web/Services/HotelInfoService.cs`, `Models/Room/HotelInfoModels.cs`, `Models/Room/RoomModels.cs`, `Pages/ThongTinChinhSach.razor`, `Pages/Home.razor`, `Pages/Rooms/RoomDetail.razor`, `wwwroot/css/app.css`.
++
++## 4. API (`Quanlychuoikhachsan/Api/Controllers/WebContentController.cs`)
++`GET /v1/public/hotel-info` thêm 2 trường (trường cũ giữ nguyên, web / app cũ vẫn chạy):
++- `deposit_policies`: các chính sách cọc đang bật kèm thời gian hiệu lực.
++- `vouchers`: voucher mã chung của đợt công khai còn hiệu lực và còn lượt (không gửi mã).
++
++## 5. Database
++- `Database/Scripts/seed_bo_sung.sql` và `Database/Install/hotel_management_full.sql` (build lại bằng `scripts/build_database.py`): bỏ thẻ "Giảm 10% đêm thứ Hai – thứ Năm".
++- `Database/Install/CAP_NHAT_KHUYEN_MAI_07_12.sql`: lệnh xóa cho database đang chạy.
+diff --git a/HotelAdmin.WinForms/Pages/PricingPage.cs b/HotelAdmin.WinForms/Pages/PricingPage.cs
+index c5a8aec..0ed9e9c 100644
+--- a/HotelAdmin.WinForms/Pages/PricingPage.cs
++++ b/HotelAdmin.WinForms/Pages/PricingPage.cs
+@@ -307,7 +307,9 @@ public sealed class PricingPage : ModulePage
+     private Task<bool> EditWebContentAsync(JsonElement? row)
+     {
+         var dlg = new FormDialog(row is null ? "Thêm nội dung web" : "Sửa nội dung web", 620,
+-            "Chính sách cọc / hủy / phụ thu (các tab bên cạnh) và ưu đãi, giảm giá đoàn (mục Khuyến mãi) được web lấy tự động. Ở đây chỉ nhập chính sách bổ sung, ưu đãi dạng thông báo và sự kiện.");
++            "Chính sách cọc / hủy / phụ thu (các tab bên cạnh) và mọi khuyến mãi giảm giá (mục Khuyến mãi: ưu đãi, voucher, đơn nhóm) được web lấy tự động. " +
++            "Ở đây chỉ nhập chính sách bổ sung, sự kiện và THÔNG BÁO (loại \"Ưu đãi\" hiện ở khung \"Thông báo khác\" dưới mục Ưu đãi của web, " +
++            "không tạo giảm giá – muốn giảm giá thật hãy tạo đợt ở mục Khuyến mãi).");
+         dlg.Codes("type", "Loại", FormDialog.S(row, "type") ?? "UU_DAI", "CHINH_SACH", "UU_DAI", "SU_KIEN");
+         dlg.TextField("tag", "Nhãn trên thẻ (vd ƯU ĐÃI, THÀNH VIÊN)", FormDialog.S(row, "tag"));
+         dlg.TextField("title", "Tiêu đề", FormDialog.S(row, "title"), required: true, span: 2);
+diff --git a/HotelAdmin.WinForms/Pages/PromotionsPage.cs b/HotelAdmin.WinForms/Pages/PromotionsPage.cs
+index f06d49f..9c3cdbe 100644
+--- a/HotelAdmin.WinForms/Pages/PromotionsPage.cs
++++ b/HotelAdmin.WinForms/Pages/PromotionsPage.cs
+@@ -85,77 +85,236 @@ public sealed class PromotionsPage : ModulePage
+         return view;
+     }
+ 
+-    /// <summary>Khung phải: thông tin đợt + từng hình thức (điều kiện, mức giảm theo loại phòng, quà tặng, bật/tắt riêng).</summary>
++    /// <summary>
++    /// Khung phải (07/12/2026): thông tin chung của đợt ở trên, bên dưới là 3 tab Ưu đãi / Voucher / Đơn nhóm.
++    /// Mỗi tab: dải tóm tắt (bật/tắt, điều kiện, lượt dùng, tiền đã giảm, quà / voucher tặng, nút Tắt–Bật) và bảng
++    /// mỗi dòng một loại phòng áp dụng. Bấm đúp dòng = mở hộp thoại sửa đợt; phím Delete = bỏ loại phòng khỏi hình thức đó.
++    /// </summary>
+     private Task<IEnumerable<Control>> CampaignDetailAsync(JsonElement e)
+     {
+         var controls = new List<Control>
+         {
+             SplitDetailView.Info(
+-                ("Phạm vi", J.Str(e, "scope_name")),
++                ("Ngày khuyến mãi", $"{J.DateText(J.Day(e, "from"))} – {J.DateText(J.Day(e, "to"))} · {DaysText(e).ToLowerInvariant()}"),
++                ("Phạm vi", $"{J.Str(e, "scope_name")} · ưu tiên {J.Int(e, "priority")}"),
+                 ("Dành riêng cho", J.StrOrNull(e, "customer_name") is { } partner
+                     ? $"{partner}{(J.StrOrNull(e, "customer_phone") is { } pp ? " · " + pp : "")} (giá hợp đồng, chỉ áp dụng cho booking của khách này)"
+                     : null),
+-                ("Ngày khuyến mãi", $"{J.DateText(J.Day(e, "from"))} – {J.DateText(J.Day(e, "to"))}"),
+-                ("Thứ áp dụng", DaysText(e)),
+-                ("Mức ưu tiên", $"{J.Int(e, "priority")} (web đề xuất đợt ưu tiên cao trước)"),
+-                ("Tình trạng", Labels.Of(J.Str(e, "phase"))),
+-                ("Đã sử dụng", $"{J.Int(e, "used_count")} booking"),
++                ("Tình trạng", $"{Labels.Of(J.Str(e, "phase"))} · {J.Int(e, "used_count")} booking đã dùng"),
+                 ("Tổng tiền đã giảm", J.MoneyVnd(J.Dec(e, "discount_total"))),
+-                ("Mô tả", J.StrOrNull(e, "description")))
++                ("Mô tả", J.StrOrNull(e, "description"))),
++            OfferTabs(e)
+         };
+-        foreach (var o in J.Items(e, "offers"))
++        return Task.FromResult<IEnumerable<Control>>(controls);
++    }
++
++    /// <summary>Tab đang mở của khung chi tiết – giữ nguyên khi chọn đợt khác / tải lại.</summary>
++    private string offerTab = "UU_DAI";
++
++    private Control OfferTabs(JsonElement campaign)
++    {
++        var offers = J.Items(campaign, "offers").ToDictionary(o => J.Str(o, "type"));
++        var canWrite = Session.HasPermission("PRICING_WRITE");
++        var host = new Panel { Height = 400, BackColor = Color.Transparent, Margin = new Padding(0, 8, 0, 4) };
++        var tabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false, BackColor = Color.Transparent };
++        var strip = new Panel { Dock = DockStyle.Top, Height = 46, BackColor = Color.Transparent, Padding = new Padding(0, 6, 0, 6) };
++        var summary = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, TextAlign = ContentAlignment.MiddleLeft };
++        var toggle = new FlatButton { Dock = DockStyle.Right, Width = 130, FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Visible = false };
++        strip.Controls.Add(summary);
++        strip.Controls.Add(toggle);
++        var body = new Panel { Dock = DockStyle.Fill, BackColor = AppTheme.Surface };
++        var footer = new Label { Dock = DockStyle.Bottom, Height = 26, Font = AppTheme.Small, ForeColor = AppTheme.TextMuted, TextAlign = ContentAlignment.MiddleLeft };
++        var tip = new ToolTip();
++        host.Controls.Add(body);
++        host.Controls.Add(footer);
++        host.Controls.Add(strip);
++        host.Controls.Add(tabs);
++
++        var buttons = new Dictionary<string, FlatButton>();
++        foreach (var type in new[] { "UU_DAI", "VOUCHER", "DON_NHOM" })
+         {
+-            var type = J.Str(o, "type");
+-            var on = J.Str(o, "status") == "HOAT_DONG";
+-            var condition = type switch
++            var count = offers.TryGetValue(type, out var o) ? J.Items(o, "lines").Count : 0;
++            var b = new FlatButton { Text = $"{TypeName(type)} ({count})", Size = new Size(118, 34), Margin = new Padding(0, 0, 6, 0), Font = AppTheme.BodyBold };
++            b.Click += (_, _) => { offerTab = type; Show(); };
++            buttons[type] = b;
++            tabs.Controls.Add(b);
++        }
++
++        void Show()
++        {
++            foreach (var (t, b) in buttons)
+             {
+-                "VOUCHER" => J.StrOrNull(o, "voucher_code") is { } vc ? $"mã {vc}" : "không có mã chung, chỉ tặng voucher riêng",
+-                "DON_NHOM" => $"khách chọn khi đặt từ {J.Int(o, "min_rooms")} phòng",
+-                _ => "khách chọn khi đặt"
+-            };
+-            controls.Add(SplitDetailView.Section($"{TypeName(type)} · {condition} · {(on ? (J.Bool(o, "running") ? "đang áp dụng" : "bật") : "đã tắt")}"));
++                var active = t == offerTab;
++                b.FillColor = active ? AppTheme.Lime : AppTheme.Surface;
++                b.BorderColor = active ? AppTheme.LimeDark : AppTheme.Border;
++                b.Invalidate();
++            }
++            body.Controls.Clear();
++            var type = offerTab;
++            var name = TypeName(type);
++            if (!offers.TryGetValue(type, out var o))
++            {
++                // Tab chưa có hình thức này: lời nhắn + nút "Thêm …" mở hộp thoại sửa đợt
++                summary.Text = "";
++                toggle.Visible = false;
++                footer.Text = $"Hiển thị 0 loại phòng áp dụng {name.ToLowerInvariant()}";
++                var empty = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(16, 40, 16, 0), BackColor = AppTheme.Surface };
++                empty.Controls.Add(new Label { Text = $"Đợt này chưa có hình thức {name.ToLowerInvariant()}.", AutoSize = true, Font = AppTheme.Body, ForeColor = AppTheme.TextMuted });
++                if (canWrite)
++                {
++                    var add = new FlatButton { Text = $"Thêm {name.ToLowerInvariant()}", Size = new Size(150, 32), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Margin = new Padding(0, 10, 0, 0) };
++                    add.Click += async (_, _) => { if (await EditCampaignAsync(campaign)) await campaignsView.ReloadAsync(); };
++                    empty.Controls.Add(add);
++                }
++                body.Controls.Add(empty);
++                return;
++            }
++
++            // Dải tóm tắt của hình thức
++            var on = J.Str(o, "status") == "HOAT_DONG";
+             var used = type == "VOUCHER" ? J.Int(o, "used_public") : J.Int(o, "used_count");
+-            var pairs = new List<(string, string?)>
++            var parts = new List<string>
+             {
+-                ("Đã dùng", J.Has(o, "max_uses") ? $"{used} / {J.Int(o, "max_uses")} lượt" : $"{used} lượt (không giới hạn)"),
+-                ("Đã giảm", J.MoneyVnd(J.Dec(o, "discount_total")))
++                on ? (J.Bool(o, "running") ? "Đang áp dụng" : "Đang bật") : "Đã tắt",
++                Condition(type, o),
++                "Đã dùng " + (J.Has(o, "max_uses") ? $"{used} / {J.Int(o, "max_uses")} lượt" : $"{used} lượt (không giới hạn)"),
++                "Đã giảm " + J.MoneyVnd(J.Dec(o, "discount_total"))
+             };
+             if (type == "VOUCHER")
+-                pairs.Add(("Voucher tặng", J.Has(o, "gift_after_nights")
++                parts.Add(J.Has(o, "gift_after_nights")
+                     ? $"Tự tặng khi ở từ {J.Int(o, "gift_after_nights")} đêm · hạn {J.Int(o, "gift_valid_days")} ngày · đã tặng {J.Int(o, "gifts_issued")}"
+-                    : $"Không tự tặng · đã tặng tay {J.Int(o, "gifts_issued")}"));
+-            var gifts = J.Items(o, "gifts");
+-            if (type != "VOUCHER")
+-                pairs.Add(("Quà tặng", gifts.Count == 0 ? "Không" : string.Join("\n", gifts.Select(g => $"{J.Str(g, "service_name")}: {J.Str(g, "text")}"))));
+-            controls.Add(SplitDetailView.Info(pairs.ToArray()));
+-            controls.Add(SplitDetailView.Table(J.Items(o, "lines"), 6,
+-                Col.Text("Loại phòng", "room_type_name", 120),
+-                Col.Custom("Mức áp dụng", LevelText, 120)));
+-            if (Session.HasPermission("PRICING_WRITE"))
++                    : $"Không tự tặng · đã tặng tay {J.Int(o, "gifts_issued")}");
++            else if (GiftsText(o) is { } g) parts.Add("Quà: " + g);
++            summary.Text = string.Join("  ·  ", parts);
++            summary.ForeColor = on ? AppTheme.TextSoft : AppTheme.TextMuted;
++            tip.SetToolTip(summary, string.Join("\n", parts));
++            toggle.Visible = canWrite;
++            toggle.Text = on ? $"Tắt {name.ToLowerInvariant()}" : $"Bật {name.ToLowerInvariant()}";
++            toggle.Tag = (J.Long(o, "id"), on, type);
++
++            // Bảng: mỗi dòng một loại phòng
++            var grid = new ModernGrid { Dock = DockStyle.Fill, AutoGenerateColumns = false, ShowCellToolTips = true };
++            grid.RowTemplate.Height = 36;
++            if (type == "VOUCHER") grid.AddText("code", "MÃ VOUCHER", 90);
++            grid.AddText("room", "LOẠI PHÒNG", 110);
++            grid.AddText("level", "MỨC GIẢM", 110);
++            grid.AddText("cond", type == "DON_NHOM" ? "SỐ PHÒNG TỐI THIỂU" : "ĐIỀU KIỆN", 110);
++            if (type != "VOUCHER") grid.AddText("gift", "QUÀ TẶNG", 120);
++            grid.AddStatus("status", "TRẠNG THÁI", v => Labels.Style(v as string), 85);
++            var lines = J.Items(o, "lines");
++            var gifts = J.Items(o, "gifts").Select(x => J.Str(x, "service_name")).ToList();
++            foreach (var l in lines)
++            {
++                var cells = new List<object?>();
++                if (type == "VOUCHER") cells.Add(J.StrOrNull(o, "voucher_code") ?? "(chỉ voucher tặng)");
++                cells.Add(J.Str(l, "room_type_name"));
++                cells.Add(LevelText(l));
++                cells.Add(type switch { "DON_NHOM" => $"Từ {J.Int(o, "min_rooms")} phòng", "VOUCHER" => "Nhập mã khi đặt", _ => "Khách chọn khi đặt" });
++                if (type != "VOUCHER") cells.Add(gifts.Count == 0 ? "Không" : string.Join(", ", gifts));
++                cells.Add(on ? "HOAT_DONG" : "NGUNG_HOAT_DONG");
++                var i = grid.Rows.Add(cells.ToArray());
++                grid.Rows[i].Tag = J.Long(l, "room_type_id");
++            }
++            if (canWrite)
+             {
+-                var id = J.Long(o, "id");
+-                var toggle = new FlatButton
++                grid.CellDoubleClick += async (_, a) =>
+                 {
+-                    Text = on ? $"Tắt {TypeName(type).ToLowerInvariant()}" : $"Bật {TypeName(type).ToLowerInvariant()}",
+-                    Size = new Size(150, 32), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Margin = new Padding(0, 0, 0, 8)
++                    if (a.RowIndex < 0) return;
++                    if (await EditCampaignAsync(campaign)) await campaignsView.ReloadAsync();
+                 };
+-                toggle.Click += async (_, _) =>
++                grid.KeyDown += async (_, k) =>
+                 {
+-                    if (!Ui.Confirm(Owner, on ? $"Tắt hình thức {TypeName(type)} của đợt \"{J.Str(e, "name")}\"?\nBooking đã dùng vẫn giữ giá đã giảm."
+-                                              : $"Bật lại hình thức {TypeName(type)}?")) return;
+-                    try
+-                    {
+-                        await Api.PatchJsonAsync($"v1/promotions/offers/{id}/status", new { status = on ? "NGUNG_HOAT_DONG" : "HOAT_DONG" });
+-                        await campaignsView.ReloadAsync();
+-                    }
+-                    catch (ApiException ex) { Ui.Error(Owner, ex.Message); }
++                    if (k.KeyCode != Keys.Delete || grid.CurrentRow?.Tag is not long roomTypeId) return;
++                    k.Handled = true;
++                    await RemoveRoomTypeAsync(campaign, o, type, roomTypeId, grid.CurrentRow.Cells["room"].Value?.ToString() ?? "");
+                 };
+-                var bar = new FlowLayoutPanel { Height = 40, BackColor = Color.Transparent, WrapContents = false };
+-                bar.Controls.Add(toggle);
+-                controls.Add(bar);
+             }
++            body.Controls.Add(grid);
++            footer.Text = $"Hiển thị {lines.Count} loại phòng áp dụng {name.ToLowerInvariant()}" +
++                          (canWrite ? " • Nhấp đúp dòng để sửa, phím Delete để bỏ loại phòng khỏi " + name.ToLowerInvariant() : "");
+         }
+-        return Task.FromResult<IEnumerable<Control>>(controls);
++
++        toggle.Click += async (_, _) =>
++        {
++            if (toggle.Tag is not ValueTuple<long, bool, string> t) return;
++            var (id, on, type) = t;
++            if (!Ui.Confirm(Owner, on ? $"Tắt hình thức {TypeName(type)} của đợt \"{J.Str(campaign, "name")}\"?\nBooking đã dùng vẫn giữ giá đã giảm."
++                                      : $"Bật lại hình thức {TypeName(type)}?")) return;
++            try
++            {
++                await Api.PatchJsonAsync($"v1/promotions/offers/{id}/status", new { status = on ? "NGUNG_HOAT_DONG" : "HOAT_DONG" });
++                await campaignsView.ReloadAsync();
++            }
++            catch (ApiException ex) { Ui.Error(Owner, ex.Message); }
++        };
++        Show();
++        return host;
++    }
++
++    private static string Condition(string type, JsonElement o) => type switch
++    {
++        "VOUCHER" => J.StrOrNull(o, "voucher_code") is { } vc ? $"Nhập mã {vc}" : "Không có mã chung, chỉ tặng voucher riêng",
++        "DON_NHOM" => $"Khách chọn khi đặt từ {J.Int(o, "min_rooms")} phòng",
++        _ => "Khách chọn khi đặt"
++    };
++
++    private static string? GiftsText(JsonElement o)
++    {
++        var gifts = J.Items(o, "gifts");
++        return gifts.Count == 0 ? null : string.Join("; ", gifts.Select(g => $"{J.Str(g, "service_name")} {J.Str(g, "text")}"));
++    }
++
++    /// <summary>
++    /// Phím Delete trên bảng của một tab: bỏ một loại phòng khỏi hình thức. Gửi lại đợt với đúng hình thức đó
++    /// (các hình thức khác để null = API giữ nguyên). Không cho bỏ dòng cuối cùng – khi đó hãy tắt hình thức.
++    /// </summary>
++    private async Task RemoveRoomTypeAsync(JsonElement campaign, JsonElement offer, string type, long roomTypeId, string roomName)
++    {
++        var lines = J.Items(offer, "lines");
++        if (lines.Count <= 1)
++        {
++            Ui.Info(Owner, $"Đây là loại phòng cuối cùng của {TypeName(type).ToLowerInvariant()}. Muốn ngừng áp dụng hãy bấm \"Tắt {TypeName(type).ToLowerInvariant()}\".");
++            return;
++        }
++        if (!Ui.Confirm(Owner, $"Bỏ {roomName} khỏi {TypeName(type).ToLowerInvariant()} của đợt \"{J.Str(campaign, "name")}\"?\nBooking đã đặt vẫn giữ giá đã giảm.")) return;
++        var request = new
++        {
++            enabled = J.Str(offer, "status") == "HOAT_DONG",
++            lines = lines.Where(l => J.Long(l, "room_type_id") != roomTypeId).Select(l => new
++            {
++                room_type_id = J.Long(l, "room_type_id"), adjustment_type = J.Str(l, "adjustment_type"), value = J.Dec(l, "value")
++            }).ToList(),
++            max_uses = J.Has(offer, "max_uses") ? J.Int(offer, "max_uses") : (int?)null,
++            voucher_code = J.StrOrNull(offer, "voucher_code"),
++            gift_after_nights = J.Has(offer, "gift_after_nights") ? J.Int(offer, "gift_after_nights") : (int?)null,
++            gift_valid_days = J.Has(offer, "gift_valid_days") ? J.Int(offer, "gift_valid_days") : (int?)null,
++            min_rooms = J.Has(offer, "min_rooms") ? J.Int(offer, "min_rooms") : (int?)null,
++            gifts = J.Items(offer, "gifts").Select(g => new
++            {
++                service_id = J.Long(g, "service_id"), unit = J.Str(g, "unit"), quantity = J.Dec(g, "quantity"),
++                max_per_use = J.Has(g, "max_per_use") ? J.Dec(g, "max_per_use") : (decimal?)null
++            }).ToList()
++        };
++        var body = new
++        {
++            code = J.Str(campaign, "code"), name = J.Str(campaign, "name"),
++            from = J.Str(campaign, "from"), to = J.Str(campaign, "to"),
++            priority = J.Int(campaign, "priority"),
++            weekdays = J.Items(campaign, "weekdays").Select(d => d.GetInt32()).ToList(),
++            offer = type == "UU_DAI" ? request : null,
++            voucher = type == "VOUCHER" ? request : null,
++            group = type == "DON_NHOM" ? request : null,
++            description = J.StrOrNull(campaign, "description"),
++            status = J.Str(campaign, "status"),
++            scope = J.Str(campaign, "scope"),
++            customer_id = J.Has(campaign, "customer_id") ? J.Long(campaign, "customer_id") : (long?)null
++        };
++        try
++        {
++            await Api.PutJsonAsync($"v1/promotions/campaigns/{J.Long(campaign, "id")}", body);
++            await campaignsView.ReloadAsync();
++        }
++        catch (ApiException ex) { Ui.Error(Owner, ex.Message); }
+     }
+ 
+     private async Task<bool> ToggleCampaignAsync(JsonElement row)
+diff --git a/QuanLyKhachSan.Web/Models/Room/HotelInfoModels.cs b/QuanLyKhachSan.Web/Models/Room/HotelInfoModels.cs
+index d7ea78b..d207e2e 100644
+--- a/QuanLyKhachSan.Web/Models/Room/HotelInfoModels.cs
++++ b/QuanLyKhachSan.Web/Models/Room/HotelInfoModels.cs
+@@ -14,10 +14,16 @@ public sealed record HotelInfoView(
+     IReadOnlyList<PromotionItem> Promotions,
+     IReadOnlyList<EventItem> Events,
+     // true = lấy từ database qua API; false = thông tin mặc định trong code (mock hoặc API lỗi).
+-    bool FromDatabase);
++    bool FromDatabase,
++    // Nội dung web loại "Ưu đãi" viết tay (không gắn đợt khuyến mãi) – hiện riêng dưới mục Ưu đãi (07/12/2026).
++    IReadOnlyList<PromotionItem>? Notices = null);
+ 
+ public sealed record PolicyItem(string Title, string Text);
+-public sealed record PromotionItem(string Tag, string Title, string Text, string Period);
++// Points = các dòng hình thức của đợt (Ưu đãi / Voucher / Đơn nhóm, ngày áp dụng) – null với thông báo viết tay.
++public sealed record PromotionItem(string Tag, string Title, string Text, string Period, IReadOnlyList<string>? Points = null);
++
++/// <summary>Một chính sách cọc (để tạm tính cọc theo ngày nhận phòng, giống BookingService của API).</summary>
++public sealed record DepositRule(string Name, string Type, decimal Value, DateOnly? From, DateOnly? To);
+ public sealed record EventItem(string Date, string Title, string Text, string? Tag = null);
+ 
+ /// <summary>
+diff --git a/QuanLyKhachSan.Web/Models/Room/RoomModels.cs b/QuanLyKhachSan.Web/Models/Room/RoomModels.cs
+index 595024f..f361b31 100644
+--- a/QuanLyKhachSan.Web/Models/Room/RoomModels.cs
++++ b/QuanLyKhachSan.Web/Models/Room/RoomModels.cs
+@@ -90,6 +90,28 @@ public static class HotelInfo
+     /// </summary>
+     public static decimal DepositRate { get; set; } = 0.3m;
+ 
++    /// <summary>Các chính sách cọc đang bật (mới nhất trước) – nạp từ /v1/public/hotel-info (07/12/2026).</summary>
++    public static IReadOnlyList<DepositRule> DepositRules { get; set; } = [];
++    public static DateTime DepositRulesLoadedAt { get; set; } = DateTime.MinValue;
++
++    /// <summary>
++    /// Tạm tính tiền cọc như API (BookingService + RequiredDepositAsync): chọn chính sách mới nhất còn hiệu lực tại NGÀY NHẬN PHÒNG;
++    /// PHAN_TRAM = % tổng tiền, DEM_DAU = tiền đêm đầu (ước tính tổng / số đêm), SO_TIEN_CO_DINH = số tiền cố định; tối đa bằng tổng tiền.
++    /// Không có chính sách nào: 30% (giống API).
++    /// </summary>
++    public static (string Label, decimal Amount) EstimateDeposit(DateOnly checkIn, decimal total, int nights)
++    {
++        var rule = DepositRules.FirstOrDefault(r => (r.From is null || r.From <= checkIn) && (r.To is null || r.To >= checkIn));
++        var (label, amount) = rule?.Type switch
++        {
++            "PHAN_TRAM" => ($"{rule.Value:0.##}%", total * rule.Value / 100m),
++            "DEM_DAU" => ("đêm đầu", nights > 0 ? total / nights : total),
++            "SO_TIEN_CO_DINH" => ("cố định", rule.Value),
++            _ => ($"{DepositRate * 100:0.##}%", total * DepositRate)
++        };
++        return (label, Math.Min(total, Math.Round(amount, 0)));
++    }
++
+     public static readonly (string Title, string Text)[] Policies =
+     {
+         ("Nhận / trả phòng", "Nhận phòng từ 14:00, trả phòng trước 12:00. Nhận sớm hoặc trả trễ có thể phát sinh phụ thu theo quy định."),
+@@ -97,18 +119,7 @@ public static class HotelInfo
+         ("Hủy phòng", "Khách gửi yêu cầu hủy kèm lý do, quản lý sẽ duyệt. Tiền cọc hoàn theo chính sách hủy và thời điểm gửi yêu cầu."),
+         ("Đổi ngày / đổi phòng", "Khách chỉ được sửa thông tin liên hệ. Việc đổi ngày hoặc đổi phòng cần gửi yêu cầu để nhân viên xử lý."),
+     };
+-    public static readonly (string Tag, string Title, string Text, string Period)[] Promotions =
+-{
+-    ("ƯU ĐÃI", "Ở dài ngày – tiết kiệm hơn", "Giảm 10% tổng tiền phòng khi đặt từ 3 đêm liên tiếp.", "Áp dụng quanh năm"),
+-    ("ƯU ĐÃI", "Đặt sớm nhận quà", "Đặt trước ngày nhận phòng 30 ngày để nhận bữa sáng cho 2 khách.", "Đến hết 31/12/2026"),
+-    ("THÀNH VIÊN", "Khách hàng thân thiết", "Tích lũy điểm sau mỗi kỳ nghỉ và đổi lấy ưu đãi cho lần đặt tiếp theo.", "Dành cho tài khoản đã đăng ký"),
+-};
+-
+-    public static readonly (string Date, string Title, string Text)[] Events =
+-    {
+-    ("24/12/2026", "Đêm Giáng sinh tại sảnh chính", "Âm nhạc sống, tiệc nhẹ và không gian trang trí mùa lễ hội dành cho khách lưu trú."),
+-    ("31/12/2026", "Countdown chào năm mới", "Cùng đón giao thừa trên sân thượng với tầm nhìn toàn cảnh thành phố."),
+-};
++    // 07/12/2026: bỏ danh sách ưu đãi / sự kiện viết sẵn – trang Thông tin & chính sách lấy từ database (HotelInfoService).
+ }
+ 
+ /// <summary>Báo giá API trả cho một phòng (tổng kỳ lưu trú + từng đêm), dùng khi áp dụng ưu đãi.</summary>
+diff --git a/QuanLyKhachSan.Web/Pages/Home.razor b/QuanLyKhachSan.Web/Pages/Home.razor
+index e7feb26..65fa180 100644
+--- a/QuanLyKhachSan.Web/Pages/Home.razor
++++ b/QuanLyKhachSan.Web/Pages/Home.razor
+@@ -3,6 +3,7 @@
+ @inject BookingState State
+ @inject RoomService Rooms
+ @inject ReviewService ReviewSvc
++@inject HotelInfoService InfoSvc
+ 
+ <PageTitle>@HotelInfo.Name – Đặt phòng trực tuyến</PageTitle>
+ 
+@@ -89,12 +90,13 @@
+         <p>Minh bạch thông tin để bạn an tâm lên kế hoạch cho kỳ nghỉ.</p>
+     </div>
+     <div class="policy-grid">
+-        @foreach (var p in HotelInfo.Policies)
++        @* 07/12/2026: chính sách lấy từ database (giống trang Thông tin & chính sách), không còn chữ viết sẵn trong code. *@
++        @foreach (var p in _policies)
+         {
+             <div class="policy-item"><span class="policy-mark">✳</span><h3>@p.Title</h3><p>@p.Text</p></div>
+         }
+     </div>
+-    <div class="contact-ribbon"><div><span class="section-kicker">CẦN HỖ TRỢ?</span><h3>Chúng tôi luôn sẵn sàng giúp bạn.</h3><p>@HotelInfo.Address</p></div><div class="contact-actions"><a href="tel:@HotelInfo.PhoneRaw">☎ @HotelInfo.Phone</a><a href="mailto:@HotelInfo.Email">✉ Gửi email</a></div></div>
++    <div class="contact-ribbon"><div><span class="section-kicker">CẦN HỖ TRỢ?</span><h3>Chúng tôi luôn sẵn sàng giúp bạn.</h3><p>@(_info?.Address ?? HotelInfo.Address)</p></div><div class="contact-actions"><a href="tel:@(_info?.PhoneRaw ?? HotelInfo.PhoneRaw)">☎ @(_info?.Phone ?? HotelInfo.Phone)</a><a href="mailto:@(_info?.Email ?? HotelInfo.Email)">✉ Gửi email</a></div></div>
+ </section>
+ 
+ @code {
+@@ -105,6 +107,8 @@
+     private string HighlightUrl(PublicRoom room) => $"rooms?{_query.ToQueryString()}&type={Uri.EscapeDataString(room.RoomTypeCode)}";
+ 
+     private PublicReviewPage? _reviews;
++    private HotelInfoView? _info;
++    private IReadOnlyList<PolicyItem> _policies => _info?.Policies ?? HotelInfo.Policies.Select(p => new PolicyItem(p.Title, p.Text)).ToList();
+ 
+     protected override async Task OnInitializedAsync()
+     {
+@@ -113,6 +117,7 @@
+         // Mục "Đánh giá của khách" trên trang chủ: 3 đánh giá mới nhất; lỗi thì ẩn mục, không chặn trang.
+         try { _reviews = await ReviewSvc.GetPublicAsync(1, 3); }
+         catch (ApiException) { _reviews = null; }
++        _info = await InfoSvc.GetAsync();
+     }
+ 
+     private Task SearchAsync(RoomSearchQuery q)
+diff --git a/QuanLyKhachSan.Web/Pages/Rooms/RoomDetail.razor b/QuanLyKhachSan.Web/Pages/Rooms/RoomDetail.razor
+index f168ff6..7573fd6 100644
+--- a/QuanLyKhachSan.Web/Pages/Rooms/RoomDetail.razor
++++ b/QuanLyKhachSan.Web/Pages/Rooms/RoomDetail.razor
+@@ -144,7 +144,8 @@
+                         <div class="summary-row"><span class="muted">Giá gốc</span><s class="muted">@Fmt.Money(BaseTotal)</s></div>
+                     }
+                     <div class="summary-row total"><span>Tạm tính</span><span>@Fmt.Money(Total)</span></div>
+-                    <div class="summary-row deposit"><span>Tiền cọc (@((HotelInfo.DepositRate * 100).ToString("0"))%)</span><b>@Fmt.Money(Math.Round(Total * HotelInfo.DepositRate, 0))</b></div>
++                    @{ var deposit = HotelInfo.EstimateDeposit(State.Query.CheckIn, Total, State.Query.Nights); }
++                    <div class="summary-row deposit"><span>Tiền cọc (@deposit.Label)</span><b>@Fmt.Money(deposit.Amount)</b></div>
+ 
+                     <button type="button" class="btn btn-primary btn-lg btn-block mt-2" disabled="@_quoting" @onclick="BookNow">
+                         Đặt @(_qty > 1 ? $"{_qty} phòng" : "phòng này")
+@@ -321,6 +322,8 @@
+ 
+     protected override async Task OnParametersSetAsync()
+     {
++        // Chính sách cọc theo ngày nhận phòng (07/12/2026) – nạp trước để ô "Tiền cọc" tính đúng như lúc giữ phòng.
++        await InfoSvc.EnsureDepositRulesAsync();
+         _loading = true;
+         _error = null;
+         try
+diff --git a/QuanLyKhachSan.Web/Pages/ThongTinChinhSach.razor b/QuanLyKhachSan.Web/Pages/ThongTinChinhSach.razor
+index 979b5c3..3bb51cd 100644
+--- a/QuanLyKhachSan.Web/Pages/ThongTinChinhSach.razor
++++ b/QuanLyKhachSan.Web/Pages/ThongTinChinhSach.razor
+@@ -1,6 +1,10 @@
+ ﻿@page "/thong-tin-chinh-sach"
++@inject HotelInfoService InfoSvc
+ 
+-<PageTitle>Thông tin &amp; chính sách – @HotelInfo.Name</PageTitle>
++@* 07/12/2026: trang lấy dữ liệu từ database qua GET /v1/public/hotel-info (HotelInfoService) – chính sách cọc / hủy / phụ thu
++   và ưu đãi khớp với App quản lý. Trước đây trang đọc chữ viết sẵn trong code (HotelInfo.Policies / Promotions). *@
++
++<PageTitle>Thông tin &amp; chính sách – @(_info?.Name ?? HotelInfo.Name)</PageTitle>
+ 
+ <section class="container section info-page">
+     <div class="section-head">
+@@ -16,57 +20,109 @@
+         <a href="thong-tin-chinh-sach#su-kien">Sự kiện</a>
+     </nav>
+ 
+-    <section id="thong-tin" class="info-block">
+-        <h2>Thông tin khách sạn</h2>
+-        <div class="info-facts">
+-            <div><span>Địa chỉ</span><strong>@HotelInfo.Address</strong></div>
+-            <div><span>Nhận phòng</span><strong>Từ @HotelInfo.CheckInTime</strong></div>
+-            <div><span>Trả phòng</span><strong>Trước @HotelInfo.CheckOutTime</strong></div>
+-        </div>
+-    </section>
+-
+-    <section id="chinh-sach" class="info-block">
+-        <h2>Chính sách</h2>
+-        <div class="policy-grid">
+-            @foreach (var p in HotelInfo.Policies)
++    @if (_info is null)
++    {
++        <p class="muted">Đang tải thông tin…</p>
++    }
++    else
++    {
++        <section id="thong-tin" class="info-block">
++            <h2>Thông tin khách sạn</h2>
++            <div class="info-facts">
++                <div><span>Địa chỉ</span><strong>@_info.Address</strong></div>
++                <div><span>Nhận phòng</span><strong>Từ @_info.CheckInTime</strong></div>
++                <div><span>Trả phòng</span><strong>Trước @_info.CheckOutTime</strong></div>
++            </div>
++            @if (!_info.FromDatabase)
+             {
+-                <div class="policy-item"><span class="policy-mark">✳</span><h3>@p.Title</h3><p>@p.Text</p></div>
++                <p class="muted small mt-2">Chưa kết nối được máy chủ – đang hiện thông tin mặc định.</p>
+             }
+-        </div>
+-    </section>
++        </section>
++
++        <section id="chinh-sach" class="info-block">
++            <h2>Chính sách</h2>
++            <div class="policy-grid">
++                @foreach (var p in _info.Policies)
++                {
++                    <div class="policy-item"><span class="policy-mark">✳</span><h3>@p.Title</h3><p>@p.Text</p></div>
++                }
++            </div>
++        </section>
+ 
+-    <section id="uu-dai" class="info-block">
+-        <h2>Ưu đãi</h2>
+-        <div class="info-cards">
+-            @foreach (var o in HotelInfo.Promotions)
++        <section id="uu-dai" class="info-block">
++            <h2>Ưu đãi</h2>
++            @if (_info.Promotions.Count == 0)
+             {
+-                <article class="info-card">
+-                    <span class="info-tag">@o.Tag</span>
+-                    <h3>@o.Title</h3>
+-                    <p>@o.Text</p>
+-                    <small>@o.Period</small>
+-                </article>
++                <p class="muted">Hiện chưa có chương trình khuyến mãi nào đang mở.</p>
+             }
+-        </div>
+-        <a class="btn btn-primary mt-2" href="rooms">Đặt phòng ngay</a>
+-    </section>
++            <div class="info-cards">
++                @foreach (var o in _info.Promotions)
++                {
++                    <article class="info-card">
++                        <span class="info-tag">@o.Tag</span>
++                        <h3>@o.Title</h3>
++                        @if (!string.IsNullOrWhiteSpace(o.Text))
++                        {
++                            <p>@o.Text</p>
++                        }
++                        @if (o.Points is { Count: > 0 } points)
++                        {
++                            <ul class="promo-points">
++                                @foreach (var pt in points)
++                                {
++                                    <li>@pt</li>
++                                }
++                            </ul>
++                        }
++                        <small>@o.Period</small>
++                    </article>
++                }
++            </div>
++            @if (_info.Notices is { Count: > 0 } notices)
++            {
++                <h3 class="mt-3">Thông báo khác</h3>
++                <div class="info-cards">
++                    @foreach (var n in notices)
++                    {
++                        <article class="info-card">
++                            <span class="info-tag">@n.Tag</span>
++                            <h3>@n.Title</h3>
++                            <p>@n.Text</p>
++                            <small>@n.Period</small>
++                        </article>
++                    }
++                </div>
++            }
++            <a class="btn btn-primary mt-2" href="rooms">Đặt phòng ngay</a>
++        </section>
+ 
+-    <section id="su-kien" class="info-block">
+-        <h2>Sự kiện đặc biệt</h2>
+-        <div class="info-cards">
+-            @foreach (var e in HotelInfo.Events)
++        <section id="su-kien" class="info-block">
++            <h2>Sự kiện đặc biệt</h2>
++            @if (_info.Events.Count == 0)
+             {
+-                <article class="info-card">
+-                    <span class="info-tag info-tag-event">@e.Date</span>
+-                    <h3>@e.Title</h3>
+-                    <p>@e.Text</p>
+-                </article>
++                <p class="muted">Chưa có sự kiện sắp diễn ra.</p>
+             }
++            <div class="info-cards">
++                @foreach (var ev in _info.Events)
++                {
++                    <article class="info-card">
++                        <span class="info-tag info-tag-event">@ev.Date</span>
++                        <h3>@ev.Title</h3>
++                        <p>@ev.Text</p>
++                    </article>
++                }
++            </div>
++        </section>
++
++        <div class="contact-ribbon">
++            <div><span class="section-kicker">CẦN HỖ TRỢ?</span><h3>Chúng tôi luôn sẵn sàng giúp bạn.</h3><p>@_info.Address</p></div>
++            <div class="contact-actions"><a href="tel:@_info.PhoneRaw">☎ @_info.Phone</a><a href="mailto:@_info.Email">✉ Gửi email</a></div>
+         </div>
+-    </section>
++    }
++</section>
+ 
+-    <div class="contact-ribbon">
+-        <div><span class="section-kicker">CẦN HỖ TRỢ?</span><h3>Chúng tôi luôn sẵn sàng giúp bạn.</h3><p>@HotelInfo.Address</p></div>
+-        <div class="contact-actions"><a href="tel:@HotelInfo.PhoneRaw">☎ @HotelInfo.Phone</a><a href="mailto:@HotelInfo.Email">✉ Gửi email</a></div>
+-    </div>
+-</section>
+\ No newline at end of file
++@code {
++    private HotelInfoView? _info;
++
++    protected override async Task OnInitializedAsync() => _info = await InfoSvc.GetAsync();
++}
+diff --git a/QuanLyKhachSan.Web/Services/HotelInfoService.cs b/QuanLyKhachSan.Web/Services/HotelInfoService.cs
+index 236617c..713a9c7 100644
+--- a/QuanLyKhachSan.Web/Services/HotelInfoService.cs
++++ b/QuanLyKhachSan.Web/Services/HotelInfoService.cs
+@@ -21,7 +21,7 @@ public sealed class HotelInfoService
+     // ---- Dạng JSON API trả về (snake_case) ----
+     private sealed record ApiHotel(string Name, string Address, string? Phone, string? Email, string? Website,
+         string? CheckInTime, string? CheckOutTime, string? Description);
+-    private sealed record ApiDeposit(string Name, string Type, decimal Value);
++    private sealed record ApiDeposit(string Name, string Type, decimal Value, DateOnly? From = null, DateOnly? To = null);
+     private sealed record ApiCancelRule(int MinimumHours, decimal RefundPercent, decimal FixedFee);
+     private sealed record ApiCancellation(string Name, string? Description, List<ApiCancelRule>? Rules);
+     private sealed record ApiSurcharge(string Type, string Name, int FromMinute, int? ToMinute, string Calculation, decimal Value);
+@@ -30,10 +30,47 @@ public sealed class HotelInfoService
+     // Name = tên đợt; Gifts = quà tặng dịch vụ; Priority = mức ưu tiên đề xuất; HasVoucher = đợt có thêm voucher.
+     private sealed record ApiPromotion(long Id, string Code, string Name, string? Description, DateOnly From, DateOnly To,
+         List<int>? Weekdays, List<ApiPromotionLine>? Lines, string? Type = "UU_DAI", int? MinRooms = null,
+-        long? CampaignId = null, string? CampaignCode = null, int Priority = 0, List<string>? Gifts = null, bool HasVoucher = false);
++        long? CampaignId = null, string? CampaignCode = null, int Priority = 0, List<string>? Gifts = null, bool HasVoucher = false,
++        int? RemainingUses = null);
++    // Voucher mã chung của đợt công khai còn lượt (API không gửi mã – khách nhập mã khi đặt).
++    private sealed record ApiVoucher(long Id, long? CampaignId, string? CampaignCode, string Name, string? Description, DateOnly From, DateOnly To,
++        List<int>? Weekdays, List<ApiPromotionLine>? Lines, int Priority, int? RemainingUses);
+     private sealed record ApiContent(long Id, string Type, string Title, string Body, string? Tag, string? PeriodText, DateOnly? EventDate);
+     private sealed record ApiHotelInfo(ApiHotel? Hotel, int HoldMinutes, ApiDeposit? DepositPolicy, ApiCancellation? CancellationPolicy,
+-        List<ApiSurcharge>? Surcharges, List<ApiPromotion>? Promotions, List<ApiContent>? Contents);
++        List<ApiSurcharge>? Surcharges, List<ApiPromotion>? Promotions, List<ApiContent>? Contents,
++        List<ApiDeposit>? DepositPolicies = null, List<ApiVoucher>? Vouchers = null);
++
++    /// <summary>
++    /// Ưu đãi + đơn nhóm + voucher của mọi đợt (07/12/2026) – voucher đổi sang cùng dạng ApiPromotion (Type = VOUCHER, HasVoucher = true)
++    /// để gom theo đợt giống App (một đợt = một thẻ có tối đa 3 hình thức).
++    /// </summary>
++    private static List<ApiPromotion> AllOffers(ApiHotelInfo? info)
++        => (info?.Promotions ?? [])
++            .Concat((info?.Vouchers ?? []).Select(v => new ApiPromotion(v.Id, v.CampaignCode ?? "", v.Name, v.Description, v.From, v.To,
++                v.Weekdays, v.Lines, "VOUCHER", null, v.CampaignId, v.CampaignCode, v.Priority, null, true, v.RemainingUses)))
++            .ToList();
++
++    /// <summary>
++    /// Nạp chính sách cọc (để trang chi tiết phòng tạm tính cọc theo ngày nhận phòng). Gọi lại API tối đa 5 phút / lần.
++    /// </summary>
++    public async Task EnsureDepositRulesAsync(CancellationToken ct = default)
++    {
++        if (_api.UseMock || DateTime.UtcNow - HotelInfo.DepositRulesLoadedAt < TimeSpan.FromMinutes(5)) return;
++        try
++        {
++            var info = await _api.GetAsync<ApiHotelInfo>("v1/public/hotel-info", ct);
++            if (info is not null) ApplyDeposits(info);
++        }
++        catch (ApiException ex) { _logger.LogWarning("Không tải được chính sách cọc: {Message}", ex.Message); }
++    }
++
++    private static void ApplyDeposits(ApiHotelInfo info)
++    {
++        if (info.DepositPolicy is { Type: "PHAN_TRAM", Value: > 0 and <= 100 } dp) HotelInfo.DepositRate = dp.Value / 100m;
++        HotelInfo.DepositRules = (info.DepositPolicies ?? (info.DepositPolicy is { } d ? [d] : []))
++            .Select(x => new DepositRule(x.Name, x.Type, x.Value, x.From, x.To)).ToList();
++        HotelInfo.DepositRulesLoadedAt = DateTime.UtcNow;
++    }
+ 
+     public async Task<HotelInfoView> GetAsync(CancellationToken ct = default)
+     {
+@@ -59,8 +96,8 @@ public sealed class HotelInfoService
+ 
+     private static HotelInfoView Build(ApiHotelInfo info)
+     {
+-        // Tạm tính tiền cọc trên web theo đúng chính sách cọc trong DB (không cố định 30%).
+-        if (info.DepositPolicy is { Type: "PHAN_TRAM", Value: > 0 and <= 100 } dp) HotelInfo.DepositRate = dp.Value / 100m;
++        // Tạm tính tiền cọc trên web theo đúng chính sách cọc trong DB (không cố định 30%), theo ngày nhận phòng.
++        ApplyDeposits(info);
+         var hotel = info.Hotel;
+         var checkIn = hotel?.CheckInTime ?? HotelInfo.CheckInTime;
+         var checkOut = hotel?.CheckOutTime ?? HotelInfo.CheckOutTime;
+@@ -72,7 +109,10 @@ public sealed class HotelInfoService
+             new("Nhận / trả phòng", $"Nhận phòng từ {checkIn}, trả phòng trước {checkOut}."
+                 + ((info.Surcharges?.Count ?? 0) > 0 ? " Nhận sớm hoặc trả trễ có phụ thu theo mục bên dưới." : "")),
+             new("Giữ phòng & đặt cọc", $"Phòng được giữ {info.HoldMinutes} phút kể từ lúc bắt đầu đặt. Quá thời gian mà chưa cọc, "
+-                + "hệ thống tự giải phóng phòng. " + DepositText(info.DepositPolicy)),
++                + "hệ thống tự giải phóng phòng. " + DepositText(info.DepositPolicy)
++                + ((info.DepositPolicies ?? []).Any(x => x.From is not null || x.To is not null)
++                    ? " Khách sạn có chính sách cọc theo thời điểm: tiền cọc tính theo chính sách áp dụng cho ngày nhận phòng của bạn."
++                    : "")),
+             new("Hủy phòng", CancellationText(info.CancellationPolicy)),
+         };
+         var early = SurchargeText(info.Surcharges, "NHAN_SOM");
+@@ -81,9 +121,15 @@ public sealed class HotelInfoService
+             policies.Add(new("Phụ thu nhận sớm / trả trễ", string.Join(" ", new[] { early, late }.Where(x => x is not null))));
+         policies.AddRange(contents.Where(c => c.Type == "CHINH_SACH").Select(c => new PolicyItem(c.Title, c.Body)));
+ 
+-        var promotions = (info.Promotions ?? []).OrderByDescending(p => p.Priority).Select(PromotionFromPricing).ToList();
+-        promotions.AddRange(contents.Where(c => c.Type == "UU_DAI")
+-            .Select(c => new PromotionItem(c.Tag ?? "ƯU ĐÃI", c.Title, c.Body, c.PeriodText ?? "")));
++        // 07/12/2026: mục "Ưu đãi" chỉ lấy từ đợt khuyến mãi của App – mỗi đợt một thẻ (Ưu đãi / Voucher / Đơn nhóm như 3 tab của App).
++        // Nội dung web loại UU_DAI (viết tay, không gắn đợt nào) tách sang "Thông báo khác" để không lẫn với khuyến mãi thật.
++        var promotions = AllOffers(info)
++            .GroupBy(p => p.CampaignId ?? -p.Id)
++            .OrderByDescending(g => g.Max(p => p.Priority))
++            .Select(g => CampaignCard(g.ToList()))
++            .ToList();
++        var notices = contents.Where(c => c.Type == "UU_DAI")
++            .Select(c => new PromotionItem(c.Tag ?? "THÔNG BÁO", c.Title, c.Body, c.PeriodText ?? "")).ToList();
+ 
+         var events = contents.Where(c => c.Type == "SU_KIEN")
+             .Select(c => new EventItem(c.EventDate?.ToString("dd/MM/yyyy") ?? c.PeriodText ?? "Sắp diễn ra", c.Title, c.Body, c.Tag))
+@@ -92,7 +138,7 @@ public sealed class HotelInfoService
+         return new HotelInfoView(
+             hotel?.Name ?? HotelInfo.Name, hotel?.Address ?? HotelInfo.Address, phone,
+             new string(phone.Where(char.IsDigit).ToArray()), hotel?.Email ?? HotelInfo.Email,
+-            checkIn, checkOut, hotel?.Description, policies, promotions, events, FromDatabase: true);
++            checkIn, checkOut, hotel?.Description, policies, promotions, events, FromDatabase: true, Notices: notices);
+     }
+ 
+     private static string Percent(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "%";
+@@ -190,13 +236,13 @@ public sealed class HotelInfoService
+         try { info = await _api.GetAsync<ApiHotelInfo>("v1/public/hotel-info", ct); }
+         catch (ApiException) { return []; }
+         var today = DateOnly.FromDateTime(DateTime.Today);
+-        return (info?.Promotions ?? [])
++        return AllOffers(info)
+             .Where(p => p.From <= today && p.To >= today)
+             .GroupBy(p => p.CampaignId ?? -p.Id)
+             .Select(g =>
+             {
+                 var first = g.OrderByDescending(p => p.Priority).First();
+-                var best = g.SelectMany(p => p.Lines ?? []).Where(l => l.AdjustmentType == "GIAM_%").Select(l => l.Value).DefaultIfEmpty(0).Max();
++                var best = g.Where(p => p.Type != "VOUCHER").SelectMany(p => p.Lines ?? []).Where(l => l.AdjustmentType == "GIAM_%").Select(l => l.Value).DefaultIfEmpty(0).Max();
+                 var parts = new List<string>();
+                 if (best > 0) parts.Add($"giảm đến {Percent(best)}");
+                 if (g.Any(p => (p.Gifts?.Count ?? 0) > 0)) parts.Add("tặng kèm dịch vụ");
+@@ -212,7 +258,7 @@ public sealed class HotelInfoService
+     /// <summary>Nhãn lớn của đợt: mức giảm % cao nhất, không có thì mức giảm tiền mỗi đêm, không có nữa thì "Có voucher".</summary>
+     private static string CampaignBadge(List<ApiPromotion> group)
+     {
+-        var lines = group.SelectMany(p => p.Lines ?? []).ToList();
++        var lines = group.Where(p => p.Type != "VOUCHER").SelectMany(p => p.Lines ?? []).ToList();
+         var percent = lines.Where(l => l.AdjustmentType == "GIAM_%").Select(l => l.Value).DefaultIfEmpty(0).Max();
+         if (percent > 0) return $"Giảm đến {Percent(percent)}";
+         var money = lines.Where(l => l.AdjustmentType != "GIAM_%").Select(l => l.Value).DefaultIfEmpty(0).Max();
+@@ -234,7 +280,7 @@ public sealed class HotelInfoService
+         static string Gifts(ApiPromotion p) => p.Gifts is { Count: > 0 } g ? " + tặng " + string.Join(", ", g) : "";
+ 
+         var points = new List<string>();
+-        foreach (var p in group.Where(p => p.Type != "DON_NHOM").OrderByDescending(p => p.Priority))
++        foreach (var p in group.Where(p => p.Type is null or "UU_DAI").OrderByDescending(p => p.Priority))
+         {
+             var text = (Discount(p) + Gifts(p)).Trim(' ', '+');
+             if (text != "") points.Add("Đặt phòng thường: " + text);
+@@ -244,32 +290,50 @@ public sealed class HotelInfoService
+             var text = (Discount(p) + Gifts(p)).Trim(' ', '+');
+             points.Add($"Đặt từ {p.MinRooms ?? 2} phòng: " + (text == "" ? "ưu đãi đơn nhóm" : text));
+         }
+-        if (group.Any(p => p.HasVoucher)) points.Add("Có voucher giảm thêm – nhập mã khi đặt phòng");
++        foreach (var p in group.Where(p => p.Type == "VOUCHER"))
++        {
++            var text = Discount(p);
++            points.Add("Voucher: " + (text == "" ? "giảm giá" : text) + " – nhập mã khi đặt phòng");
++        }
++        if (!group.Any(p => p.Type == "VOUCHER") && group.Any(p => p.HasVoucher)) points.Add("Có voucher giảm thêm – nhập mã khi đặt phòng");
+         return points.Distinct().Take(4).ToList();
+     }
+ 
+-    private static PromotionItem PromotionFromPricing(ApiPromotion p)
++    /// <summary>
++    /// Một thẻ "Ưu đãi" cho một đợt khuyến mãi: mô tả đợt (nếu có) + mỗi hình thức một dòng với MỨC GIẢM THẬT theo loại phòng
++    /// (trước 07/12/2026 có mô tả thì bỏ mất mức giảm, và mỗi hình thức tách thành một thẻ trùng tên).
++    /// </summary>
++    private static PromotionItem CampaignCard(List<ApiPromotion> group)
+     {
+-        var lines = p.Lines ?? [];
+-        var discounts = lines.GroupBy(l => (l.AdjustmentType, l.Value)).Select(g =>
++        static string Levels(ApiPromotion p)
+         {
+-            var amount = g.Key.AdjustmentType == "GIAM_%" ? Percent(g.Key.Value) : Fmt.Money(g.Key.Value) + "/đêm";
+-            return $"Giảm {amount} cho {string.Join(", ", g.Select(l => l.RoomTypeName))}";
+-        });
+-        var days = p.Weekdays ?? [];
+-        var dayText = days.Count is 0 or 7 ? "mọi đêm" : "các đêm " + string.Join(", ", days.Where(d => d is >= 1 and <= 7).Select(d => DayNames[d]));
+-        var roomTypes = string.Join(", ", lines.Select(l => l.RoomTypeName).Distinct());
+-        var text = string.IsNullOrWhiteSpace(p.Description)
+-            ? string.Join(". ", discounts) + $" – áp dụng {dayText}."
+-            : $"{p.Description!.Trim().TrimEnd('.')}. Áp dụng cho {roomTypes}.";
+-        var isGroup = p.Type == "DON_NHOM";
+-        if (p.Gifts is { Count: > 0 } gifts) text += " Tặng kèm: " + string.Join("; ", gifts) + ".";
+-        text += isGroup
+-            ? $" Chọn ở trang chi tiết phòng khi đặt từ {p.MinRooms ?? 2} phòng trở lên trong một lần đặt."
+-            : " Chọn ưu đãi ở trang chi tiết phòng khi đặt.";
+-        if (p.HasVoucher) text += " Đợt này còn có voucher – nhập mã khi đặt phòng.";
++            var lines = p.Lines ?? [];
++            if (lines.Count == 0) return "giảm giá";
++            return string.Join("; ", lines.GroupBy(l => (l.AdjustmentType, l.Value)).Select(g =>
++            {
++                var amount = g.Key.AdjustmentType == "GIAM_%" ? Percent(g.Key.Value) : Fmt.Money(g.Key.Value) + "/đêm";
++                return $"giảm {amount} cho {string.Join(", ", g.Select(l => l.RoomTypeName))}";
++            }));
++        }
++        static string GiftText(ApiPromotion p) => p.Gifts is { Count: > 0 } g ? " · tặng " + string.Join("; ", g) : "";
++
++        var first = group.OrderByDescending(p => p.Priority).First();
++        var points = new List<string>();
++        foreach (var p in group.Where(p => p.Type is null or "UU_DAI"))
++            points.Add($"Ưu đãi (chọn khi đặt phòng): {Levels(p)}{GiftText(p)}.");
++        foreach (var p in group.Where(p => p.Type == "VOUCHER"))
++            points.Add($"Voucher (nhập mã khi đặt phòng): {Levels(p)}" + (p.RemainingUses is { } left ? $" · còn {left} lượt" : "") + ".");
++        foreach (var p in group.Where(p => p.Type == "DON_NHOM").OrderBy(p => p.MinRooms))
++            points.Add($"Đơn nhóm từ {p.MinRooms ?? 2} phòng (chọn khi đặt): {Levels(p)}{GiftText(p)}.");
++        var days = first.Weekdays ?? [];
++        points.Add(days.Count is 0 or 7 ? "Áp dụng mọi đêm trong thời gian khuyến mãi." : "Áp dụng các đêm " + string.Join(", ", days.Where(d => d is >= 1 and <= 7).Select(d => DayNames[d])) + ".");
++
+         var today = DateOnly.FromDateTime(DateTime.Today);
+-        var period = p.From <= today ? $"Đến hết {p.To:dd/MM/yyyy}" : $"{p.From:dd/MM/yyyy} – {p.To:dd/MM/yyyy}";
+-        return new PromotionItem(isGroup ? "ĐẶT THEO ĐOÀN" : "ƯU ĐÃI", p.Name, text, period);
++        var from = group.Min(p => p.From);
++        var to = group.Max(p => p.To);
++        var period = from <= today ? $"Đến hết {to:dd/MM/yyyy}" : $"{from:dd/MM/yyyy} – {to:dd/MM/yyyy}";
++        var tag = group.Any(p => p.Type is null or "UU_DAI") ? "ƯU ĐÃI" : group.Any(p => p.Type == "DON_NHOM") ? "ĐẶT THEO ĐOÀN" : "VOUCHER";
++        var lead = group.Select(p => p.Description?.Trim()).FirstOrDefault(d => !string.IsNullOrEmpty(d)) ?? "";
++        return new PromotionItem(tag, first.Name, lead, period, points);
+     }
+ }
+diff --git a/QuanLyKhachSan.Web/wwwroot/css/app.css b/QuanLyKhachSan.Web/wwwroot/css/app.css
+index 4789640..839aea4 100644
+--- a/QuanLyKhachSan.Web/wwwroot/css/app.css
++++ b/QuanLyKhachSan.Web/wwwroot/css/app.css
+@@ -461,6 +461,18 @@ html {
+         margin: 0 0 10px;
+     }
+ 
++/* 07/12/2026: các hình thức của một đợt khuyến mãi (Ưu đãi / Voucher / Đơn nhóm) */
++.promo-points {
++    margin: 6px 0 10px;
++    padding-left: 18px;
++    font-size: .92rem;
++    line-height: 1.5;
++}
++
++    .promo-points li {
++        margin-bottom: 4px;
++    }
++
+     .info-card small {
+         color: var(--navy-3);
+         font-weight: 600;
+diff --git a/Quanlychuoikhachsan/Api/Controllers/WebContentController.cs b/Quanlychuoikhachsan/Api/Controllers/WebContentController.cs
+index 7956b30..295d0ae 100644
+--- a/Quanlychuoikhachsan/Api/Controllers/WebContentController.cs
++++ b/Quanlychuoikhachsan/Api/Controllers/WebContentController.cs
+@@ -13,7 +13,8 @@ namespace Quanlychuoikhachsan.Api.Controllers;
+ // ---- Dữ liệu trả cho trang web "Thông tin & chính sách" (JSON snake_case) ----
+ public sealed record PublicHotel(string Name, string Address, string? Phone, string? Email, string? Website,
+     string? CheckInTime, string? CheckOutTime, string? Description);
+-public sealed record PublicDepositPolicy(string Name, string Type, decimal Value);
++// From / To: thời gian hiệu lực (null = không giới hạn). Booking chọn chính sách theo NGÀY NHẬN PHÒNG (BookingService).
++public sealed record PublicDepositPolicy(string Name, string Type, decimal Value, DateOnly? From = null, DateOnly? To = null);
+ public sealed record PublicCancellationRule(int MinimumHours, decimal RefundPercent, decimal FixedFee);
+ public sealed record PublicCancellationPolicy(string Name, string? Description, IReadOnlyList<PublicCancellationRule> Rules);
+ public sealed record PublicSurcharge(string Type, string Name, int FromMinute, int? ToMinute, string Calculation, decimal Value);
+@@ -24,10 +25,17 @@ public sealed record PublicPromotionLine(string RoomTypeCode, string RoomTypeNam
+ public sealed record PublicPromotion(long Id, string Code, string Name, string? Description, DateOnly From, DateOnly To,
+     IReadOnlyList<int> Weekdays, IReadOnlyList<PublicPromotionLine> Lines, string Type = "UU_DAI", int? MinRooms = null,
+     long? CampaignId = null, string? CampaignCode = null, int Priority = 0, IReadOnlyList<string>? Gifts = null, bool HasVoucher = false);
++// 07/12/2026: hình thức VOUCHER (mã chung) của đợt công khai còn lượt – web hiện cùng thẻ đợt, KHÔNG công khai mã.
++// RemainingUses = số lượt mã chung còn lại (null = không giới hạn).
++public sealed record PublicVoucher(long Id, long? CampaignId, string? CampaignCode, string Name, string? Description, DateOnly From, DateOnly To,
++    IReadOnlyList<int> Weekdays, IReadOnlyList<PublicPromotionLine> Lines, int Priority, int? RemainingUses);
+ public sealed record PublicWebContent(long Id, string Type, string Title, string Body, string? Tag, string? PeriodText, DateOnly? EventDate);
++// DepositPolicy = chính sách cọc áp dụng nếu nhận phòng hôm nay; DepositPolicies = mọi chính sách cọc đang bật còn hiệu lực
++// (web tạm tính tiền cọc theo ngày nhận phòng khách chọn, giống BookingService). Vouchers: xem PublicVoucher.
+ public sealed record PublicHotelInfo(PublicHotel? Hotel, int HoldMinutes, PublicDepositPolicy? DepositPolicy,
+     PublicCancellationPolicy? CancellationPolicy, IReadOnlyList<PublicSurcharge> Surcharges,
+-    IReadOnlyList<PublicPromotion> Promotions, IReadOnlyList<PublicWebContent> Contents);
++    IReadOnlyList<PublicPromotion> Promotions, IReadOnlyList<PublicWebContent> Contents,
++    IReadOnlyList<PublicDepositPolicy>? DepositPolicies = null, IReadOnlyList<PublicVoucher>? Vouchers = null);
+ 
+ // ---- Quản trị nội dung web (App quản lý / Swagger) ----
+ public sealed record WebContentRequest(
+@@ -66,6 +74,10 @@ public sealed class WebContentController(HotelDbContext db) : ControllerBase
+         var deposit = await db.Set<ChinhSachCoc>().AsNoTracking()
+             .Where(x => x.TrangThai == "HOAT_DONG" && (x.TuNgay == null || x.TuNgay <= today) && (x.DenNgay == null || x.DenNgay >= today))
+             .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
++        var deposits = await db.Set<ChinhSachCoc>().AsNoTracking()
++            .Where(x => x.TrangThai == "HOAT_DONG" && (x.DenNgay == null || x.DenNgay >= today))
++            .OrderByDescending(x => x.Id)
++            .Select(x => new PublicDepositPolicy(x.TenChinhSach, x.KieuTinh, x.GiaTri, x.TuNgay, x.DenNgay)).ToListAsync(ct);
+         var cancellation = await db.Set<ChinhSachHuy>().AsNoTracking().Where(x => x.TrangThai == "HOAT_DONG")
+             .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
+         List<PublicCancellationRule> rules = cancellation is null ? [] : await db.Set<ChiTietChinhSachHuy>().AsNoTracking()
+@@ -84,10 +96,15 @@ public sealed class WebContentController(HotelDbContext db) : ControllerBase
+             .OrderBy(x => x.TuNgay).ToListAsync(ct);
+         var used = await Application.Promotions.PromotionRules.UsageCountsAsync(db, pricing.Select(x => x.Id).ToList(), ct);
+         pricing.RemoveAll(x => x.SoLuotToiDa is { } max && used.GetValueOrDefault(x.Id) >= max);
+-        var campaignIds = pricing.Where(x => x.DotKhuyenMaiId != null).Select(x => x.DotKhuyenMaiId!.Value).Distinct().ToList();
+-        var withVoucher = await db.ChinhSachGias.AsNoTracking()
+-            .Where(x => x.LoaiKhuyenMai == "VOUCHER" && x.TrangThai == "HOAT_DONG" && x.MaVoucher != null && x.DotKhuyenMaiId != null && campaignIds.Contains(x.DotKhuyenMaiId.Value))
+-            .Select(x => x.DotKhuyenMaiId!.Value).ToListAsync(ct);
++        // 07/12/2026: voucher mã chung của đợt công khai đang bật, còn hiệu lực và CÒN LƯỢT (đếm lượt dùng mã chung,
++        // không tính voucher tặng – giống cột "Đã dùng" của App). Trước đây "có voucher" không xét hết lượt.
++        var voucherPolicies = await db.ChinhSachGias.AsNoTracking().Include(x => x.CacThuApDung).Include(x => x.ChiTiet).Include(x => x.DotKhuyenMai)
++            .Where(x => x.LoaiKhuyenMai == "VOUCHER" && x.TrangThai == "HOAT_DONG" && x.MaVoucher != null && x.DenNgay >= today
++                        && (x.DotKhuyenMai == null || (x.DotKhuyenMai.TrangThai == "HOAT_DONG" && x.DotKhuyenMai.PhamVi == "CONG_KHAI" && x.DotKhuyenMai.KhachHangId == null)))
++            .ToListAsync(ct);
++        var voucherUsed = await Application.Promotions.PromotionRules.UsageCountsAsync(db, voucherPolicies.Select(x => x.Id).ToList(), ct, excludeGiftVouchers: true);
++        voucherPolicies.RemoveAll(x => x.SoLuotToiDa is { } max && voucherUsed.GetValueOrDefault(x.Id) >= max);
++        var withVoucher = voucherPolicies.Where(x => x.DotKhuyenMaiId != null).Select(x => x.DotKhuyenMaiId!.Value).ToHashSet();
+         var giftServiceIds = pricing.SelectMany(x => x.QuaTang).Select(x => x.DichVuId).Distinct().ToList();
+         var giftServices = await db.Set<DichVu>().AsNoTracking().Where(x => giftServiceIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+         List<string> GiftTexts(ChinhSachGia p) => p.QuaTang.Where(g => giftServices.ContainsKey(g.DichVuId))
+@@ -104,6 +121,16 @@ public sealed class WebContentController(HotelDbContext db) : ControllerBase
+                 p.DotKhuyenMaiId is { } cid && withVoucher.Contains(cid)))
+             .Where(p => p.Lines.Count > 0 && p.Weekdays.Count > 0)
+             .ToList();
++        var vouchers = voucherPolicies
++            .Select(p => new PublicVoucher(p.Id, p.DotKhuyenMaiId, p.DotKhuyenMai?.MaDot, p.DotKhuyenMai?.TenDot ?? p.TenChinhSach, p.DotKhuyenMai?.MoTa ?? p.MoTa,
++                p.TuNgay, p.DenNgay, p.CacThuApDung.Select(d => (int)d.Thu).Order().ToList(),
++                p.ChiTiet.Where(d => DiscountTypes.Contains(d.KieuDieuChinh) && types.ContainsKey(d.LoaiPhongId))
++                    .Select(d => new PublicPromotionLine(types[d.LoaiPhongId].MaLoaiPhong, types[d.LoaiPhongId].TenLoaiPhong, d.KieuDieuChinh, d.GiaTri))
++                    .OrderBy(d => d.RoomTypeName).ToList(),
++                p.DotKhuyenMai?.MucUuTien ?? p.MucUuTien,
++                p.SoLuotToiDa is { } max ? Math.Max(0, max - voucherUsed.GetValueOrDefault(p.Id)) : null))
++            .Where(p => p.Lines.Count > 0 && p.Weekdays.Count > 0)
++            .ToList();
+ 
+         var contents = await db.Set<NoiDungWeb>().AsNoTracking()
+             .Where(x => x.TrangThai == "HOAT_DONG"
+@@ -120,7 +147,7 @@ public sealed class WebContentController(HotelDbContext db) : ControllerBase
+             BookingService.HoldMinutes,
+             deposit is null ? null : new PublicDepositPolicy(deposit.TenChinhSach, deposit.KieuTinh, deposit.GiaTri),
+             cancellation is null ? null : new PublicCancellationPolicy(cancellation.TenChinhSach, cancellation.MoTa, rules),
+-            surcharges, promotions, contents));
++            surcharges, promotions, contents, deposits, vouchers));
+     }
+ 
+     // ------------------------- Quản trị nội dung web -------------------------
+diff --git a/Quanlychuoikhachsan/Database/Install/CAP_NHAT_KHUYEN_MAI_07_12.sql b/Quanlychuoikhachsan/Database/Install/CAP_NHAT_KHUYEN_MAI_07_12.sql
+new file mode 100644
+index 0000000..e83f64f
+--- /dev/null
++++ b/Quanlychuoikhachsan/Database/Install/CAP_NHAT_KHUYEN_MAI_07_12.sql
+@@ -0,0 +1,5 @@
++-- Cập nhật database ĐANG CHẠY (07/12/2026) – chạy một lần trong MySQL Workbench, chạy lại vẫn an toàn.
++-- Bỏ thẻ ưu đãi viết tay "Giảm 10% đêm thứ Hai – thứ Năm" ở bảng noi_dung_web: trùng với đợt khuyến mãi thật
++-- "Ưu đãi giữa tuần" (UD_GIUA_TUAN) và vẫn hiện trên web khi đợt đã tắt / hết hạn.
++-- Database cài mới từ hotel_management_full.sql đã có sẵn thay đổi này.
++DELETE FROM noi_dung_web WHERE loai = 'UU_DAI' AND tieu_de = 'Giảm 10% đêm thứ Hai – thứ Năm';
+diff --git a/Quanlychuoikhachsan/Database/Install/hotel_management_full.sql b/Quanlychuoikhachsan/Database/Install/hotel_management_full.sql
+index 29e4d79..c060e7e 100644
+--- a/Quanlychuoikhachsan/Database/Install/hotel_management_full.sql
++++ b/Quanlychuoikhachsan/Database/Install/hotel_management_full.sql
+@@ -2736,11 +2736,9 @@ SELECT 'UU_DAI', 'THÀNH VIÊN', 'Khách hàng thân thiết',
+        'Dành cho tài khoản đã đăng ký', 10
+ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM noi_dung_web WHERE loai = 'UU_DAI' AND tieu_de = 'Khách hàng thân thiết');
+ 
+-INSERT INTO noi_dung_web (loai, nhan, tieu_de, noi_dung, thoi_gian_hien_thi, thu_tu)
+-SELECT 'UU_DAI', 'GIỮA TUẦN', 'Giảm 10% đêm thứ Hai – thứ Năm',
+-       'Phòng Standard và Deluxe giảm 10% cho các đêm từ thứ Hai đến thứ Năm. Giá sau giảm hiện ngay khi chọn ngày.',
+-       'Áp dụng 60 ngày tới', 20
+-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM noi_dung_web WHERE loai = 'UU_DAI' AND tieu_de = 'Giảm 10% đêm thứ Hai – thứ Năm');
++-- 07/12/2026: bỏ thẻ viết tay "Giảm 10% đêm thứ Hai – thứ Năm" – trùng với đợt khuyến mãi thật "Ưu đãi giữa tuần" (UD_GIUA_TUAN)
++-- và vẫn hiện trên web khi đợt đã tắt / hết hạn. Mục Ưu đãi của web nay chỉ lấy từ đợt khuyến mãi của App.
++DELETE FROM noi_dung_web WHERE loai = 'UU_DAI' AND tieu_de = 'Giảm 10% đêm thứ Hai – thứ Năm';
+ 
+ INSERT INTO noi_dung_web (loai, tieu_de, noi_dung, ngay_su_kien, thu_tu)
+ SELECT 'SU_KIEN', 'Đêm Giáng sinh tại sảnh chính',
+diff --git a/Quanlychuoikhachsan/Database/Scripts/seed_bo_sung.sql b/Quanlychuoikhachsan/Database/Scripts/seed_bo_sung.sql
+index 894d331..b2b29ab 100644
+--- a/Quanlychuoikhachsan/Database/Scripts/seed_bo_sung.sql
++++ b/Quanlychuoikhachsan/Database/Scripts/seed_bo_sung.sql
+@@ -62,11 +62,9 @@ SELECT 'UU_DAI', 'THÀNH VIÊN', 'Khách hàng thân thiết',
+        'Dành cho tài khoản đã đăng ký', 10
+ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM noi_dung_web WHERE loai = 'UU_DAI' AND tieu_de = 'Khách hàng thân thiết');
+ 
+-INSERT INTO noi_dung_web (loai, nhan, tieu_de, noi_dung, thoi_gian_hien_thi, thu_tu)
+-SELECT 'UU_DAI', 'GIỮA TUẦN', 'Giảm 10% đêm thứ Hai – thứ Năm',
+-       'Phòng Standard và Deluxe giảm 10% cho các đêm từ thứ Hai đến thứ Năm. Giá sau giảm hiện ngay khi chọn ngày.',
+-       'Áp dụng 60 ngày tới', 20
+-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM noi_dung_web WHERE loai = 'UU_DAI' AND tieu_de = 'Giảm 10% đêm thứ Hai – thứ Năm');
++-- 07/12/2026: bỏ thẻ viết tay "Giảm 10% đêm thứ Hai – thứ Năm" – trùng với đợt khuyến mãi thật "Ưu đãi giữa tuần" (UD_GIUA_TUAN)
++-- và vẫn hiện trên web khi đợt đã tắt / hết hạn. Mục Ưu đãi của web nay chỉ lấy từ đợt khuyến mãi của App.
++DELETE FROM noi_dung_web WHERE loai = 'UU_DAI' AND tieu_de = 'Giảm 10% đêm thứ Hai – thứ Năm';
+ 
+ INSERT INTO noi_dung_web (loai, tieu_de, noi_dung, ngay_su_kien, thu_tu)
+ SELECT 'SU_KIEN', 'Đêm Giáng sinh tại sảnh chính',

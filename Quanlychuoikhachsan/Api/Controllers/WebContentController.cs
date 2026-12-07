@@ -13,7 +13,8 @@ namespace Quanlychuoikhachsan.Api.Controllers;
 // ---- Dữ liệu trả cho trang web "Thông tin & chính sách" (JSON snake_case) ----
 public sealed record PublicHotel(string Name, string Address, string? Phone, string? Email, string? Website,
     string? CheckInTime, string? CheckOutTime, string? Description);
-public sealed record PublicDepositPolicy(string Name, string Type, decimal Value);
+// From / To: thời gian hiệu lực (null = không giới hạn). Booking chọn chính sách theo NGÀY NHẬN PHÒNG (BookingService).
+public sealed record PublicDepositPolicy(string Name, string Type, decimal Value, DateOnly? From = null, DateOnly? To = null);
 public sealed record PublicCancellationRule(int MinimumHours, decimal RefundPercent, decimal FixedFee);
 public sealed record PublicCancellationPolicy(string Name, string? Description, IReadOnlyList<PublicCancellationRule> Rules);
 public sealed record PublicSurcharge(string Type, string Name, int FromMinute, int? ToMinute, string Calculation, decimal Value);
@@ -24,10 +25,17 @@ public sealed record PublicPromotionLine(string RoomTypeCode, string RoomTypeNam
 public sealed record PublicPromotion(long Id, string Code, string Name, string? Description, DateOnly From, DateOnly To,
     IReadOnlyList<int> Weekdays, IReadOnlyList<PublicPromotionLine> Lines, string Type = "UU_DAI", int? MinRooms = null,
     long? CampaignId = null, string? CampaignCode = null, int Priority = 0, IReadOnlyList<string>? Gifts = null, bool HasVoucher = false);
+// 07/12/2026: hình thức VOUCHER (mã chung) của đợt công khai còn lượt – web hiện cùng thẻ đợt, KHÔNG công khai mã.
+// RemainingUses = số lượt mã chung còn lại (null = không giới hạn).
+public sealed record PublicVoucher(long Id, long? CampaignId, string? CampaignCode, string Name, string? Description, DateOnly From, DateOnly To,
+    IReadOnlyList<int> Weekdays, IReadOnlyList<PublicPromotionLine> Lines, int Priority, int? RemainingUses);
 public sealed record PublicWebContent(long Id, string Type, string Title, string Body, string? Tag, string? PeriodText, DateOnly? EventDate);
+// DepositPolicy = chính sách cọc áp dụng nếu nhận phòng hôm nay; DepositPolicies = mọi chính sách cọc đang bật còn hiệu lực
+// (web tạm tính tiền cọc theo ngày nhận phòng khách chọn, giống BookingService). Vouchers: xem PublicVoucher.
 public sealed record PublicHotelInfo(PublicHotel? Hotel, int HoldMinutes, PublicDepositPolicy? DepositPolicy,
     PublicCancellationPolicy? CancellationPolicy, IReadOnlyList<PublicSurcharge> Surcharges,
-    IReadOnlyList<PublicPromotion> Promotions, IReadOnlyList<PublicWebContent> Contents);
+    IReadOnlyList<PublicPromotion> Promotions, IReadOnlyList<PublicWebContent> Contents,
+    IReadOnlyList<PublicDepositPolicy>? DepositPolicies = null, IReadOnlyList<PublicVoucher>? Vouchers = null);
 
 // ---- Quản trị nội dung web (App quản lý / Swagger) ----
 public sealed record WebContentRequest(
@@ -66,6 +74,10 @@ public sealed class WebContentController(HotelDbContext db) : ControllerBase
         var deposit = await db.Set<ChinhSachCoc>().AsNoTracking()
             .Where(x => x.TrangThai == "HOAT_DONG" && (x.TuNgay == null || x.TuNgay <= today) && (x.DenNgay == null || x.DenNgay >= today))
             .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
+        var deposits = await db.Set<ChinhSachCoc>().AsNoTracking()
+            .Where(x => x.TrangThai == "HOAT_DONG" && (x.DenNgay == null || x.DenNgay >= today))
+            .OrderByDescending(x => x.Id)
+            .Select(x => new PublicDepositPolicy(x.TenChinhSach, x.KieuTinh, x.GiaTri, x.TuNgay, x.DenNgay)).ToListAsync(ct);
         var cancellation = await db.Set<ChinhSachHuy>().AsNoTracking().Where(x => x.TrangThai == "HOAT_DONG")
             .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
         List<PublicCancellationRule> rules = cancellation is null ? [] : await db.Set<ChiTietChinhSachHuy>().AsNoTracking()
@@ -84,10 +96,15 @@ public sealed class WebContentController(HotelDbContext db) : ControllerBase
             .OrderBy(x => x.TuNgay).ToListAsync(ct);
         var used = await Application.Promotions.PromotionRules.UsageCountsAsync(db, pricing.Select(x => x.Id).ToList(), ct);
         pricing.RemoveAll(x => x.SoLuotToiDa is { } max && used.GetValueOrDefault(x.Id) >= max);
-        var campaignIds = pricing.Where(x => x.DotKhuyenMaiId != null).Select(x => x.DotKhuyenMaiId!.Value).Distinct().ToList();
-        var withVoucher = await db.ChinhSachGias.AsNoTracking()
-            .Where(x => x.LoaiKhuyenMai == "VOUCHER" && x.TrangThai == "HOAT_DONG" && x.MaVoucher != null && x.DotKhuyenMaiId != null && campaignIds.Contains(x.DotKhuyenMaiId.Value))
-            .Select(x => x.DotKhuyenMaiId!.Value).ToListAsync(ct);
+        // 07/12/2026: voucher mã chung của đợt công khai đang bật, còn hiệu lực và CÒN LƯỢT (đếm lượt dùng mã chung,
+        // không tính voucher tặng – giống cột "Đã dùng" của App). Trước đây "có voucher" không xét hết lượt.
+        var voucherPolicies = await db.ChinhSachGias.AsNoTracking().Include(x => x.CacThuApDung).Include(x => x.ChiTiet).Include(x => x.DotKhuyenMai)
+            .Where(x => x.LoaiKhuyenMai == "VOUCHER" && x.TrangThai == "HOAT_DONG" && x.MaVoucher != null && x.DenNgay >= today
+                        && (x.DotKhuyenMai == null || (x.DotKhuyenMai.TrangThai == "HOAT_DONG" && x.DotKhuyenMai.PhamVi == "CONG_KHAI" && x.DotKhuyenMai.KhachHangId == null)))
+            .ToListAsync(ct);
+        var voucherUsed = await Application.Promotions.PromotionRules.UsageCountsAsync(db, voucherPolicies.Select(x => x.Id).ToList(), ct, excludeGiftVouchers: true);
+        voucherPolicies.RemoveAll(x => x.SoLuotToiDa is { } max && voucherUsed.GetValueOrDefault(x.Id) >= max);
+        var withVoucher = voucherPolicies.Where(x => x.DotKhuyenMaiId != null).Select(x => x.DotKhuyenMaiId!.Value).ToHashSet();
         var giftServiceIds = pricing.SelectMany(x => x.QuaTang).Select(x => x.DichVuId).Distinct().ToList();
         var giftServices = await db.Set<DichVu>().AsNoTracking().Where(x => giftServiceIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
         List<string> GiftTexts(ChinhSachGia p) => p.QuaTang.Where(g => giftServices.ContainsKey(g.DichVuId))
@@ -102,6 +119,16 @@ public sealed class WebContentController(HotelDbContext db) : ControllerBase
                     .OrderBy(d => d.RoomTypeName).ToList(), p.LoaiKhuyenMai!, p.SoPhongToiThieu,
                 p.DotKhuyenMaiId, p.DotKhuyenMai?.MaDot, p.DotKhuyenMai?.MucUuTien ?? p.MucUuTien, GiftTexts(p),
                 p.DotKhuyenMaiId is { } cid && withVoucher.Contains(cid)))
+            .Where(p => p.Lines.Count > 0 && p.Weekdays.Count > 0)
+            .ToList();
+        var vouchers = voucherPolicies
+            .Select(p => new PublicVoucher(p.Id, p.DotKhuyenMaiId, p.DotKhuyenMai?.MaDot, p.DotKhuyenMai?.TenDot ?? p.TenChinhSach, p.DotKhuyenMai?.MoTa ?? p.MoTa,
+                p.TuNgay, p.DenNgay, p.CacThuApDung.Select(d => (int)d.Thu).Order().ToList(),
+                p.ChiTiet.Where(d => DiscountTypes.Contains(d.KieuDieuChinh) && types.ContainsKey(d.LoaiPhongId))
+                    .Select(d => new PublicPromotionLine(types[d.LoaiPhongId].MaLoaiPhong, types[d.LoaiPhongId].TenLoaiPhong, d.KieuDieuChinh, d.GiaTri))
+                    .OrderBy(d => d.RoomTypeName).ToList(),
+                p.DotKhuyenMai?.MucUuTien ?? p.MucUuTien,
+                p.SoLuotToiDa is { } max ? Math.Max(0, max - voucherUsed.GetValueOrDefault(p.Id)) : null))
             .Where(p => p.Lines.Count > 0 && p.Weekdays.Count > 0)
             .ToList();
 
@@ -120,7 +147,7 @@ public sealed class WebContentController(HotelDbContext db) : ControllerBase
             BookingService.HoldMinutes,
             deposit is null ? null : new PublicDepositPolicy(deposit.TenChinhSach, deposit.KieuTinh, deposit.GiaTri),
             cancellation is null ? null : new PublicCancellationPolicy(cancellation.TenChinhSach, cancellation.MoTa, rules),
-            surcharges, promotions, contents));
+            surcharges, promotions, contents, deposits, vouchers));
     }
 
     // ------------------------- Quản trị nội dung web -------------------------

@@ -307,7 +307,9 @@ public sealed class PricingPage : ModulePage
     private Task<bool> EditWebContentAsync(JsonElement? row)
     {
         var dlg = new FormDialog(row is null ? "Thêm nội dung web" : "Sửa nội dung web", 620,
-            "Chính sách cọc / hủy / phụ thu (các tab bên cạnh) và ưu đãi, giảm giá đoàn (mục Khuyến mãi) được web lấy tự động. Ở đây chỉ nhập chính sách bổ sung, ưu đãi dạng thông báo và sự kiện.");
+            "Chính sách cọc / hủy / phụ thu (các tab bên cạnh) và mọi khuyến mãi giảm giá (mục Khuyến mãi: ưu đãi, voucher, đơn nhóm) được web lấy tự động. " +
+            "Ở đây chỉ nhập chính sách bổ sung, sự kiện và THÔNG BÁO (loại \"Ưu đãi\" hiện ở khung \"Thông báo khác\" dưới mục Ưu đãi của web, " +
+            "không tạo giảm giá – muốn giảm giá thật hãy tạo đợt ở mục Khuyến mãi).");
         dlg.Codes("type", "Loại", FormDialog.S(row, "type") ?? "UU_DAI", "CHINH_SACH", "UU_DAI", "SU_KIEN");
         dlg.TextField("tag", "Nhãn trên thẻ (vd ƯU ĐÃI, THÀNH VIÊN)", FormDialog.S(row, "tag"));
         dlg.TextField("title", "Tiêu đề", FormDialog.S(row, "title"), required: true, span: 2);

@@ -3,6 +3,7 @@
 @inject BookingState State
 @inject RoomService Rooms
 @inject ReviewService ReviewSvc
+@inject HotelInfoService InfoSvc
 
 <PageTitle>@HotelInfo.Name – Đặt phòng trực tuyến</PageTitle>
 
@@ -89,12 +90,13 @@
         <p>Minh bạch thông tin để bạn an tâm lên kế hoạch cho kỳ nghỉ.</p>
     </div>
     <div class="policy-grid">
-        @foreach (var p in HotelInfo.Policies)
+        @* 07/12/2026: chính sách lấy từ database (giống trang Thông tin & chính sách), không còn chữ viết sẵn trong code. *@
+        @foreach (var p in _policies)
         {
             <div class="policy-item"><span class="policy-mark">✳</span><h3>@p.Title</h3><p>@p.Text</p></div>
         }
     </div>
-    <div class="contact-ribbon"><div><span class="section-kicker">CẦN HỖ TRỢ?</span><h3>Chúng tôi luôn sẵn sàng giúp bạn.</h3><p>@HotelInfo.Address</p></div><div class="contact-actions"><a href="tel:@HotelInfo.PhoneRaw">☎ @HotelInfo.Phone</a><a href="mailto:@HotelInfo.Email">✉ Gửi email</a></div></div>
+    <div class="contact-ribbon"><div><span class="section-kicker">CẦN HỖ TRỢ?</span><h3>Chúng tôi luôn sẵn sàng giúp bạn.</h3><p>@(_info?.Address ?? HotelInfo.Address)</p></div><div class="contact-actions"><a href="tel:@(_info?.PhoneRaw ?? HotelInfo.PhoneRaw)">☎ @(_info?.Phone ?? HotelInfo.Phone)</a><a href="mailto:@(_info?.Email ?? HotelInfo.Email)">✉ Gửi email</a></div></div>
 </section>
 
 @code {
@@ -105,6 +107,8 @@
     private string HighlightUrl(PublicRoom room) => $"rooms?{_query.ToQueryString()}&type={Uri.EscapeDataString(room.RoomTypeCode)}";
 
     private PublicReviewPage? _reviews;
+    private HotelInfoView? _info;
+    private IReadOnlyList<PolicyItem> _policies => _info?.Policies ?? HotelInfo.Policies.Select(p => new PolicyItem(p.Title, p.Text)).ToList();
 
     protected override async Task OnInitializedAsync()
     {
@@ -113,6 +117,7 @@
         // Mục "Đánh giá của khách" trên trang chủ: 3 đánh giá mới nhất; lỗi thì ẩn mục, không chặn trang.
         try { _reviews = await ReviewSvc.GetPublicAsync(1, 3); }
         catch (ApiException) { _reviews = null; }
+        _info = await InfoSvc.GetAsync();
     }
 
     private Task SearchAsync(RoomSearchQuery q)

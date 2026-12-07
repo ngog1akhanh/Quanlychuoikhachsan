@@ -2736,11 +2736,9 @@ SELECT 'UU_DAI', 'THÀNH VIÊN', 'Khách hàng thân thiết',
        'Dành cho tài khoản đã đăng ký', 10
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM noi_dung_web WHERE loai = 'UU_DAI' AND tieu_de = 'Khách hàng thân thiết');
 
-INSERT INTO noi_dung_web (loai, nhan, tieu_de, noi_dung, thoi_gian_hien_thi, thu_tu)
-SELECT 'UU_DAI', 'GIỮA TUẦN', 'Giảm 10% đêm thứ Hai – thứ Năm',
-       'Phòng Standard và Deluxe giảm 10% cho các đêm từ thứ Hai đến thứ Năm. Giá sau giảm hiện ngay khi chọn ngày.',
-       'Áp dụng 60 ngày tới', 20
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM noi_dung_web WHERE loai = 'UU_DAI' AND tieu_de = 'Giảm 10% đêm thứ Hai – thứ Năm');
+-- 07/12/2026: bỏ thẻ viết tay "Giảm 10% đêm thứ Hai – thứ Năm" – trùng với đợt khuyến mãi thật "Ưu đãi giữa tuần" (UD_GIUA_TUAN)
+-- và vẫn hiện trên web khi đợt đã tắt / hết hạn. Mục Ưu đãi của web nay chỉ lấy từ đợt khuyến mãi của App.
+DELETE FROM noi_dung_web WHERE loai = 'UU_DAI' AND tieu_de = 'Giảm 10% đêm thứ Hai – thứ Năm';
 
 INSERT INTO noi_dung_web (loai, tieu_de, noi_dung, ngay_su_kien, thu_tu)
 SELECT 'SU_KIEN', 'Đêm Giáng sinh tại sảnh chính',
