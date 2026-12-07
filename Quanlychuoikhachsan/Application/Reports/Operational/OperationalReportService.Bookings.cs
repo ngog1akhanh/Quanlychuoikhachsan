@@ -1,42 +1,26 @@
-using Microsoft.EntityFrameworkCore;
-using Quanlychuoikhachsan.Domain.Entities;
-
 namespace Quanlychuoikhachsan.Application.Reports;
 
 public sealed partial class OperationalReportService
 {
-    /// <summary>Báo cáo đặt phòng trong kỳ: theo trạng thái, yêu cầu hủy, tiền cọc đã thu, tiền đã hoàn.</summary>
+    /// <summary>[DP] Báo cáo đặt phòng trong kỳ: theo trạng thái, yêu cầu hủy, tiền cọc đã thu, tiền đã hoàn.</summary>
     public async Task<BookingReport> BookingsAsync(DateOnly from, DateOnly to, CancellationToken ct)
     {
+        // [DP-B1] Khoảng ngày -> UTC
         var (start, end) = UtcRange(from, to);
 
-        // B1. Đặt phòng tạo trong kỳ, nhóm theo trạng thái
-        var bookings = await db.DatPhongs
-            .Where(x => x.NgayDat >= start && x.NgayDat < end)
-            .GroupBy(x => x.TrangThai)
-            .Select(g => new { Status = g.Key, Count = g.Count(), Total = g.Sum(x => x.TongTienDuKien) })
-            .ToListAsync(ct);
+        // [DP-B2] Đọc dữ liệu (DAL): booking theo trạng thái, yêu cầu hủy theo trạng thái, tiền cọc, tiền hoàn
+        var bookings = await data.LoadBookingsByStatusAsync(start, end, ct);
+        var cancellations = await data.LoadCancellationsByStatusAsync(start, end, ct);
+        var deposits = await data.SumDepositsAsync(start, end, ct);
+        var refunds = await data.SumRefundsAsync(start, end, ct);
 
-        // B2. Yêu cầu hủy gửi trong kỳ, nhóm theo trạng thái
-        var cancellations = await db.YeuCauHuyDatPhongs
-            .Where(x => x.ThoiGianYeuCau >= start && x.ThoiGianYeuCau < end)
-            .GroupBy(x => x.TrangThai)
-            .Select(g => new { Status = g.Key, Count = g.Count(), ApprovedRefund = g.Sum(x => x.SoTienHoanDuyet) })
-            .ToListAsync(ct);
+        // [DP-B3] (DAL đã nhóm sẵn theo trạng thái)
+        // [DP-B4] (không cần tính thêm)
 
-        // B3. Tiền cọc đã thu
-        var deposits = await db.PhieuCocs
-            .Where(x => x.ThoiGianCoc >= start && x.ThoiGianCoc < end && x.TrangThai == ReportStatus.DepositPaid)
-            .SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
-
-        // B4. Tiền đã hoàn cho khách
-        var refunds = await db.Set<PhieuHoanTien>()
-            .Where(x => x.ThoiGianHoan >= start && x.ThoiGianHoan < end && x.TrangThai == ReportStatus.PaymentSuccess)
-            .SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
-
+        // [DP-B5] Trả kết quả
         return new BookingReport(from, to,
             bookings.Select(x => new BookingStatusRow(x.Status, x.Count, x.Total)).ToList(),
-            cancellations.Select(x => new CancellationStatusRow(x.Status, x.Count, x.ApprovedRefund)).ToList(),
+            cancellations.Select(x => new CancellationStatusRow(x.Status, x.Count, x.Total)).ToList(),
             deposits, refunds);
     }
 }

@@ -8,7 +8,7 @@ using HotelAdmin.Theme;
 namespace HotelAdmin.Pages;
 
 /// <summary>
-/// Các tab thống kê theo kỳ, dùng CHUNG một bố cục (giống "HĐ theo thời gian"):
+/// [CHUNG-G1] Bộ lọc kỳ dùng chung. Các tab thống kê theo kỳ, dùng CHUNG một bố cục (giống "HĐ theo thời gian"):
 ///  hàng bộ lọc "Xem · Từ năm · đến năm · Gộp theo" → 6 thẻ KPI → biểu đồ bên trái, bảng "Chi tiết theo kỳ" bên phải.
 ///  - "Doanh thu": doanh thu phòng / dịch vụ và TỔNG TIỀN CHI (phiếu nhập hàng đã xác nhận + phiếu hoàn tiền đã chi cho khách).
 ///  - "HĐ theo thời gian": tổng tiền hóa đơn theo tháng / quý / năm; chọn "Năm" với nhiều năm để so sánh các năm.

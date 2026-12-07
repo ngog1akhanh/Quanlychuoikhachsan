@@ -14,19 +14,19 @@ namespace Quanlychuoikhachsan.Api.Controllers;
 [Route("v1/reports")]
 public sealed class ReportsController(IReportService reports) : ApiControllerBase
 {
-    /// <summary>Số liệu trang Tổng quan.</summary>
+    /// <summary>[TQ-API] Số liệu trang Tổng quan.</summary>
     [HttpGet("dashboard")]
     [RequirePermission("REPORT_READ")]
     public async Task<ActionResult<DashboardResponse>> Dashboard([FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct)
         => OkResponse(await reports.DashboardAsync(Validate(from, to), ct));
 
-    /// <summary>Doanh thu theo hóa đơn đã lập.</summary>
+    /// <summary>[DTN-API] Doanh thu theo hóa đơn đã lập.</summary>
     [HttpGet("revenue")]
     [RequirePermission("REPORT_READ")]
     public async Task<ActionResult<RevenueReportResponse>> Revenue([FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct)
         => OkResponse(await reports.RevenueAsync(Validate(from, to), ct));
 
-    /// <summary>Công suất phòng, ADR, RevPAR.</summary>
+    /// <summary>[CS-API] Công suất phòng, ADR, RevPAR.</summary>
     [HttpGet("occupancy")]
     [RequirePermission("REPORT_READ")]
     public async Task<ActionResult<OccupancyReportResponse>> Occupancy([FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct)

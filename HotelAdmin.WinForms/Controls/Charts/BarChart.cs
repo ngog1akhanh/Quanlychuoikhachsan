@@ -76,11 +76,13 @@ public class BarChart : ChartBase
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        // [BDC-V1] Nền + chưa có dữ liệu thì hiện "Chưa có dữ liệu"
         var g = e.Graphics;
         g.Clear(AppTheme.EffectiveBack(Parent));
         AppTheme.HighQuality(g);
         if (labels.Length == 0 || series.Count == 0) { PaintEmpty(g); return; }
 
+        // [BDC-V6] Chú thích (chấm màu + tên chuỗi) ở trên cùng
         // Chú thích
         var lx = 0;
         foreach (var s in series)
@@ -94,8 +96,10 @@ public class BarChart : ChartBase
             TextRenderer.DrawText(g, "* kỳ hiện tại, chưa kết thúc", Font, new Rectangle(lx, 2, Math.Max(0, Width - lx), 18), AppTheme.TextMuted,
                 TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
 
+        // [BDC-V2] Khung vẽ + giá trị lớn nhất trục Y (làm tròn đẹp)
         var p = Plot;
         var max = FixedMax ?? NiceMax(series.SelectMany(s => s.Values).DefaultIfEmpty(0).Max());
+        // [BDC-V3] Lưới ngang + nhãn trục Y (5 mức: 0, ¼, ½, ¾, max)
         using (var grid = new Pen(AppTheme.Border) { DashStyle = DashStyle.Dash })
         {
             for (var i = 0; i <= 4; i++)
@@ -107,6 +111,7 @@ public class BarChart : ChartBase
             }
         }
 
+        // [BDC-V4] Vẽ cột: mỗi kỳ 1 "ô" (slot), mỗi chuỗi 1 cột; chiều cao = giá trị ÷ max × chiều cao khung
         var slot = p.Width / (float)labels.Length;
         var barW = Math.Max(1f, Math.Min(26f, slot * 0.6f / series.Count));
         var gap = series.Count > 1 && slot < 30 ? 1 : 4;
@@ -139,6 +144,7 @@ public class BarChart : ChartBase
                     g.DrawPath(pen, path);
                 }
             }
+            // [BDC-V5] Nhãn trục X (bỏ bớt khi quá dày)
             if (i % step == 0 || faded)
                 TextRenderer.DrawText(g, shortLabels[i] + (faded ? "*" : ""), Font, new Rectangle((int)(cx - Math.Max(slot, labelW) / 2), p.Bottom + 6, (int)Math.Max(slot, labelW), 18),
                     faded ? AppTheme.TextSoft : AppTheme.TextMuted, TextFormatFlags.HorizontalCenter);
@@ -162,6 +168,7 @@ public class BarChart : ChartBase
             }
         }
 
+        // [BDC-V7] Tooltip khi rê chuột vào một kỳ
         if (hoverIndex >= 0)
         {
             var cx = p.Left + slot * hoverIndex + slot / 2;

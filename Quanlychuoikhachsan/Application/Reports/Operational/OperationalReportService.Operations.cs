@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Quanlychuoikhachsan.Application.Common;
 
 namespace Quanlychuoikhachsan.Application.Reports;
@@ -6,26 +5,23 @@ namespace Quanlychuoikhachsan.Application.Reports;
 public sealed partial class OperationalReportService
 {
     /// <summary>
-    /// Tình hình vận hành trong một ngày: số phòng theo trạng thái, khách dự kiến đến / đi, yêu cầu hủy đang chờ duyệt.
+    /// [VH] Tình hình vận hành trong một ngày: số phòng theo trạng thái, khách dự kiến đến / đi, yêu cầu hủy đang chờ duyệt.
     /// </summary>
     public async Task<OperationsReport> OperationsAsync(DateOnly date, CancellationToken ct)
     {
-        var from = HotelTime.StartOfDayUtc(date);
-        var to = from.AddDays(1);
+        // [VH-B1] Ngày -> khoảng UTC [00:00, 00:00 hôm sau)
+        var start = HotelTime.StartOfDayUtc(date);
+        var end = start.AddDays(1);
 
-        // B1. Số phòng theo trạng thái
-        var rooms = await db.Phongs
-            .GroupBy(x => x.TrangThai)
-            .Select(g => new { Status = g.Key, Count = g.Count() })
-            .ToListAsync(ct);
+        // [VH-B2] Đọc dữ liệu (DAL)
+        var rooms = await data.LoadRoomStatusCountsAsync(ct);                       // số phòng theo trạng thái
+        var arrivals = await data.CountArrivalsAsync(start, end, ct);               // khách dự kiến đến
+        var departures = await data.CountDeparturesAsync(start, end, ct);           // khách dự kiến đi
+        var pendingCancellations = await data.CountPendingCancellationsAsync(ct);   // yêu cầu hủy chờ duyệt
 
-        // B2. Khách dự kiến đến (đặt phòng chưa nhận) và dự kiến đi (đang ở) trong ngày
-        var arrivals = await db.DatPhongs.CountAsync(x => x.DuKienNhan >= from && x.DuKienNhan < to && x.TrangThai == ReportStatus.BookingBooked, ct);
-        var departures = await db.DatPhongs.CountAsync(x => x.DuKienTra >= from && x.DuKienTra < to && x.TrangThai == ReportStatus.StayInHouse, ct);
+        // [VH-B3] (DAL đã nhóm phòng theo trạng thái)  [VH-B4] (không cần tính thêm)
 
-        // B3. Yêu cầu hủy đang chờ duyệt (không phụ thuộc ngày)
-        var pendingCancellations = await db.YeuCauHuyDatPhongs.CountAsync(x => x.TrangThai == ReportStatus.CancellationPending, ct);
-
+        // [VH-B5] Trả kết quả
         return new OperationsReport(
             rooms.Select(x => new RoomStatusCount(x.Status, x.Count)).ToList(),
             arrivals, departures, pendingCancellations);

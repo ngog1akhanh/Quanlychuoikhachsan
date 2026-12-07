@@ -6,7 +6,7 @@ using HotelAdmin.Theme;
 
 namespace HotelAdmin.Pages;
 
-// Trang Tổng quan – phần NẠP DỮ LIỆU: gọi API báo cáo / booking / phòng rồi đổ vào thẻ và biểu đồ.
+// [TQ-G5] Trang Tổng quan – phần NẠP DỮ LIỆU: gọi API báo cáo / booking / phòng rồi đổ vào thẻ và biểu đồ.
 public sealed partial class DashboardPage
 {
     // ======================================================================
@@ -21,7 +21,7 @@ public sealed partial class DashboardPage
         var today = DateOnly.FromDateTime(DateTime.Today);
         var monthStart = new DateOnly(today.Year, today.Month, 1);
 
-        // Gọi song song; mỗi khối tự xử lý lỗi riêng (ví dụ không có quyền ROOM_READ).
+        // [TQ-G5.1] Gọi API song song; mỗi khối tự xử lý lỗi riêng (ví dụ không có quyền ROOM_READ).
         var bookingsTask = Try(() => Api.GetAllBookingsAsync(ct: ct));
         var roomsTask = Try(() => Api.GetRoomsAsync(ct));
         var todayRevenueTask = Try(() => Api.GetRevenueAsync(today, today, ct));
@@ -36,6 +36,7 @@ public sealed partial class DashboardPage
         await Task.WhenAll(bookingsTask, roomsTask, todayRevenueTask, yesterdayRevenueTask, occupancyTask, monthTask, Task.WhenAll(revenueTasks));
         if (ct.IsCancellationRequested || IsDisposed) return;
 
+        // [TQ-G5.2 / G5.3 / G5.4] Đổ số vào thẻ, vẽ biểu đồ, đổ bảng – mỗi hàm Apply… lo một khối
         ApplyBookings(bookingsTask.Result, today);
         ApplyRooms(roomsTask.Result);
         ApplyRevenueToday(todayRevenueTask.Result, yesterdayRevenueTask.Result);

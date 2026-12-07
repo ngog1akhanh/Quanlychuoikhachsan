@@ -100,7 +100,7 @@ public sealed partial class ReportsPage
         return SimpleXlsx.Cell.Of(number, number == decimal.Truncate(number) ? SimpleXlsx.Kind.Integer : SimpleXlsx.Kind.Decimal);
     }
 
-    /// <summary>CSV: dấu phân cách theo cài đặt vùng của Windows, số ghi dạng số, chặn chèn công thức.</summary>
+    /// <summary>[XL-CSV] CSV: dấu phân cách theo cài đặt vùng của Windows, số ghi dạng số, chặn chèn công thức.</summary>
     private static string BuildCsv(ReportView view, string title)
     {
         // S-04: App hiển thị kiểu Việt Nam, còn CSV vẫn theo vùng Windows (Program.WindowsCulture) để Excel trên máy mở đúng.

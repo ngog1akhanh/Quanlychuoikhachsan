@@ -18,22 +18,28 @@ public sealed partial class ReportsPage
     private ReportView Bookings()
     {
         var r = new ReportView(2);
+        // [DP-G1] Bộ lọc (kỳ / ngày / lựa chọn riêng của tab)
         var f = AddPeriodFilter(r, 0);
+        // [DP-G2] Thẻ số (KPI) phía trên
         var occupancy = r.Kpi("Công suất phòng", Glyph.Rooms, true);
         var adr = r.Kpi("ADR (giá TB/đêm)", Glyph.Money);
         var revpar = r.Kpi("RevPAR", Glyph.Chart);
         var deposits = r.Kpi("Cọc thu / hoàn", Glyph.Card);
+        // [DP-G3] Biểu đồ
         var donut = new DonutChart { Dock = DockStyle.Fill, CenterTitle = "Booking" };
         r.Card("Booking tạo trong kỳ theo trạng thái", donut, 0, 0);
         var occChart = new BarChart { Dock = DockStyle.Fill, FixedMax = 100, Format = v => $"{v:0.#}%" };
         var occCard = r.Card("Công suất phòng theo kỳ", occChart, 0, 1, rowSpan: 2);
+        // [DP-G4] Bảng chi tiết
         var statuses = r.Grid("Chi tiết theo trạng thái", 1, 0, ("Trạng thái", 110, false), ("Số booking", 60, true), ("Giá trị", 90, true));
         var occ = r.Grid("Công suất", 1, 1, ("Chỉ tiêu", 120, false), ("Giá trị", 90, true));
         var cancels = r.Grid("Yêu cầu hủy trong kỳ", 1, 2, ("Trạng thái", 110, false), ("Số yêu cầu", 60, true), ("Hoàn đã duyệt", 90, true));
+        // [DP-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 vẽ biểu đồ → G5.4 đổ bảng
         r.Loader = async () =>
         {
             if (!ValidRange(f)) return;
             var (from, to) = f.Dates;
+            // [DP-G5.1] Gọi API (API → lớp BLL → lớp DAL)
             var data = await Report(f, "bookings");
             var o = await Api.GetOccupancyAsync(from, to);
             var group = OccupancyGroup(from, to);
@@ -43,11 +49,14 @@ public sealed partial class ReportsPage
             var rows = J.Items(data, "bookings");
             var palette = new[] { AppTheme.LimeDark, AppTheme.MintDark, ColorTranslator.FromHtml("#9DB8F2"), ColorTranslator.FromHtml("#F5D86B"),
                 ColorTranslator.FromHtml("#F2A3A3"), AppTheme.Sage, ColorTranslator.FromHtml("#D9DDD6") };
+            // [DP-G5.3] Vẽ biểu đồ
             donut.SetData(rows.Select((e, i) => new ChartSegment(Labels.Of(J.Str(e, "status")), J.Int(e, "count"), palette[i % palette.Length])));
             donut.CenterValue = rows.Sum(e => J.Int(e, "count")).ToString();
+            // [DP-G5.4] Đổ bảng
             ReportView.Fill(statuses, rows.Select(e => new object?[] { Labels.Of(J.Str(e, "status")), J.Int(e, "count"), J.Money(J.Dec(e, "total")) })
                 .Append(new object?[] { "Tổng cộng", rows.Sum(e => J.Int(e, "count")), J.Money(rows.Sum(e => J.Dec(e, "total"))) }));
             ReportView.Fill(cancels, J.Items(data, "cancellations").Select(e => new object?[] { Labels.Of(J.Str(e, "status")), J.Int(e, "count"), J.Money(J.Dec(e, "approved_refund")) }));
+            // [DP-G5.2] Đổ số vào thẻ
             deposits.Value = AppTheme.Money(J.Dec(data, "deposits"));
             deposits.Note = "hoàn: " + AppTheme.Money(J.Dec(data, "refunds"));
 

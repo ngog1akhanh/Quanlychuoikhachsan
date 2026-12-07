@@ -44,14 +44,17 @@ public class AreaChart : ChartBase
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        // [BDV-V1] Nền + chưa có dữ liệu thì hiện "Chưa có dữ liệu"
         var g = e.Graphics;
         g.Clear(AppTheme.EffectiveBack(Parent));
         AppTheme.HighQuality(g);
         if (values.Length == 0) { PaintEmpty(g); return; }
 
+        // [BDV-V2] Khung vẽ + giá trị lớn nhất trục Y
         var p = Plot;
         var max = NiceMax(values.Max());
 
+        // [BDV-V3] Lưới ngang + nhãn trục Y
         // Lưới ngang + nhãn trục Y
         using (var grid = new Pen(AppTheme.Border) { DashStyle = DashStyle.Dash })
         {
@@ -64,6 +67,7 @@ public class AreaChart : ChartBase
             }
         }
 
+        // [BDV-V5] Nhãn trục X
         // Nhãn trục X
         for (var i = 0; i < labels.Length && i < values.Length; i++)
         {
@@ -72,6 +76,7 @@ public class AreaChart : ChartBase
                 TextFormatFlags.HorizontalCenter);
         }
 
+        // [BDV-V4] Vẽ đường cong + tô vùng gradient bên dưới
         var points = Enumerable.Range(0, values.Length).Select(i => PointAt(i, max)).ToArray();
         if (points.Length >= 2)
         {
@@ -90,6 +95,7 @@ public class AreaChart : ChartBase
             g.DrawCurve(line, points, 0.45f);
         }
 
+        // [BDV-V7] Điểm đang rê chuột + tooltip
         // Điểm hover + tooltip
         if (hoverIndex >= 0 && hoverIndex < points.Length)
         {

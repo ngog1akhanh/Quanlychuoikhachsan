@@ -6,7 +6,7 @@ using HotelAdmin.Theme;
 
 namespace HotelAdmin.Pages;
 
-// Trang Tổng quan – phần LƯỚI BOOKING: lọc, tìm kiếm, dòng hiển thị.
+// [TQ-G4] Trang Tổng quan – phần LƯỚI BOOKING: lọc, tìm kiếm, dòng hiển thị.
 public sealed partial class DashboardPage
 {
     // ======================================================================

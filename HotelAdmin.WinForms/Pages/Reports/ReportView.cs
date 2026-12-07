@@ -10,7 +10,10 @@ using HotelAdmin.Theme;
 
 namespace HotelAdmin.Pages;
 
-/// <summary>Bố cục một tab báo cáo: hàng thẻ KPI phía trên, lưới thẻ biểu đồ/bảng phía dưới.</summary>
+/// <summary>
+/// [CHUNG-GUI] Bố cục một tab báo cáo: hàng bộ lọc (G1), hàng thẻ KPI (G2 – hàm Kpi), lưới thẻ biểu đồ (G3 – hàm Card)
+/// và bảng (G4 – hàm Grid); Loader (G5) chạy khi bấm "Xem"; Fill đổ dữ liệu vào bảng (G5.4).
+/// </summary>
 public sealed class ReportView : UserControl, IReloadable
 {
     /// <summary>Tag của nút "Xem" / "Xuất Excel" trong hàng bộ lọc.</summary>

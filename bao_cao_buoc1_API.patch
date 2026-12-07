@@ -1,0 +1,2383 @@
+diff --git a/Quanlychuoikhachsan/Api/Controllers/InvoiceStatsController.cs b/Quanlychuoikhachsan/Api/Controllers/InvoiceStatsController.cs
+index 582f487..9f17175 100644
+--- a/Quanlychuoikhachsan/Api/Controllers/InvoiceStatsController.cs
++++ b/Quanlychuoikhachsan/Api/Controllers/InvoiceStatsController.cs
+@@ -17,25 +17,25 @@ namespace Quanlychuoikhachsan.Api.Controllers;
+ [ApiController, Authorize, RequirePermission("REPORT_READ"), Route("v1/reports/invoice-stats")]
+ public sealed class InvoiceStatsController(IInvoiceStatsService stats) : ControllerBase
+ {
+-    /// <summary>1. Tổng tiền hóa đơn theo tháng / quý / năm.</summary>
++    /// <summary>[HD-API] 1. Tổng tiền hóa đơn theo tháng / quý / năm.</summary>
+     [HttpGet("periods")]
+     public async Task<IActionResult> Periods(int fromYear, int toYear, string groupBy = "month", int months = 0,
+         DateOnly? fromDate = null, DateOnly? toDate = null, bool includeCurrent = true, bool sameSpan = false, CancellationToken ct = default)
+         => Ok(await stats.ByPeriodAsync(fromYear, toYear, groupBy, ct, months, Options(fromDate, toDate, includeCurrent, sameSpan)));
+ 
+-    /// <summary>2. Tổng tiền hóa đơn theo nhân viên lập.</summary>
++    /// <summary>[NV-API] 2. Tổng tiền hóa đơn theo nhân viên lập.</summary>
+     [HttpGet("staff")]
+     public async Task<IActionResult> Staff(int fromYear, int toYear, string groupBy = "quarter", int months = 0,
+         DateOnly? fromDate = null, DateOnly? toDate = null, bool includeCurrent = true, bool sameSpan = false, CancellationToken ct = default)
+         => Ok(await stats.ByStaffAsync(fromYear, toYear, groupBy, ct, months, Options(fromDate, toDate, includeCurrent, sameSpan)));
+ 
+-    /// <summary>3. Doanh thu theo sản phẩm (dịch vụ, loại phòng).</summary>
++    /// <summary>[SP-API] 3. Doanh thu theo sản phẩm (dịch vụ, loại phòng).</summary>
+     [HttpGet("products")]
+     public async Task<IActionResult> Products(int fromYear, int toYear, string groupBy = "year", int months = 0,
+         DateOnly? fromDate = null, DateOnly? toDate = null, bool includeCurrent = true, bool sameSpan = false, CancellationToken ct = default)
+         => Ok(await stats.ByProductAsync(fromYear, toYear, ct, groupBy, months, Options(fromDate, toDate, includeCurrent, sameSpan)));
+ 
+-    /// <summary>4. Doanh thu – chi theo kỳ.</summary>
++    /// <summary>[DT-API] 4. Doanh thu – chi theo kỳ.</summary>
+     [HttpGet("revenue")]
+     public async Task<IActionResult> Revenue(int fromYear, int toYear, string groupBy = "month", int months = 0,
+         DateOnly? fromDate = null, DateOnly? toDate = null, bool includeCurrent = true, bool sameSpan = false, CancellationToken ct = default)
+diff --git a/Quanlychuoikhachsan/Api/Controllers/OperationalReportsController.cs b/Quanlychuoikhachsan/Api/Controllers/OperationalReportsController.cs
+index de871af..540796e 100644
+--- a/Quanlychuoikhachsan/Api/Controllers/OperationalReportsController.cs
++++ b/Quanlychuoikhachsan/Api/Controllers/OperationalReportsController.cs
+@@ -12,47 +12,47 @@ namespace Quanlychuoikhachsan.Api.Controllers;
+ [ApiController, Authorize, RequirePermission("REPORT_READ"), Route("v1/reports")]
+ public sealed class OperationalReportsController(IOperationalReportService reports) : ControllerBase
+ {
+-    /// <summary>Đặt phòng theo trạng thái, yêu cầu hủy, tiền cọc, tiền hoàn.</summary>
++    /// <summary>[DP-API] Đặt phòng theo trạng thái, yêu cầu hủy, tiền cọc, tiền hoàn.</summary>
+     [HttpGet("bookings")]
+     public async Task<IActionResult> Bookings(DateOnly from, DateOnly to, CancellationToken ct)
+         => Ok(await reports.BookingsAsync(from, to, ct));
+ 
+-    /// <summary>Doanh thu từng dịch vụ.</summary>
++    /// <summary>[DV-API] Doanh thu từng dịch vụ.</summary>
+     [HttpGet("services")]
+     public async Task<IActionResult> Services(DateOnly from, DateOnly to, CancellationToken ct)
+         => Ok(await reports.ServicesAsync(from, to, ct));
+ 
+-    /// <summary>Thống kê khách hàng.</summary>
++    /// <summary>[KH-API] Thống kê khách hàng.</summary>
+     [HttpGet("customers")]
+     public async Task<IActionResult> Customers(DateOnly from, DateOnly to, CancellationToken ct)
+         => Ok(await reports.CustomersAsync(from, to, ct));
+ 
+-    /// <summary>Nhập – xuất – tồn của một kho.</summary>
++    /// <summary>[KHO-API] Nhập – xuất – tồn của một kho.</summary>
+     [HttpGet("inventory")]
+     public async Task<IActionResult> Inventory(DateOnly from, DateOnly to, long warehouseId, CancellationToken ct)
+         => Ok(await reports.InventoryAsync(from, to, warehouseId, ct));
+ 
+-    /// <summary>Chi tiết một mặt hàng trong kho.</summary>
++    /// <summary>[KHOCT-API] Chi tiết một mặt hàng trong kho.</summary>
+     [HttpGet("inventory/item")]
+     public async Task<IActionResult> InventoryItem(DateOnly from, DateOnly to, long warehouseId, long itemId, CancellationToken ct)
+         => Ok(await reports.InventoryItemAsync(from, to, warehouseId, itemId, ct));
+ 
+-    /// <summary>Công suất phòng theo ngày / tháng / quý / năm.</summary>
++    /// <summary>[CSK-API] Công suất phòng theo ngày / tháng / quý / năm.</summary>
+     [HttpGet("occupancy-periods")]
+     public async Task<IActionResult> OccupancyPeriods(DateOnly from, DateOnly to, string groupBy = "month", CancellationToken ct = default)
+         => Ok(await reports.OccupancyPeriodsAsync(from, to, groupBy, ct));
+ 
+-    /// <summary>Chi phí nhập hàng theo nhà cung cấp.</summary>
++    /// <summary>[NH-API] Chi phí nhập hàng theo nhà cung cấp.</summary>
+     [HttpGet("purchases")]
+     public async Task<IActionResult> Purchases(DateOnly from, DateOnly to, long? warehouseId, CancellationToken ct)
+         => Ok(await reports.PurchasesAsync(from, to, warehouseId, ct));
+ 
+-    /// <summary>Cơ cấu doanh thu theo ngày, phương thức thanh toán, loại phòng.</summary>
++    /// <summary>[CC-API] Cơ cấu doanh thu theo ngày, phương thức thanh toán, loại phòng.</summary>
+     [HttpGet("revenue-breakdown")]
+     public async Task<IActionResult> Revenue(DateOnly from, DateOnly to, CancellationToken ct)
+         => Ok(await reports.RevenueBreakdownAsync(from, to, ct));
+ 
+-    /// <summary>Tình hình vận hành trong một ngày.</summary>
++    /// <summary>[VH-API] Tình hình vận hành trong một ngày.</summary>
+     [HttpGet("operations")]
+     public async Task<IActionResult> Operations(DateOnly date, CancellationToken ct)
+         => Ok(await reports.OperationsAsync(date, ct));
+diff --git a/Quanlychuoikhachsan/Api/Controllers/ReportsController.cs b/Quanlychuoikhachsan/Api/Controllers/ReportsController.cs
+index 263b189..38bff30 100644
+--- a/Quanlychuoikhachsan/Api/Controllers/ReportsController.cs
++++ b/Quanlychuoikhachsan/Api/Controllers/ReportsController.cs
+@@ -14,19 +14,19 @@ namespace Quanlychuoikhachsan.Api.Controllers;
+ [Route("v1/reports")]
+ public sealed class ReportsController(IReportService reports) : ApiControllerBase
+ {
+-    /// <summary>Số liệu trang Tổng quan.</summary>
++    /// <summary>[TQ-API] Số liệu trang Tổng quan.</summary>
+     [HttpGet("dashboard")]
+     [RequirePermission("REPORT_READ")]
+     public async Task<ActionResult<DashboardResponse>> Dashboard([FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct)
+         => OkResponse(await reports.DashboardAsync(Validate(from, to), ct));
+ 
+-    /// <summary>Doanh thu theo hóa đơn đã lập.</summary>
++    /// <summary>[DTN-API] Doanh thu theo hóa đơn đã lập.</summary>
+     [HttpGet("revenue")]
+     [RequirePermission("REPORT_READ")]
+     public async Task<ActionResult<RevenueReportResponse>> Revenue([FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct)
+         => OkResponse(await reports.RevenueAsync(Validate(from, to), ct));
+ 
+-    /// <summary>Công suất phòng, ADR, RevPAR.</summary>
++    /// <summary>[CS-API] Công suất phòng, ADR, RevPAR.</summary>
+     [HttpGet("occupancy")]
+     [RequirePermission("REPORT_READ")]
+     public async Task<ActionResult<OccupancyReportResponse>> Occupancy([FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct)
+diff --git a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByPeriod.cs b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByPeriod.cs
+index aa53ac0..450ab50 100644
+--- a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByPeriod.cs
++++ b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByPeriod.cs
+@@ -1,4 +1,3 @@
+-using Microsoft.EntityFrameworkCore;
+ using Quanlychuoikhachsan.Application.Common;
+ 
+ namespace Quanlychuoikhachsan.Application.Reports;
+@@ -6,21 +5,23 @@ namespace Quanlychuoikhachsan.Application.Reports;
+ public sealed partial class InvoiceStatsService
+ {
+     /// <summary>
+-    /// 1. Tổng tiền hóa đơn theo tháng / quý / năm (tab "HĐ theo thời gian").
+-    /// Kèm tổng tiền chi và loại phòng có doanh thu cao nhất trong cùng khoảng.
++    /// [HD] Tổng tiền hóa đơn theo tháng / quý / năm (tab "HĐ theo thời gian"),
++    /// kèm tổng tiền chi (nhập hàng) và loại phòng có doanh thu cao nhất trong cùng khoảng.
+     /// </summary>
+     public async Task<InvoicePeriodStats> ByPeriodAsync(int fromYear, int toYear, string groupBy, CancellationToken ct, int months = 0, PeriodOptions? options = null)
+     {
+-        // B1. Chuẩn hóa khoảng thống kê
++        // [HD-B1] Kỳ thống kê
+         var scope = ReportPeriods.Resolve(fromYear, toYear, groupBy, months, options, "month", "quarter", "year");
+ 
+-        // B2. Lấy hóa đơn trong khoảng, nhóm theo kỳ
+-        var invoices = (await LoadInvoicesAsync(scope.Start, scope.End, ct))
+-            .Where(x => scope.Keep(x.Local))
+-            .ToList();
++        // [HD-B2] Đọc dữ liệu (DAL): hóa đơn, phiếu nhập, tiền phòng theo loại phòng
++        var invoices = await LoadInvoicesAsync(scope, ct);
++        var purchases = InScope(await data.LoadPurchasesAsync(scope.Start, scope.End, ct), scope);
++        var roomTypes = await data.LoadRoomChargeByTypeAsync(scope.Start, scope.End, ct);
++
++        // [HD-B3] Nhóm hóa đơn theo kỳ
+         var invoicesByPeriod = invoices.ToLookup(x => ReportPeriods.Key(x.Local, scope.GroupBy));
+ 
+-        // B3. Tính từng kỳ: tiền phòng, tiền dịch vụ, tổng
++        // [HD-B4] Tính từng kỳ: tiền phòng, tiền dịch vụ, tổng; tổng chi; loại phòng dẫn đầu
+         var periods = new List<InvoicePeriodRow>();
+         foreach (var p in scope.Periods)
+         {
+@@ -29,47 +30,20 @@ public sealed partial class InvoiceStatsService
+             var service = inPeriod.Where(x => !x.IsRoom).Sum(x => x.Total);
+             periods.Add(new InvoicePeriodRow(p.Key, p.Label, p.Year, inPeriod.Count, room, service, room + service));
+         }
+-
+-        // B4. Tổng tiền chi = phiếu nhập hàng (cùng cách tính với tab Doanh thu; hoàn cọc / hoàn tiền là trả lại tiền của khách, không phải chi)
+-        var purchases = await LoadPurchasesAsync(scope, ct);
++        // Tổng tiền chi = tiền nhập hàng (hoàn cọc / hoàn tiền là trả lại tiền của khách, không phải chi)
+         var expense = purchases.Sum(x => x.Amount);
++        // Loại phòng có tiền phòng cao nhất (cũng áp dụng "so sánh cùng kỳ")
++        var best = roomTypes
++            .Where(x => scope.Keep(HotelTime.Local(x.NgayLap)))
++            .GroupBy(x => x.RoomTypeName)
++            .Select(g => new { Name = g.Key, Amount = g.Sum(x => x.Amount) })
++            .OrderByDescending(x => x.Amount)
++            .FirstOrDefault();
+ 
+-        // B5. Loại phòng có doanh thu cao nhất (cũng áp dụng "so sánh cùng kỳ" – R-03)
+-        var best = await TopRoomTypeAsync(scope, ct);
+-
+-        // B6. Trả kết quả
++        // [HD-B5] Trả kết quả
+         return new InvoicePeriodStats(
+             scope.GroupBy, scope.FromYear, scope.ToYear, invoices.Count,
+             periods.Sum(x => x.RoomTotal), periods.Sum(x => x.ServiceTotal), periods.Sum(x => x.Total), periods,
+             expense, best?.Name, best?.Amount ?? 0, scope.Months);
+     }
+-
+-    /// <summary>Loại phòng có tổng tiền phòng (dòng TIEN_PHONG) cao nhất trong khoảng; null nếu không có.</summary>
+-    private async Task<(string Name, decimal Amount)?> TopRoomTypeAsync(ReportScope scope, CancellationToken ct)
+-    {
+-        DateTime start = scope.Start, end = scope.End;
+-
+-        // Dòng tiền phòng -> hóa đơn -> chi tiết đặt phòng -> phòng -> loại phòng
+-        var roomLines = await (
+-            from line in db.ChiTietHoaDonPhongs
+-            join inv in db.HoaDonPhongs on line.HoaDonPhongId equals inv.Id
+-            join detail in db.ChiTietDatPhongs on line.ChiTietDatPhongId equals (long?)detail.Id
+-            join room in db.Phongs on detail.PhongId equals room.Id
+-            join type in db.LoaiPhongs on room.LoaiPhongId equals type.Id
+-            where line.LoaiDong == ReportStatus.LineRoomCharge
+-                && inv.TrangThai != ReportStatus.InvoiceDraft && inv.TrangThai != ReportStatus.InvoiceCancelled
+-                && inv.NgayLap >= start && inv.NgayLap < end
+-            group line by new { type.TenLoaiPhong, inv.NgayLap } into g
+-            select new { Name = g.Key.TenLoaiPhong, g.Key.NgayLap, Amount = g.Sum(x => x.ThanhTien) })
+-            .AsNoTracking()
+-            .ToListAsync(ct);
+-
+-        var best = roomLines
+-            .Where(x => scope.Keep(HotelTime.Local(x.NgayLap)))
+-            .GroupBy(x => x.Name)
+-            .Select(g => new { Name = g.Key, Amount = g.Sum(x => x.Amount) })
+-            .OrderByDescending(x => x.Amount)
+-            .FirstOrDefault();
+-        return best is null ? null : (best.Name, best.Amount);
+-    }
+ }
+diff --git a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByProduct.cs b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByProduct.cs
+index 311e4ce..35c7bbf 100644
+--- a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByProduct.cs
++++ b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByProduct.cs
+@@ -1,68 +1,41 @@
+-using Microsoft.EntityFrameworkCore;
+ using Quanlychuoikhachsan.Application.Common;
+-using Quanlychuoikhachsan.Domain.Entities;
+ 
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ public sealed partial class InvoiceStatsService
+ {
+     /// <summary>
+-    /// 3. Doanh thu theo sản phẩm: từng dịch vụ và từng loại phòng, theo năm (hoặc quý / tháng).
++    /// [SP] Doanh thu theo sản phẩm: từng dịch vụ và từng loại phòng, theo năm (hoặc quý / tháng).
+     /// Loại phòng tính từ dòng TIEN_PHONG của hóa đơn phòng (1 dòng = 1 đêm, đơn vị "đêm").
+     /// </summary>
+     public async Task<ProductStats> ByProductAsync(int fromYear, int toYear, CancellationToken ct, string groupBy = "year", int months = 0, PeriodOptions? options = null)
+     {
+-        // B1. Chuẩn hóa khoảng thống kê (mặc định gộp theo năm)
++        // [SP-B1] Kỳ thống kê (mặc định gộp theo năm)
+         var scope = ReportPeriods.Resolve(fromYear, toYear, groupBy, months, options, "year", "quarter", "month");
+-        DateTime start = scope.Start, end = scope.End;
+         var labels = scope.Periods.ToDictionary(x => x.Key, x => x.Label);
+         var order = scope.Periods.Select((p, i) => (p.Key, i)).ToDictionary(x => x.Key, x => x.i);
+ 
+-        // B2. Dịch vụ: dòng hóa đơn dịch vụ -> lần sử dụng -> danh mục dịch vụ
+-        var serviceLines = await (
+-            from line in db.Set<ChiTietHoaDonDichVu>()
+-            join inv in db.Set<HoaDonDichVu>() on line.HoaDonDichVuId equals inv.Id
+-            join use in db.Set<SuDungDichVu>() on line.SuDungDichVuId equals use.Id
+-            join svc in db.Set<DichVu>() on use.DichVuId equals svc.Id
+-            where inv.TrangThai != ReportStatus.InvoiceDraft && inv.TrangThai != ReportStatus.InvoiceCancelled
+-                && inv.NgayLap >= start && inv.NgayLap < end
+-            select new { inv.NgayLap, svc.Id, svc.TenDichVu, svc.DonViTinh, use.SoLuong, line.ThanhTien })
+-            .AsNoTracking()
+-            .ToListAsync(ct);
++        // [SP-B2] Đọc dữ liệu (DAL): dòng hóa đơn dịch vụ, dòng tiền phòng
++        var serviceLines = await data.LoadServiceLinesAsync(scope.Start, scope.End, ct);
++        var roomLines = await data.LoadRoomLinesAsync(scope.Start, scope.End, ct);
+ 
+-        // B3. Loại phòng: dòng TIEN_PHONG -> chi tiết đặt phòng -> phòng -> loại phòng
+-        var roomLines = await (
+-            from line in db.ChiTietHoaDonPhongs
+-            join inv in db.HoaDonPhongs on line.HoaDonPhongId equals inv.Id
+-            join detail in db.ChiTietDatPhongs on line.ChiTietDatPhongId equals (long?)detail.Id
+-            join room in db.Phongs on detail.PhongId equals room.Id
+-            join type in db.LoaiPhongs on room.LoaiPhongId equals type.Id
+-            where line.LoaiDong == ReportStatus.LineRoomCharge
+-                && inv.TrangThai != ReportStatus.InvoiceDraft && inv.TrangThai != ReportStatus.InvoiceCancelled
+-                && inv.NgayLap >= start && inv.NgayLap < end
+-            select new { inv.NgayLap, type.Id, type.TenLoaiPhong, line.SoLuong, line.ThanhTien })
+-            .AsNoTracking()
+-            .ToListAsync(ct);
+-
+-        // B4. Gộp dịch vụ theo (kỳ, dịch vụ)
++        // [SP-B3] Nhóm: dịch vụ theo (kỳ, dịch vụ); loại phòng theo (kỳ, loại phòng)
+         var services = serviceLines
+-            .Select(x => new { Local = HotelTime.Local(x.NgayLap), x.Id, x.TenDichVu, x.DonViTinh, x.SoLuong, x.ThanhTien })
++            .Select(x => new { Local = HotelTime.Local(x.NgayLap), x.ServiceId, x.ServiceName, x.Unit, x.Quantity, x.Amount })
+             .Where(x => scope.Keep(x.Local))
+-            .GroupBy(x => (Period: ReportPeriods.Key(x.Local, scope.GroupBy), Year: x.Local.Year, x.Id, x.TenDichVu, x.DonViTinh))
++            .GroupBy(x => (Period: ReportPeriods.Key(x.Local, scope.GroupBy), Year: x.Local.Year, x.ServiceId, x.ServiceName, x.Unit))
+             .Select(g => (g.Key.Period, Row: new ProductYearRow(
+-                g.Key.Year, ReportStatus.ProductService, g.Key.Id, g.Key.TenDichVu, g.Key.DonViTinh,
+-                g.Sum(x => x.SoLuong), g.Sum(x => x.ThanhTien))));
+-
+-        // B5. Gộp loại phòng theo (kỳ, loại phòng)
++                g.Key.Year, ReportStatus.ProductService, g.Key.ServiceId, g.Key.ServiceName, g.Key.Unit,
++                g.Sum(x => x.Quantity), g.Sum(x => x.Amount))));
+         var rooms = roomLines
+-            .Select(x => new { Local = HotelTime.Local(x.NgayLap), x.Id, x.TenLoaiPhong, x.SoLuong, x.ThanhTien })
++            .Select(x => new { Local = HotelTime.Local(x.NgayLap), x.RoomTypeId, x.RoomTypeName, x.Quantity, x.Amount })
+             .Where(x => scope.Keep(x.Local))
+-            .GroupBy(x => (Period: ReportPeriods.Key(x.Local, scope.GroupBy), Year: x.Local.Year, x.Id, x.TenLoaiPhong))
++            .GroupBy(x => (Period: ReportPeriods.Key(x.Local, scope.GroupBy), Year: x.Local.Year, x.RoomTypeId, x.RoomTypeName))
+             .Select(g => (g.Key.Period, Row: new ProductYearRow(
+-                g.Key.Year, ReportStatus.ProductRoomType, g.Key.Id, g.Key.TenLoaiPhong, "đêm",
+-                g.Sum(x => x.SoLuong), g.Sum(x => x.ThanhTien))));
++                g.Key.Year, ReportStatus.ProductRoomType, g.Key.RoomTypeId, g.Key.RoomTypeName, "đêm",
++                g.Sum(x => x.Quantity), g.Sum(x => x.Amount))));
+ 
+-        // B6. Ghép 2 danh sách, gắn nhãn kỳ, sắp xếp: kỳ mới trước -> loại -> tiền giảm dần
++        // [SP-B4] Ghép 2 danh sách, gắn nhãn kỳ, sắp xếp (kỳ mới trước -> loại -> tiền giảm dần); cộng tổng
+         var rows = services.Concat(rooms)
+             .Where(x => labels.ContainsKey(x.Period))
+             .Select(x => x.Row with { Period = x.Period, Label = labels[x.Period] })
+@@ -70,11 +43,11 @@ public sealed partial class InvoiceStatsService
+             .ThenBy(x => x.Kind)
+             .ThenByDescending(x => x.Amount)
+             .ToList();
+-
+-        // B7. Trả kết quả
+-        var years = Enumerable.Range(scope.FromYear, scope.ToYear - scope.FromYear + 1).ToList();
+         var serviceTotal = rows.Where(x => x.Kind == ReportStatus.ProductService).Sum(x => x.Amount);
+         var roomTotal = rows.Where(x => x.Kind == ReportStatus.ProductRoomType).Sum(x => x.Amount);
++
++        // [SP-B5] Trả kết quả
++        var years = Enumerable.Range(scope.FromYear, scope.ToYear - scope.FromYear + 1).ToList();
+         var periodLabels = scope.Periods.Select(x => x.Label).ToList();
+         return new ProductStats(scope.FromYear, scope.ToYear, years, serviceTotal, roomTotal, rows,
+             scope.GroupBy, periodLabels, scope.Months);
+diff --git a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByStaff.cs b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByStaff.cs
+index 602fdb1..e581861 100644
+--- a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByStaff.cs
++++ b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.ByStaff.cs
+@@ -1,42 +1,31 @@
+-using Microsoft.EntityFrameworkCore;
+-
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ public sealed partial class InvoiceStatsService
+ {
+     /// <summary>
+-    /// 2. Tổng tiền hóa đơn theo nhân viên LẬP hóa đơn, theo tháng / quý / năm.
++    /// [NV] Tổng tiền hóa đơn theo nhân viên LẬP hóa đơn, theo tháng / quý / năm.
+     /// Chỉ hiện nhân viên có lập hóa đơn trong kỳ. Hóa đơn không có người lập = "Không xác định (hệ thống/website)".
+     /// </summary>
+     public async Task<StaffStats> ByStaffAsync(int fromYear, int toYear, string groupBy, CancellationToken ct, int months = 0, PeriodOptions? options = null)
+     {
+-        // B1. Chuẩn hóa khoảng thống kê (mặc định gộp theo quý)
++        // [NV-B1] Kỳ thống kê (mặc định gộp theo quý)
+         var scope = ReportPeriods.Resolve(fromYear, toYear, groupBy, months, options, "quarter", "month", "year");
+ 
+-        // B2. Lấy hóa đơn trong khoảng
+-        var invoices = (await LoadInvoicesAsync(scope.Start, scope.End, ct))
+-            .Where(x => scope.Keep(x.Local))
+-            .ToList();
+-
+-        // B3. Danh sách nhân viên để tra mã + họ tên
+-        var staff = await db.NhanViens.AsNoTracking()
+-            .Select(x => new { x.Id, x.MaNhanVien, x.HoTen })
+-            .ToDictionaryAsync(x => x.Id, ct);
+-
++        // [NV-B2] Đọc dữ liệu (DAL): hóa đơn trong kỳ + mã, họ tên nhân viên
++        var invoices = await LoadInvoicesAsync(scope, ct);
++        var staff = await data.LoadStaffNamesAsync(ct);
+         (string Code, string Name) Who(long? id)
+-        {
+-            if (id is { } v && staff.TryGetValue(v, out var s)) return (s.MaNhanVien, s.HoTen);
+-            return ("—", "Không xác định (hệ thống/website)");
+-        }
++            => id is { } v && staff.TryGetValue(v, out var s) ? (s.Code, s.Name) : ("—", "Không xác định (hệ thống/website)");
+ 
+-        // B4. Nhãn và thứ tự của từng kỳ
++        // [NV-B3] Nhóm theo (nhân viên, kỳ) – mỗi nhóm một dòng; nhãn và thứ tự kỳ để sắp xếp
+         var labels = scope.Periods.ToDictionary(x => x.Key, x => x.Label);
+         var order = scope.Periods.Select((p, i) => (p.Key, i)).ToDictionary(x => x.Key, x => x.i);
+-
+-        // B5. Nhóm theo (nhân viên, kỳ) -> mỗi nhóm một dòng
+-        var rows = invoices
++        var groups = invoices
+             .GroupBy(x => (x.EmployeeId, Period: ReportPeriods.Key(x.Local, scope.GroupBy)))
+-            .Where(g => labels.ContainsKey(g.Key.Period))
++            .Where(g => labels.ContainsKey(g.Key.Period));
++
++        // [NV-B4] Tính: mỗi dòng (tiền phòng, dịch vụ, tổng); cộng dồn cả khoảng cho từng nhân viên
++        var rows = groups
+             .Select(g =>
+             {
+                 var (code, name) = Who(g.Key.EmployeeId);
+@@ -48,8 +37,6 @@ public sealed partial class InvoiceStatsService
+             .OrderBy(x => order[x.Period])
+             .ThenByDescending(x => x.Total)
+             .ToList();
+-
+-        // B6. Cộng dồn cả khoảng cho từng nhân viên
+         var totals = rows
+             .GroupBy(x => x.EmployeeId)
+             .Select(g => new StaffTotalRow(
+@@ -59,7 +46,7 @@ public sealed partial class InvoiceStatsService
+             .OrderByDescending(x => x.Total)
+             .ToList();
+ 
+-        // B7. Trả kết quả
++        // [NV-B5] Trả kết quả
+         var periodLabels = scope.Periods.Select(x => x.Label).ToList();
+         return new StaffStats(scope.GroupBy, scope.FromYear, scope.ToYear, periodLabels, totals, rows, scope.Months);
+     }
+diff --git a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.Revenue.cs b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.Revenue.cs
+index 6aba758..e688ceb 100644
+--- a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.Revenue.cs
++++ b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.Revenue.cs
+@@ -1,69 +1,58 @@
+-using Microsoft.EntityFrameworkCore;
+ using Quanlychuoikhachsan.Application.Common;
+-using Quanlychuoikhachsan.Domain.Entities;
+ 
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ public sealed partial class InvoiceStatsService
+ {
+     /// <summary>
+-    /// 4. Doanh thu – chi theo kỳ (tab "Doanh thu"). Quy ước nhóm chốt 06/12/2026 (L-02, phương án A):
+-    ///  - Doanh thu (Revenue)  = hóa đơn phòng + hóa đơn dịch vụ đã lập
+-    ///                           + phí hủy / cọc giữ (RetainedDeposit): phần cọc KHÔNG hoàn của booking Đã hủy / Không đến,
+-    ///                             ghi nhận vào kỳ booking bị hủy / chuyển Không đến.
+-    ///  - Chi (Expense)        = phiếu nhập hàng đã xác nhận. Tiền hoàn cho khách KHÔNG phải chi phí: đó là trả lại tiền của khách
+-    ///                           (phần khách sạn giữ lại đã nằm trong RetainedDeposit). RefundExpense chỉ để tham khảo.
+-    ///  - Tiền đã thu (Collected) = thanh toán hóa đơn thành công + cọc đã nhận − tiền đã hoàn cho khách (dòng tiền thật trong kỳ).
+-    ///  - Thu – chi (Profit)   = Doanh thu − Chi.
+-    /// Doanh thu và Tiền đã thu chỉ còn lệch nhau vì thời điểm (cọc của booking chưa đến, hóa đơn chưa thu đủ), không còn lệch vì cọc giữ.
++    /// [DT] Doanh thu – chi theo kỳ (tab "Doanh thu"). Cách tính nhóm chốt 06/12/2026 (L-02, phương án A):
++    ///  - Doanh thu   = hóa đơn phòng + hóa đơn dịch vụ đã lập + phí hủy / cọc giữ
++    ///                  (phần cọc KHÔNG hoàn của booking Đã hủy / Không đến, ghi vào kỳ booking bị hủy / chuyển Không đến).
++    ///  - Chi         = phiếu nhập hàng đã xác nhận. Tiền hoàn cho khách KHÔNG phải chi phí (trả lại tiền của khách).
++    ///  - Tiền đã thu = thanh toán hóa đơn thành công + cọc đã nhận − tiền đã hoàn cho khách.
++    ///  - Thu – chi   = Doanh thu − Chi.
+     /// </summary>
+     public async Task<RevenueStats> RevenueAsync(int fromYear, int toYear, string groupBy, CancellationToken ct, int months = 0, PeriodOptions? options = null)
+     {
+-        // B1. Chuẩn hóa khoảng thống kê
++        // [DT-B1] Kỳ thống kê
+         var scope = ReportPeriods.Resolve(fromYear, toYear, groupBy, months, options, "month", "quarter", "year");
+ 
+-        // B2. Doanh thu 1: hóa đơn trong khoảng, nhóm theo kỳ
+-        var invoices = (await LoadInvoicesAsync(scope.Start, scope.End, ct))
+-            .Where(x => scope.Keep(x.Local))
+-            .ToList();
+-        var invoiceBy = invoices.ToLookup(x => ReportPeriods.Key(x.Local, scope.GroupBy));
+-
+-        // B3. Doanh thu 2: phí hủy / cọc giữ của booking Đã hủy / Không đến
+-        var retainedBy = (await LoadRetainedDepositsAsync(scope, ct))
+-            .ToLookup(x => ReportPeriods.Key(x.Local, scope.GroupBy), x => x.Amount);
+-
+-        // B4. Tiền đã thu = thanh toán hóa đơn + cọc nhận − tiền hoàn đã chi
+-        var paidBy = (await LoadCollectedAsync(scope, ct))
+-            .ToLookup(x => ReportPeriods.Key(x.Local, scope.GroupBy), x => x.Amount);
+-        var depositBy = (await LoadDepositsReceivedAsync(scope, ct))
+-            .ToLookup(x => ReportPeriods.Key(x.Local, scope.GroupBy), x => x.Amount);
+-        var refunds = await LoadRefundsAsync(scope, ct);
+-        var refundBy = refunds.ToLookup(x => ReportPeriods.Key(x.Local, scope.GroupBy), x => x.Amount);
+-
+-        // B5. Chi: phiếu nhập hàng (tiền trả nhà cung cấp)
+-        var purchases = await LoadPurchasesAsync(scope, ct);
+-        var purchaseBy = purchases.ToLookup(x => ReportPeriods.Key(x.Local, scope.GroupBy), x => x.Amount);
+-
+-        // B6. Tính từng kỳ
++        // [DT-B2] Đọc dữ liệu (DAL), đổi sang giờ Việt Nam, giữ ngày thuộc kỳ
++        var invoices = await LoadInvoicesAsync(scope, ct);                                                   // hóa đơn
++        var retained = await LoadRetainedDepositsAsync(scope, ct);                                           // phí hủy / cọc giữ
++        var payments = InScope((await data.LoadRoomPaymentsAsync(scope.Start, scope.End, ct))
++            .Concat(await data.LoadServicePaymentsAsync(scope.Start, scope.End, ct)), scope);                // thanh toán
++        var deposits = InScope(await data.LoadDepositsReceivedAsync(scope.Start, scope.End, ct), scope);   // cọc nhận
++        var refunds = InScope(await data.LoadRefundsAsync(scope.Start, scope.End, ct), scope);             // tiền hoàn
++        var purchases = InScope(await data.LoadPurchasesAsync(scope.Start, scope.End, ct), scope);         // nhập hàng (chi)
++
++        // [DT-B3] Nhóm theo kỳ (khóa kỳ: "2026-03", "2026-Q1", "2026")
++        string Key(DateTime local) => ReportPeriods.Key(local, scope.GroupBy);
++        var invoiceBy = invoices.ToLookup(x => Key(x.Local));
++        var retainedBy = retained.ToLookup(x => Key(x.Local), x => x.Amount);
++        var paidBy = payments.ToLookup(x => Key(x.Local), x => x.Amount);
++        var depositBy = deposits.ToLookup(x => Key(x.Local), x => x.Amount);
++        var refundBy = refunds.ToLookup(x => Key(x.Local), x => x.Amount);
++        var purchaseBy = purchases.ToLookup(x => Key(x.Local), x => x.Amount);
++
++        // [DT-B4] Tính từng kỳ
+         var periods = new List<RevenuePeriodRow>();
+         foreach (var p in scope.Periods)
+         {
+-            var inPeriod = invoiceBy[p.Key].ToList();
+-            var room = inPeriod.Where(x => x.IsRoom).Sum(x => x.Total);
+-            var service = inPeriod.Where(x => !x.IsRoom).Sum(x => x.Total);
+-            var retained = retainedBy[p.Key].Sum();
+-            var revenue = room + service + retained;
+-            var deposits = depositBy[p.Key].Sum();
++            var room = invoiceBy[p.Key].Where(x => x.IsRoom).Sum(x => x.Total);      // doanh thu phòng
++            var service = invoiceBy[p.Key].Where(x => !x.IsRoom).Sum(x => x.Total);  // doanh thu dịch vụ
++            var kept = retainedBy[p.Key].Sum();                                       // phí hủy / cọc giữ
++            var revenue = room + service + kept;                                      // TỔNG DOANH THU
++            var deposit = depositBy[p.Key].Sum();
+             var refund = refundBy[p.Key].Sum();
+-            var collected = paidBy[p.Key].Sum() + deposits - refund;
+-            var purchase = purchaseBy[p.Key].Sum();
+-            var expense = purchase;
+-            var profit = revenue - expense;
++            var collected = paidBy[p.Key].Sum() + deposit - refund;                   // TIỀN ĐÃ THU
++            var expense = purchaseBy[p.Key].Sum();                                    // TỔNG CHI = nhập hàng
++            var profit = revenue - expense;                                           // THU – CHI
+             periods.Add(new RevenuePeriodRow(p.Key, p.Label, p.Year, room, service, revenue, collected,
+-                purchase, refund, expense, profit, retained, deposits));
++                expense, refund, expense, profit, kept, deposit));
+         }
+ 
+-        // B7. Cộng tổng cả khoảng và trả kết quả
++        // [DT-B5] Cộng tổng cả khoảng, trả kết quả
+         return new RevenueStats(scope.GroupBy, scope.FromYear, scope.ToYear, scope.Months,
+             RoomRevenue: periods.Sum(x => x.RoomRevenue),
+             ServiceRevenue: periods.Sum(x => x.ServiceRevenue),
+@@ -80,84 +69,28 @@ public sealed partial class InvoiceStatsService
+             DepositsReceived: periods.Sum(x => x.DepositsReceived));
+     }
+ 
+-    /// <summary>Thanh toán hóa đơn phòng + thanh toán dịch vụ thành công trong khoảng.</summary>
+-    private async Task<List<(DateTime Local, decimal Amount)>> LoadCollectedAsync(ReportScope scope, CancellationToken ct)
+-    {
+-        DateTime start = scope.Start, end = scope.End;
+-
+-        var roomPaid = await db.ThanhToanHoaDonPhongs.AsNoTracking()
+-            .Where(x => x.TrangThai == ReportStatus.PaymentSuccess)
+-            .Where(x => x.ThoiGianThanhToan >= start && x.ThoiGianThanhToan < end)
+-            .Select(x => new { x.ThoiGianThanhToan, x.SoTien })
+-            .ToListAsync(ct);
+-
+-        var servicePaid = await db.Set<ThanhToanDichVu>().AsNoTracking()
+-            .Where(x => x.TrangThai == ReportStatus.PaymentSuccess)
+-            .Where(x => x.ThoiGianThanhToan >= start && x.ThoiGianThanhToan < end)
+-            .Select(x => new { x.ThoiGianThanhToan, x.SoTien })
+-            .ToListAsync(ct);
+-
+-        return roomPaid.Select(x => (Local: HotelTime.Local(x.ThoiGianThanhToan), Amount: x.SoTien))
+-            .Concat(servicePaid.Select(x => (Local: HotelTime.Local(x.ThoiGianThanhToan), Amount: x.SoTien)))
+-            .Where(x => scope.Keep(x.Local))
+-            .ToList();
+-    }
+-
+-    /// <summary>Cọc khách đã trả (phiếu cọc Đã thanh toán) trong khoảng, theo thời điểm nhận cọc.</summary>
+-    private async Task<List<(DateTime Local, decimal Amount)>> LoadDepositsReceivedAsync(ReportScope scope, CancellationToken ct)
+-    {
+-        var rows = await db.PhieuCocs.AsNoTracking()
+-            .Where(x => x.TrangThai == ReportStatus.DepositPaid)
+-            .Where(x => x.ThoiGianCoc >= scope.Start && x.ThoiGianCoc < scope.End)
+-            .Select(x => new { x.ThoiGianCoc, x.SoTien })
+-            .ToListAsync(ct);
+-        return rows
+-            .Select(x => (Local: HotelTime.Local(x.ThoiGianCoc), Amount: x.SoTien))
+-            .Where(x => scope.Keep(x.Local))
+-            .ToList();
+-    }
+-
+     /// <summary>
+-    /// Phí hủy / cọc giữ: với mỗi booking Đã hủy / Không đến có cọc đã trả, phần giữ lại = tổng cọc − tiền hoàn
+-    /// (phiếu hoàn Thành công hoặc Chờ xử lý; bỏ phiếu đã hủy). Ghi nhận vào lúc booking chuyển sang Đã hủy / Không đến
++    /// [DT-B2] Phí hủy / cọc giữ: mỗi booking Đã hủy / Không đến có cọc đã trả, phần giữ lại = tổng cọc − tiền hoàn
++    /// (phiếu hoàn Thành công hoặc Chờ xử lý; bỏ phiếu đã hủy). Ghi vào lúc booking chuyển sang Đã hủy / Không đến
+     /// (theo lịch sử trạng thái; thiếu lịch sử thì lấy giờ nhận phòng dự kiến).
+     /// </summary>
+     private async Task<List<(DateTime Local, decimal Amount)>> LoadRetainedDepositsAsync(ReportScope scope, CancellationToken ct)
+     {
+-        string[] closed = [ReportStatus.BookingCancelled, ReportStatus.BookingNoShow];
+-        // Lấy rộng: booking dự kiến nhận phòng trong khoảng ± 1 năm (hủy luôn trước giờ nhận, không đến thì ngay sau),
++        // Lấy rộng: booking nhận phòng dự kiến trong khoảng ± 1 năm (hủy trước giờ nhận, không đến thì ngay sau),
+         // sau đó lọc chính xác theo thời điểm hủy.
+-        DateTime from = scope.Start.AddYears(-1), to = scope.End.AddYears(1);
+-        var bookings = await db.DatPhongs.AsNoTracking()
+-            .Where(x => closed.Contains(x.TrangThai) && x.DuKienNhan >= from && x.DuKienNhan < to)
+-            .Select(x => new { x.Id, x.TrangThai, x.DuKienNhan })
+-            .ToListAsync(ct);
++        var bookings = await data.LoadClosedBookingsAsync(scope.Start.AddYears(-1), scope.End.AddYears(1), ct);
+         if (bookings.Count == 0) return [];
+         var ids = bookings.Select(x => x.Id).ToList();
+-
+-        var deposits = await db.PhieuCocs.AsNoTracking()
+-            .Where(x => ids.Contains(x.DatPhongId) && x.TrangThai == ReportStatus.DepositPaid)
+-            .Select(x => new { x.Id, x.DatPhongId, x.SoTien })
+-            .ToListAsync(ct);
++        var deposits = await data.LoadPaidDepositsAsync(ids, ct);
+         if (deposits.Count == 0) return [];
+-        var depositIds = deposits.Select(x => x.Id).ToList();
+-        var refunded = await db.Set<PhieuHoanTien>().AsNoTracking()
+-            .Where(x => x.PhieuCocId != null && depositIds.Contains(x.PhieuCocId.Value) && x.TrangThai != ReportStatus.RefundCancelled)
+-            .GroupBy(x => x.PhieuCocId!.Value)
+-            .Select(x => new { DepositId = x.Key, Amount = x.Sum(v => v.SoTien) })
+-            .ToDictionaryAsync(x => x.DepositId, x => x.Amount, ct);
+-        var closedAt = await db.Set<LichSuTrangThaiDatPhong>().AsNoTracking()
+-            .Where(x => ids.Contains(x.DatPhongId) && closed.Contains(x.TrangThaiMoi))
+-            .GroupBy(x => x.DatPhongId)
+-            .Select(x => new { BookingId = x.Key, At = x.Max(v => v.CreatedAt) })
+-            .ToDictionaryAsync(x => x.BookingId, x => x.At, ct);
++        var refunded = await data.LoadRefundedByDepositAsync(deposits.Select(x => x.Id).ToList(), ct);
++        var closedAt = await data.LoadClosedAtAsync(ids, ct);
+ 
+-        var kept = deposits
++        var when = bookings.ToDictionary(x => x.Id, x => closedAt.TryGetValue(x.Id, out var at) ? at : x.DuKienNhan);
++        return deposits
+             .GroupBy(x => x.DatPhongId)
+             .Select(g => (BookingId: g.Key, Amount: g.Sum(d => Math.Max(0, d.SoTien - refunded.GetValueOrDefault(d.Id)))))
+-            .Where(x => x.Amount > 0);
+-        var when = bookings.ToDictionary(x => x.Id, x => closedAt.TryGetValue(x.Id, out var at) ? at : x.DuKienNhan);
+-        return kept
++            .Where(x => x.Amount > 0)
+             .Select(x => (Local: HotelTime.Local(when[x.BookingId]), x.Amount))
+             .Where(x => x.Local >= HotelTime.Local(scope.Start) && x.Local < HotelTime.Local(scope.End) && scope.Keep(x.Local))
+             .ToList();
+diff --git a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.cs b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.cs
+index 9ed1fc4..a2c1a8d 100644
+--- a/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.cs
++++ b/Quanlychuoikhachsan/Application/Reports/InvoiceStats/InvoiceStatsService.cs
+@@ -1,78 +1,46 @@
+-using Microsoft.EntityFrameworkCore;
+ using Quanlychuoikhachsan.Application.Common;
+-using Quanlychuoikhachsan.Domain.Entities;
+ using Quanlychuoikhachsan.Infrastructure.Persistence;
++using Quanlychuoikhachsan.Infrastructure.Persistence.Reports;
+ 
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ /// <summary>
+-/// Lớp nghiệp vụ (BLL) của 4 thống kê hóa đơn. Class được chia thành nhiều file (partial), mỗi file một thống kê:
++/// LỚP NGHIỆP VỤ (BLL) của 4 thống kê hóa đơn. Class chia nhiều file (partial), mỗi file một thống kê:
+ ///  - InvoiceStatsService.cs          : phần dùng chung (file này)
+-///  - InvoiceStatsService.ByPeriod.cs : 1. hóa đơn theo kỳ
+-///  - InvoiceStatsService.ByStaff.cs  : 2. hóa đơn theo nhân viên
+-///  - InvoiceStatsService.ByProduct.cs: 3. doanh thu theo sản phẩm
+-///  - InvoiceStatsService.Revenue.cs  : 4. doanh thu – chi (doanh thu gồm phí hủy / cọc giữ; chi = nhập hàng)
+-/// Quy ước:
+-///  - "Tổng tiền hóa đơn" = tong_tien của hóa đơn phòng + hóa đơn dịch vụ đã lập (bỏ NHAP và DA_HUY).
+-///  - Nhóm theo ngày lập tính bằng giờ Việt Nam (ngay_lap lưu UTC).
++///  - InvoiceStatsService.ByPeriod.cs : [HD] hóa đơn theo thời gian
++///  - InvoiceStatsService.ByStaff.cs  : [NV] hóa đơn theo nhân viên
++///  - InvoiceStatsService.ByProduct.cs: [SP] doanh thu theo sản phẩm
++///  - InvoiceStatsService.Revenue.cs  : [DT] doanh thu – chi
++/// Mọi hàm viết theo KHUÔN 5 BƯỚC: B1 kỳ → B2 đọc dữ liệu (DAL) → B3 nhóm theo kỳ → B4 tính → B5 trả kết quả.
++/// Đọc database: chỉ qua <see cref="InvoiceStatsRepository"/> (lớp DAL), biến <c>data</c>.
++/// Quy ước: "Tổng tiền hóa đơn" = tong_tien của hóa đơn phòng + dịch vụ đã lập (bỏ NHAP, DA_HUY); nhóm theo giờ Việt Nam.
+ /// </summary>
+ public sealed partial class InvoiceStatsService(HotelDbContext db) : IInvoiceStatsService
+ {
+-    /// <summary>Một hóa đơn (phòng hoặc dịch vụ) đã quy về giờ Việt Nam.</summary>
++    /// <summary>Lớp dữ liệu (DAL): mọi truy vấn database của thống kê hóa đơn.</summary>
++    private readonly InvoiceStatsRepository data = new(db);
++
++    /// <summary>Một hóa đơn (phòng hoặc dịch vụ) đã đổi sang giờ Việt Nam.</summary>
+     /// <param name="Local">Ngày lập (giờ Việt Nam).</param>
+     /// <param name="Total">Tổng tiền hóa đơn.</param>
+     /// <param name="EmployeeId">Nhân viên lập (null = hệ thống / website).</param>
+     /// <param name="IsRoom">true = hóa đơn phòng, false = hóa đơn dịch vụ.</param>
+     private sealed record InvoiceItem(DateTime Local, decimal Total, long? EmployeeId, bool IsRoom);
+ 
+-    /// <summary>Đọc mọi hóa đơn phòng + hóa đơn dịch vụ đã lập (bỏ nháp, đã hủy) trong khoảng [start, end) UTC.</summary>
+-    private async Task<List<InvoiceItem>> LoadInvoicesAsync(DateTime start, DateTime end, CancellationToken ct)
+-    {
+-        // B1. Hóa đơn phòng
+-        var rooms = await db.HoaDonPhongs.AsNoTracking()
+-            .Where(x => x.TrangThai != ReportStatus.InvoiceDraft && x.TrangThai != ReportStatus.InvoiceCancelled)
+-            .Where(x => x.NgayLap >= start && x.NgayLap < end)
+-            .Select(x => new { x.NgayLap, x.TongTien, x.NhanVienLapId })
+-            .ToListAsync(ct);
+-
+-        // B2. Hóa đơn dịch vụ
+-        var services = await db.Set<HoaDonDichVu>().AsNoTracking()
+-            .Where(x => x.TrangThai != ReportStatus.InvoiceDraft && x.TrangThai != ReportStatus.InvoiceCancelled)
+-            .Where(x => x.NgayLap >= start && x.NgayLap < end)
+-            .Select(x => new { x.NgayLap, x.TongTien, x.NhanVienLapId })
+-            .ToListAsync(ct);
+-
+-        // B3. Gộp 2 loại, đổi ngày lập sang giờ Việt Nam
+-        var roomItems = rooms.Select(x => new InvoiceItem(HotelTime.Local(x.NgayLap), x.TongTien, x.NhanVienLapId, true));
+-        var serviceItems = services.Select(x => new InvoiceItem(HotelTime.Local(x.NgayLap), x.TongTien, x.NhanVienLapId, false));
+-        return roomItems.Concat(serviceItems).ToList();
+-    }
+-
+-    /// <summary>Đọc phiếu nhập hàng đã xác nhận trong khoảng (CHI loại 1: tiền trả nhà cung cấp), theo ngày xác nhận.</summary>
+-    private async Task<List<(DateTime Local, decimal Amount)>> LoadPurchasesAsync(ReportScope scope, CancellationToken ct)
++    /// <summary>[CHUNG] Hóa đơn phòng + dịch vụ trong kỳ, đổi sang giờ Việt Nam, chỉ giữ ngày thuộc kỳ.</summary>
++    private async Task<List<InvoiceItem>> LoadInvoicesAsync(ReportScope scope, CancellationToken ct)
+     {
+-        var rows = await db.PhieuNhaps.AsNoTracking()
+-            .Where(x => x.TrangThai == ReportStatus.PurchaseConfirmed)
+-            .Where(x => x.XacNhanLuc >= scope.Start && x.XacNhanLuc < scope.End)
+-            .Select(x => new { x.XacNhanLuc, x.TongThanhToan })
+-            .ToListAsync(ct);
+-        return rows
+-            .Select(x => (Local: HotelTime.Local(x.XacNhanLuc!.Value), Amount: x.TongThanhToan))
++        var rooms = await data.LoadRoomInvoicesAsync(scope.Start, scope.End, ct);
++        var services = await data.LoadServiceInvoicesAsync(scope.Start, scope.End, ct);
++        return rooms.Select(x => new InvoiceItem(HotelTime.Local(x.NgayLap), x.TongTien, x.NhanVienLapId, true))
++            .Concat(services.Select(x => new InvoiceItem(HotelTime.Local(x.NgayLap), x.TongTien, x.NhanVienLapId, false)))
+             .Where(x => scope.Keep(x.Local))
+             .ToList();
+     }
+ 
+-    /// <summary>Đọc phiếu hoàn tiền đã chi cho khách trong khoảng (hoàn cọc, hoàn thanh toán) – trừ vào Tiền đã thu, không tính là chi.</summary>
+-    private async Task<List<(DateTime Local, decimal Amount)>> LoadRefundsAsync(ReportScope scope, CancellationToken ct)
+-    {
+-        var rows = await db.Set<PhieuHoanTien>().AsNoTracking()
+-            .Where(x => x.TrangThai == ReportStatus.PaymentSuccess)
+-            .Where(x => x.ThoiGianHoan >= scope.Start && x.ThoiGianHoan < scope.End)
+-            .Select(x => new { x.ThoiGianHoan, x.SoTien })
+-            .ToListAsync(ct);
+-        return rows
+-            .Select(x => (Local: HotelTime.Local(x.ThoiGianHoan), Amount: x.SoTien))
++    /// <summary>[CHUNG] Đổi các khoản tiền (giờ UTC) sang giờ Việt Nam và chỉ giữ ngày thuộc kỳ.</summary>
++    private static List<(DateTime Local, decimal Amount)> InScope(IEnumerable<MoneyRow> rows, ReportScope scope)
++        => rows.Select(x => (Local: HotelTime.Local(x.Time), x.Amount))
+             .Where(x => scope.Keep(x.Local))
+             .ToList();
+-    }
+ }
+diff --git a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Bookings.cs b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Bookings.cs
+index 69b746a..44f7217 100644
+--- a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Bookings.cs
++++ b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Bookings.cs
+@@ -1,42 +1,26 @@
+-using Microsoft.EntityFrameworkCore;
+-using Quanlychuoikhachsan.Domain.Entities;
+-
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ public sealed partial class OperationalReportService
+ {
+-    /// <summary>Báo cáo đặt phòng trong kỳ: theo trạng thái, yêu cầu hủy, tiền cọc đã thu, tiền đã hoàn.</summary>
++    /// <summary>[DP] Báo cáo đặt phòng trong kỳ: theo trạng thái, yêu cầu hủy, tiền cọc đã thu, tiền đã hoàn.</summary>
+     public async Task<BookingReport> BookingsAsync(DateOnly from, DateOnly to, CancellationToken ct)
+     {
++        // [DP-B1] Khoảng ngày -> UTC
+         var (start, end) = UtcRange(from, to);
+ 
+-        // B1. Đặt phòng tạo trong kỳ, nhóm theo trạng thái
+-        var bookings = await db.DatPhongs
+-            .Where(x => x.NgayDat >= start && x.NgayDat < end)
+-            .GroupBy(x => x.TrangThai)
+-            .Select(g => new { Status = g.Key, Count = g.Count(), Total = g.Sum(x => x.TongTienDuKien) })
+-            .ToListAsync(ct);
+-
+-        // B2. Yêu cầu hủy gửi trong kỳ, nhóm theo trạng thái
+-        var cancellations = await db.YeuCauHuyDatPhongs
+-            .Where(x => x.ThoiGianYeuCau >= start && x.ThoiGianYeuCau < end)
+-            .GroupBy(x => x.TrangThai)
+-            .Select(g => new { Status = g.Key, Count = g.Count(), ApprovedRefund = g.Sum(x => x.SoTienHoanDuyet) })
+-            .ToListAsync(ct);
+-
+-        // B3. Tiền cọc đã thu
+-        var deposits = await db.PhieuCocs
+-            .Where(x => x.ThoiGianCoc >= start && x.ThoiGianCoc < end && x.TrangThai == ReportStatus.DepositPaid)
+-            .SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
++        // [DP-B2] Đọc dữ liệu (DAL): booking theo trạng thái, yêu cầu hủy theo trạng thái, tiền cọc, tiền hoàn
++        var bookings = await data.LoadBookingsByStatusAsync(start, end, ct);
++        var cancellations = await data.LoadCancellationsByStatusAsync(start, end, ct);
++        var deposits = await data.SumDepositsAsync(start, end, ct);
++        var refunds = await data.SumRefundsAsync(start, end, ct);
+ 
+-        // B4. Tiền đã hoàn cho khách
+-        var refunds = await db.Set<PhieuHoanTien>()
+-            .Where(x => x.ThoiGianHoan >= start && x.ThoiGianHoan < end && x.TrangThai == ReportStatus.PaymentSuccess)
+-            .SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
++        // [DP-B3] (DAL đã nhóm sẵn theo trạng thái)
++        // [DP-B4] (không cần tính thêm)
+ 
++        // [DP-B5] Trả kết quả
+         return new BookingReport(from, to,
+             bookings.Select(x => new BookingStatusRow(x.Status, x.Count, x.Total)).ToList(),
+-            cancellations.Select(x => new CancellationStatusRow(x.Status, x.Count, x.ApprovedRefund)).ToList(),
++            cancellations.Select(x => new CancellationStatusRow(x.Status, x.Count, x.Total)).ToList(),
+             deposits, refunds);
+     }
+ }
+diff --git a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Customers.cs b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Customers.cs
+index e61eb10..0d9eb7d 100644
+--- a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Customers.cs
++++ b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Customers.cs
+@@ -1,116 +1,53 @@
+-using Microsoft.EntityFrameworkCore;
+-using Quanlychuoikhachsan.Domain.Entities;
+-
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ public sealed partial class OperationalReportService
+ {
+-    /// <summary>Báo cáo khách hàng: số khách, khách quay lại, đánh giá, khách nước ngoài, voucher bồi thường, top 5 chi tiêu.</summary>
++    /// <summary>[KH] Báo cáo khách hàng: số khách, khách quay lại, đánh giá, khách nước ngoài, voucher bồi thường, top 5 chi tiêu.</summary>
+     public async Task<CustomerReport> CustomersAsync(DateOnly from, DateOnly to, CancellationToken ct)
+     {
++        // [KH-B1] Khoảng ngày -> UTC
+         var (start, end) = UtcRange(from, to);
+ 
+-        // B1. Khách có lượt ở trong kỳ (dự kiến nhận phòng trong kỳ, đang ở hoặc đã trả)
+-        var customerIds = await db.DatPhongs
+-            .Where(x => x.DuKienNhan >= start && x.DuKienNhan < end)
+-            .Where(x => x.TrangThai == ReportStatus.StayInHouse || x.TrangThai == ReportStatus.StayCheckedOut)
+-            .Select(x => x.KhachHangId)
+-            .Distinct()
+-            .ToListAsync(ct);
+-
+-        // B2. Khách quay lại = trong số đó, đã từng trả phòng TRƯỚC kỳ
+-        var returning = await db.DatPhongs
+-            .Where(x => customerIds.Contains(x.KhachHangId) && x.DuKienNhan < start && x.TrangThai == ReportStatus.StayCheckedOut)
+-            .Select(x => x.KhachHangId)
+-            .Distinct()
+-            .CountAsync(ct);
+-
+-        // B3. Điểm đánh giá trong kỳ
+-        var ratings = await db.Set<DanhGia>()
+-            .Where(x => x.NgayDanhGia >= start && x.NgayDanhGia < end)
+-            .Select(x => (double)x.DiemTong)
+-            .ToListAsync(ct);
+-
+-        // B4. Khách nước ngoài: có người lưu trú mang quốc tịch khác Việt Nam trong các lượt ở của kỳ
+-        var foreign = await (
+-            from guest in db.Set<KhachLuuTru>()
+-            join detail in db.ChiTietDatPhongs on guest.ChiTietDatPhongId equals detail.Id
+-            join booking in db.DatPhongs on detail.DatPhongId equals booking.Id
+-            where booking.DuKienNhan >= start && booking.DuKienNhan < end
+-                && (booking.TrangThai == ReportStatus.StayInHouse || booking.TrangThai == ReportStatus.StayCheckedOut)
+-                && guest.QuocTich != null && guest.QuocTich != ""
+-                && guest.QuocTich != "Việt Nam" && guest.QuocTich != "Viet Nam" && guest.QuocTich != "VN"
+-            select booking.KhachHangId)
+-            .Distinct()
+-            .CountAsync(ct);
+-
+-        // B5. Voucher bồi thường đã tặng trong kỳ (đợt BOI_THUONG)
+-        var compensation = await (
+-            from voucher in db.Set<VoucherTang>()
+-            join policy in db.ChinhSachGias on voucher.ChinhSachGiaId equals policy.Id
+-            join campaign in db.Set<DotKhuyenMai>() on policy.DotKhuyenMaiId equals (long?)campaign.Id
+-            where campaign.MaDot == ReportStatus.CompensationCampaign && voucher.NgayTang >= start && voucher.NgayTang < end
+-            select voucher.Id)
+-            .CountAsync(ct);
+-
+-        // B6. Hồ sơ khách tạo mới trong kỳ
+-        var newProfiles = await db.KhachHangs.CountAsync(x => x.CreatedAt >= start && x.CreatedAt < end, ct);
++        // [KH-B2] Đọc dữ liệu (DAL)
++        var customerIds = await data.LoadStayingCustomerIdsAsync(start, end, ct);           // khách có lượt ở trong kỳ
++        var returning = await data.CountReturningAsync(customerIds, start, ct);             // đã từng trả phòng trước kỳ
++        var ratings = await data.LoadRatingsAsync(start, end, ct);                          // điểm đánh giá
++        var foreign = await data.CountForeignCustomersAsync(start, end, ct);                // khách nước ngoài
++        var compensation = await data.CountCompensationVouchersAsync(start, end, ct);       // voucher bồi thường
++        var newProfiles = await data.CountNewProfilesAsync(start, end, ct);                 // hồ sơ tạo mới
++        var spends = (await data.LoadRoomSpendAsync(start, end, ct))
++            .Concat(await data.LoadServiceSpendAsync(start, end, ct));                       // tiền hóa đơn theo khách
++
++        // [KH-B3] Nhóm tiền chi tiêu theo khách, lấy 5 khách cao nhất
++        var top = spends
++            .GroupBy(x => x.CustomerId)
++            .Select(g => new { CustomerId = g.Key, Bookings = g.Select(x => x.BookingId).Distinct().Count(), Amount = g.Sum(x => x.Amount) })
++            .OrderByDescending(x => x.Amount)
++            .Take(5)
++            .ToList();
++        var names = await data.LoadCustomerNamesAsync(top.Select(x => x.CustomerId).ToList(), ct);
++        var topSpenders = top.Select(x =>
++        {
++            var found = names.TryGetValue(x.CustomerId, out var n);
++            return new TopSpenderRow(x.CustomerId, found ? n.Code : "", found ? n.Name : $"KH #{x.CustomerId}", x.Bookings, x.Amount);
++        }).ToList();
+ 
+-        // B7. Top 5 khách chi tiêu
+-        var topSpenders = await TopSpendersAsync(start, end, ct);
++        // [KH-B4] Tính: khách lần đầu, điểm trung bình, số đánh giá thấp (≤ 3)
++        var firstTime = customerIds.Count - returning;
++        var average = ratings.Count == 0 ? 0 : ratings.Average();
++        var lowRatings = ratings.Count(x => x <= 3);
+ 
++        // [KH-B5] Trả kết quả
+         return new CustomerReport(
+             Guests: customerIds.Count,
+             Returning: returning,
+-            FirstTime: customerIds.Count - returning,
++            FirstTime: firstTime,
+             NewProfiles: newProfiles,
+             Reviews: ratings.Count,
+-            AverageRating: ratings.Count == 0 ? 0 : ratings.Average(),
++            AverageRating: average,
+             Foreign: foreign,
+-            LowRatings: ratings.Count(x => x <= 3),
++            LowRatings: lowRatings,
+             CompensationVouchers: compensation,
+             TopSpenders: topSpenders);
+     }
+-
+-    /// <summary>Top 5 khách chi tiêu: tổng hóa đơn phòng + dịch vụ đã lập (bỏ nháp / đã hủy) trong kỳ.</summary>
+-    private async Task<IReadOnlyList<TopSpenderRow>> TopSpendersAsync(DateTime start, DateTime end, CancellationToken ct)
+-    {
+-        // B1. Tiền hóa đơn phòng theo khách
+-        var roomSpend = await (
+-            from invoice in db.HoaDonPhongs
+-            join booking in db.DatPhongs on invoice.DatPhongId equals booking.Id
+-            where invoice.TrangThai != ReportStatus.InvoiceDraft && invoice.TrangThai != ReportStatus.InvoiceCancelled
+-                && invoice.NgayLap >= start && invoice.NgayLap < end
+-            select new { booking.KhachHangId, BookingId = booking.Id, invoice.TongTien })
+-            .ToListAsync(ct);
+-
+-        // B2. Tiền hóa đơn dịch vụ theo khách
+-        var serviceSpend = await (
+-            from invoice in db.Set<HoaDonDichVu>()
+-            join booking in db.DatPhongs on invoice.DatPhongId equals booking.Id
+-            where invoice.TrangThai != ReportStatus.InvoiceDraft && invoice.TrangThai != ReportStatus.InvoiceCancelled
+-                && invoice.NgayLap >= start && invoice.NgayLap < end
+-            select new { booking.KhachHangId, BookingId = booking.Id, invoice.TongTien })
+-            .ToListAsync(ct);
+-
+-        // B3. Cộng theo khách, lấy 5 khách cao nhất
+-        var spend = roomSpend.Concat(serviceSpend)
+-            .GroupBy(x => x.KhachHangId)
+-            .Select(g => new { CustomerId = g.Key, Bookings = g.Select(x => x.BookingId).Distinct().Count(), Amount = g.Sum(x => x.TongTien) })
+-            .OrderByDescending(x => x.Amount)
+-            .Take(5)
+-            .ToList();
+-
+-        // B4. Tra mã + họ tên khách
+-        var topIds = spend.Select(x => x.CustomerId).ToList();
+-        var names = await db.KhachHangs.AsNoTracking()
+-            .Where(x => topIds.Contains(x.Id))
+-            .ToDictionaryAsync(x => x.Id, x => new { x.MaKhachHang, x.HoTen }, ct);
+-
+-        return spend.Select(x =>
+-        {
+-            names.TryGetValue(x.CustomerId, out var n);
+-            return new TopSpenderRow(x.CustomerId, n?.MaKhachHang ?? "", n?.HoTen ?? $"KH #{x.CustomerId}", x.Bookings, x.Amount);
+-        }).ToList();
+-    }
+ }
+diff --git a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Inventory.cs b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Inventory.cs
+index 98f00e6..f92cd70 100644
+--- a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Inventory.cs
++++ b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Inventory.cs
+@@ -1,126 +1,90 @@
+-using Microsoft.EntityFrameworkCore;
+ using Quanlychuoikhachsan.Application.Common;
+-using Quanlychuoikhachsan.Domain.Entities;
+ 
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ public sealed partial class OperationalReportService
+ {
+     /// <summary>
+-    /// Nhập – xuất – tồn của mọi mặt hàng trong một kho:
++    /// [KHO] Nhập – xuất – tồn của mọi mặt hàng trong một kho:
+     ///  Tồn đầu = Σ giao dịch trước kỳ; Nhập = Σ giao dịch dương trong kỳ; Xuất = Σ |giao dịch âm| trong kỳ;
+     ///  Tồn cuối = Σ mọi giao dịch đến hết kỳ = Tồn đầu + Nhập − Xuất.
+     /// </summary>
+     public async Task<IReadOnlyList<InventoryReportRow>> InventoryAsync(DateOnly from, DateOnly to, long warehouseId, CancellationToken ct)
+     {
++        // [KHO-B1] Kiểm tra khoảng ngày + kho, đổi sang UTC
+         Input.ReportRange(from, to);
+-        if (!await db.Khos.AnyAsync(x => x.Id == warehouseId, ct)) throw new ResourceNotFoundException("Không tìm thấy kho.");
++        if (!await data.WarehouseExistsAsync(warehouseId, ct)) throw new ResourceNotFoundException("Không tìm thấy kho.");
+         var (start, end) = UtcRange(from, to);
+ 
+-        // B1. Cộng giao dịch kho theo mặt hàng
+-        var totals = await db.GiaoDichKhos
+-            .Where(x => x.KhoId == warehouseId && x.ThoiGian < end)
+-            .GroupBy(x => x.DanhMucHangHoaId)
+-            .Select(g => new
+-            {
+-                ItemId = g.Key,
+-                Opening = g.Sum(x => x.ThoiGian < start ? x.SoLuongThayDoi : 0),
+-                Received = g.Sum(x => x.ThoiGian >= start && x.SoLuongThayDoi > 0 ? x.SoLuongThayDoi : 0),
+-                Issued = g.Sum(x => x.ThoiGian >= start && x.SoLuongThayDoi < 0 ? -x.SoLuongThayDoi : 0),
+-                Closing = g.Sum(x => x.SoLuongThayDoi)
+-            })
+-            .ToListAsync(ct);
++        // [KHO-B2] Đọc dữ liệu (DAL): giao dịch kho cộng theo mặt hàng, giá trị nhập theo mặt hàng, danh mục hàng hóa
++        var totals = await data.LoadStockTotalsAsync(warehouseId, start, end, ct);
++        // Giá trị nhập = Σ thành tiền (SL × đơn giá) của phiếu nhập ĐÃ XÁC NHẬN trong kỳ, theo ngày xác nhận.
++        // Chưa trừ chiết khấu / cộng thuế vì hai khoản này ghi chung cho cả phiếu (xem [NH]).
++        var purchaseValues = await data.LoadPurchaseValuesAsync(warehouseId, start, end, ct);
++        var items = await data.LoadItemsAsync(ct);
+ 
+-        // B2. Giá trị nhập = Σ thành tiền (SL × đơn giá) của phiếu nhập ĐÃ XÁC NHẬN trong kỳ, theo ngày xác nhận.
+-        //     Chưa trừ chiết khấu / cộng thuế vì hai khoản này ghi chung cho cả phiếu (xem PurchasesAsync).
+-        var purchaseValues = await (
+-            from line in db.Set<ChiTietPhieuNhap>()
+-            join order in db.PhieuNhaps on line.PhieuNhapId equals order.Id
+-            where order.KhoId == warehouseId && order.TrangThai == ReportStatus.PurchaseConfirmed
+-                && order.XacNhanLuc >= start && order.XacNhanLuc < end
+-            group line by line.DanhMucHangHoaId into g
+-            select new { ItemId = g.Key, Value = g.Sum(x => x.ThanhTien) })
+-            .ToListAsync(ct);
++        // [KHO-B3] Tra nhanh theo mặt hàng
++        var totalByItem = totals.ToDictionary(x => x.ItemId);
++        var valueByItem = purchaseValues.ToLookup(x => x.ItemId, x => x.Value);
+ 
+-        // B3. Ghép với danh mục hàng hóa (mặt hàng không có giao dịch vẫn hiện, số liệu = 0)
+-        var items = await db.DanhMucHangHoas.AsNoTracking().ToListAsync(ct);
++        // [KHO-B4] Ghép với danh mục: mặt hàng không có giao dịch vẫn hiện (số liệu = 0); cảnh báo dưới mức tối thiểu
+         var result = new List<InventoryReportRow>();
+         foreach (var item in items)
+         {
+-            var t = totals.SingleOrDefault(t => t.ItemId == item.Id);
++            var t = totalByItem.GetValueOrDefault(item.Id);
+             var closing = t?.Closing ?? 0;
+-            var purchaseValue = purchaseValues.Where(v => v.ItemId == item.Id).Sum(v => v.Value);
+             result.Add(new InventoryReportRow(
+                 item.Id, item.MaHang, item.TenHang,
+                 Opening: t?.Opening ?? 0, Received: t?.Received ?? 0, Issued: t?.Issued ?? 0, Closing: closing,
+                 Minimum: item.MucTonToiThieu, BelowMinimum: closing < item.MucTonToiThieu,
+-                PurchaseValue: purchaseValue));
++                PurchaseValue: valueByItem[item.Id].Sum()));
+         }
++
++        // [KHO-B5] Trả kết quả
+         return result;
+     }
+ 
+     /// <summary>
+-    /// Chi tiết một mặt hàng cho khung bên phải tab "Nhập – xuất – tồn":
++    /// [KHOCT] Chi tiết một mặt hàng cho khung bên phải tab "Nhập – xuất – tồn":
+     /// tồn đầu/cuối, nhập/xuất trong kỳ, giá trị nhập, nhà cung cấp, giao dịch trong kỳ và các lô còn tồn.
+     /// </summary>
+     public async Task<InventoryItemReport> InventoryItemAsync(DateOnly from, DateOnly to, long warehouseId, long itemId, CancellationToken ct)
+     {
++        // [KHOCT-B1] Kiểm tra khoảng ngày, đổi sang UTC
+         Input.ReportRange(from, to);
+ 
+-        // B1. Kho, mặt hàng, đơn vị tính
+-        var warehouse = await db.Khos.AsNoTracking().SingleOrDefaultAsync(x => x.Id == warehouseId, ct)
+-            ?? throw new ResourceNotFoundException("Không tìm thấy kho.");
+-        var item = await db.DanhMucHangHoas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == itemId, ct)
+-            ?? throw new ResourceNotFoundException("Không tìm thấy mặt hàng.");
+-        var unit = await db.DonViTinhs.AsNoTracking()
+-            .Where(x => x.Id == item.DonViTinhId)
+-            .Select(x => x.TenDonVi)
+-            .SingleOrDefaultAsync(ct);
++        // [KHOCT-B2] Đọc dữ liệu (DAL): kho, mặt hàng, đơn vị tính, giao dịch, các lần nhập, lô hàng
++        var warehouse = await data.FindWarehouseAsync(warehouseId, ct) ?? throw new ResourceNotFoundException("Không tìm thấy kho.");
++        var item = await data.FindItemAsync(itemId, ct) ?? throw new ResourceNotFoundException("Không tìm thấy mặt hàng.");
++        var unit = await data.FindUnitNameAsync(item.DonViTinhId, ct);
+         var (start, end) = UtcRange(from, to);
++        var moves = await data.LoadStockMovesAsync(warehouseId, itemId, end, ct);              // mọi giao dịch đến hết kỳ
++        var purchases = await data.LoadItemPurchasesAsync(warehouseId, itemId, start, end, ct); // các lần nhập trong kỳ
+ 
+-        // B2. Mọi giao dịch của mặt hàng trong kho đến hết kỳ
+-        var moves = await db.GiaoDichKhos.AsNoTracking()
+-            .Where(x => x.KhoId == warehouseId && x.DanhMucHangHoaId == itemId && x.ThoiGian < end)
+-            .Select(x => new { x.MaGiaoDich, x.LoaiGiaoDich, x.SoLuongThayDoi, x.ThoiGian, x.ThamChieu, x.GhiChu, x.LoHangId })
+-            .ToListAsync(ct);
+-        var inPeriod = moves.Where(x => x.ThoiGian >= start).ToList();
+-
+-        // B3. Các lần nhập trong kỳ kèm nhà cung cấp
+-        var purchases = await (
+-            from line in db.ChiTietPhieuNhaps
+-            join order in db.PhieuNhaps on line.PhieuNhapId equals order.Id
+-            join supplier in db.NhaCungCaps on order.NhaCungCapId equals supplier.Id
+-            where line.DanhMucHangHoaId == itemId && order.KhoId == warehouseId && order.TrangThai == ReportStatus.PurchaseConfirmed
+-                && order.XacNhanLuc >= start && order.XacNhanLuc < end
+-            select new { supplier.TenNhaCungCap, line.SoLuong, line.ThanhTien })
+-            .ToListAsync(ct);
+-
+-        // B4. Lô còn tồn = Σ giao dịch theo lô (tính đến cuối kỳ) > 0
++        // [KHOCT-B3] Lọc / nhóm: giao dịch trong kỳ; tồn theo lô (lô còn tồn = Σ giao dịch theo lô > 0)
++        var inPeriod = moves.Where(x => x.Time >= start).ToList();
+         var lotBalance = moves
+-            .Where(x => x.LoHangId.HasValue)
+-            .GroupBy(x => x.LoHangId!.Value)
+-            .Select(g => new { LotId = g.Key, Remaining = g.Sum(x => x.SoLuongThayDoi) })
++            .Where(x => x.LotId.HasValue)
++            .GroupBy(x => x.LotId!.Value)
++            .Select(g => new { LotId = g.Key, Remaining = g.Sum(x => x.Quantity) })
+             .Where(x => x.Remaining > 0)
+             .ToList();
+-        var lotIds = lotBalance.Select(x => x.LotId).ToList();
+-        var lots = await db.LoHangs.AsNoTracking().Where(x => lotIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+-
+-        // B5. Tính các số tổng
+-        var opening = moves.Where(x => x.ThoiGian < start).Sum(x => x.SoLuongThayDoi);
+-        var received = inPeriod.Where(x => x.SoLuongThayDoi > 0).Sum(x => x.SoLuongThayDoi);
+-        var issued = -inPeriod.Where(x => x.SoLuongThayDoi < 0).Sum(x => x.SoLuongThayDoi);
+-        var closing = moves.Sum(x => x.SoLuongThayDoi);
++        var lots = await data.LoadLotsAsync(lotBalance.Select(x => x.LotId).ToList(), ct);
+ 
+-        // B6. Danh sách nhà cung cấp, 50 giao dịch mới nhất, các lô (hạn dùng gần nhất trước)
++        // [KHOCT-B4] Tính các số tổng; nhà cung cấp, 50 giao dịch mới nhất, các lô (hạn dùng gần nhất trước)
++        var opening = moves.Where(x => x.Time < start).Sum(x => x.Quantity);
++        var received = inPeriod.Where(x => x.Quantity > 0).Sum(x => x.Quantity);
++        var issued = -inPeriod.Where(x => x.Quantity < 0).Sum(x => x.Quantity);
++        var closing = moves.Sum(x => x.Quantity);
+         var suppliers = purchases
+-            .GroupBy(x => x.TenNhaCungCap)
+-            .Select(g => new ItemSupplierRow(g.Key, g.Sum(x => x.SoLuong), g.Sum(x => x.ThanhTien)))
++            .GroupBy(x => x.SupplierName)
++            .Select(g => new ItemSupplierRow(g.Key, g.Sum(x => x.Quantity), g.Sum(x => x.Amount)))
+             .OrderByDescending(x => x.Amount)
+             .ToList();
+         var transactions = inPeriod
+-            .OrderByDescending(x => x.ThoiGian)
++            .OrderByDescending(x => x.Time)
+             .Take(50)
+-            .Select(x => new ItemTransactionRow(x.MaGiaoDich, x.LoaiGiaoDich, x.SoLuongThayDoi, x.ThoiGian, x.ThamChieu, x.GhiChu))
++            .Select(x => new ItemTransactionRow(x.Code, x.Type, x.Quantity, x.Time, x.Reference, x.Note))
+             .ToList();
+         var lotRows = lotBalance
+             .Select(x =>
+@@ -131,12 +95,13 @@ public sealed partial class OperationalReportService
+             .OrderBy(x => x.Expiry ?? DateOnly.MaxValue)
+             .ToList();
+ 
++        // [KHOCT-B5] Trả kết quả
+         return new InventoryItemReport(
+             item.Id, item.MaHang, item.TenHang, unit ?? "", warehouse.TenKho,
+             opening, received, issued, closing,
+             Minimum: item.MucTonToiThieu,
+             NeedToOrder: Math.Max(0, item.MucTonToiThieu - closing),
+-            PurchaseValue: purchases.Sum(x => x.ThanhTien),
++            PurchaseValue: purchases.Sum(x => x.Amount),
+             Suppliers: suppliers,
+             TransactionCount: inPeriod.Count,
+             Transactions: transactions,
+diff --git a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Occupancy.cs b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Occupancy.cs
+index 84c8adc..ad655fd 100644
+--- a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Occupancy.cs
++++ b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Occupancy.cs
+@@ -1,4 +1,3 @@
+-using Microsoft.EntityFrameworkCore;
+ using Quanlychuoikhachsan.Application.Common;
+ 
+ namespace Quanlychuoikhachsan.Application.Reports;
+@@ -6,29 +5,24 @@ namespace Quanlychuoikhachsan.Application.Reports;
+ public sealed partial class OperationalReportService
+ {
+     /// <summary>
+-    /// Công suất phòng theo kỳ (ngày / tháng / quý / năm) cho biểu đồ tab "Đặt phòng &amp; công suất".
++    /// [CSK] Công suất phòng theo kỳ (ngày / tháng / quý / năm) cho biểu đồ tab "Đặt phòng &amp; công suất".
+     /// Mỗi kỳ: Available = số phòng × số ngày của kỳ nằm trong khoảng chọn; Occupied = số đêm đã bán;
+     /// Occupancy (%) = Occupied × 100 ÷ Available; Revenue = tổng giá các đêm đã bán.
+     /// </summary>
+     public async Task<OccupancyPeriodReport> OccupancyPeriodsAsync(DateOnly from, DateOnly to, string groupBy, CancellationToken ct)
+     {
++        // [CSK-B1] Kiểm tra khoảng ngày + cách gộp kỳ
+         Input.ReportRange(from, to);
+         Input.OneOf(groupBy, "day", "month", "quarter", "year");
+ 
+-        // B1. Số phòng đang hoạt động
+-        var rooms = await db.Phongs.CountAsync(x => x.TrangThai != ReportStatus.RoomOutOfService, ct);
++        // [CSK-B2] Đọc dữ liệu (DAL): số phòng hoạt động, các đêm đã bán
++        var rooms = await data.CountActiveRoomsAsync(ct);
++        var nights = await data.LoadSoldNightsAsync(from, to, ct);
+ 
+-        // B2. Các đêm đã bán trong khoảng (khách đang ở hoặc đã trả)
+-        var nights = await (
+-            from night in db.GiaDemDatPhongs
+-            join detail in db.ChiTietDatPhongs on night.ChiTietDatPhongId equals detail.Id
+-            where night.NgayLuuTru >= @from && night.NgayLuuTru <= @to
+-                && (detail.TrangThai == ReportStatus.StayInHouse || detail.TrangThai == ReportStatus.StayCheckedOut)
+-            select new { night.NgayLuuTru, night.GiaSauDieuChinh })
+-            .ToListAsync(ct);
+-        var nightsByPeriod = nights.ToLookup(x => DayPeriodStart(x.NgayLuuTru, groupBy));
++        // [CSK-B3] Nhóm các đêm theo kỳ (khóa = ngày đầu kỳ)
++        var nightsByPeriod = nights.ToLookup(x => DayPeriodStart(x.Night, groupBy));
+ 
+-        // B3. Duyệt từng kỳ từ kỳ chứa "from" đến kỳ chứa "to"
++        // [CSK-B4] Duyệt từng kỳ từ kỳ chứa "from" đến kỳ chứa "to", tính công suất
+         var today = HotelTime.Today;
+         var list = new List<OccupancyPeriodRow>();
+         for (var p = DayPeriodStart(from, groupBy); p <= to; p = DayPeriodNext(p, groupBy))
+@@ -42,7 +36,7 @@ public sealed partial class OperationalReportService
+             var available = rooms * days;
+             var sold = nightsByPeriod[p].ToList();
+             var occupancy = available == 0 ? 0 : decimal.Round(sold.Count * 100m / available, 2);
+-            var revenue = sold.Sum(x => x.GiaSauDieuChinh);
++            var revenue = sold.Sum(x => x.Price);
+ 
+             // Kỳ chưa trọn: bị khoảng chọn cắt ngang, hoặc kỳ chưa kết thúc
+             var partial = first != p || last != periodEnd || periodEnd >= today;
+@@ -52,10 +46,11 @@ public sealed partial class OperationalReportService
+                 available, sold.Count, occupancy, revenue, partial, current));
+         }
+ 
++        // [CSK-B5] Trả kết quả
+         return new OccupancyPeriodReport(from, to, groupBy, rooms, list);
+     }
+ 
+-    /// <summary>Ngày đầu kỳ chứa ngày d.</summary>
++    /// <summary>[CSK] Ngày đầu kỳ chứa ngày d.</summary>
+     private static DateOnly DayPeriodStart(DateOnly d, string groupBy) => groupBy switch
+     {
+         "day" => d,
+@@ -64,7 +59,7 @@ public sealed partial class OperationalReportService
+         _ => new DateOnly(d.Year, 1, 1)
+     };
+ 
+-    /// <summary>Ngày đầu kỳ kế tiếp.</summary>
++    /// <summary>[CSK] Ngày đầu kỳ kế tiếp.</summary>
+     private static DateOnly DayPeriodNext(DateOnly d, string groupBy) => groupBy switch
+     {
+         "day" => d.AddDays(1),
+@@ -73,7 +68,7 @@ public sealed partial class OperationalReportService
+         _ => d.AddYears(1)
+     };
+ 
+-    /// <summary>Nhãn kỳ: "05/12/2026", "12/2026", "Q4/2026", "2026".</summary>
++    /// <summary>[CSK] Nhãn kỳ: "05/12/2026", "12/2026", "Q4/2026", "2026".</summary>
+     private static string DayPeriodLabel(DateOnly d, string groupBy) => groupBy switch
+     {
+         "day" => d.ToString("dd/MM/yyyy"),
+diff --git a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Operations.cs b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Operations.cs
+index df359b1..effbdbe 100644
+--- a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Operations.cs
++++ b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Operations.cs
+@@ -1,4 +1,3 @@
+-using Microsoft.EntityFrameworkCore;
+ using Quanlychuoikhachsan.Application.Common;
+ 
+ namespace Quanlychuoikhachsan.Application.Reports;
+@@ -6,26 +5,23 @@ namespace Quanlychuoikhachsan.Application.Reports;
+ public sealed partial class OperationalReportService
+ {
+     /// <summary>
+-    /// Tình hình vận hành trong một ngày: số phòng theo trạng thái, khách dự kiến đến / đi, yêu cầu hủy đang chờ duyệt.
++    /// [VH] Tình hình vận hành trong một ngày: số phòng theo trạng thái, khách dự kiến đến / đi, yêu cầu hủy đang chờ duyệt.
+     /// </summary>
+     public async Task<OperationsReport> OperationsAsync(DateOnly date, CancellationToken ct)
+     {
+-        var from = HotelTime.StartOfDayUtc(date);
+-        var to = from.AddDays(1);
++        // [VH-B1] Ngày -> khoảng UTC [00:00, 00:00 hôm sau)
++        var start = HotelTime.StartOfDayUtc(date);
++        var end = start.AddDays(1);
+ 
+-        // B1. Số phòng theo trạng thái
+-        var rooms = await db.Phongs
+-            .GroupBy(x => x.TrangThai)
+-            .Select(g => new { Status = g.Key, Count = g.Count() })
+-            .ToListAsync(ct);
++        // [VH-B2] Đọc dữ liệu (DAL)
++        var rooms = await data.LoadRoomStatusCountsAsync(ct);                       // số phòng theo trạng thái
++        var arrivals = await data.CountArrivalsAsync(start, end, ct);               // khách dự kiến đến
++        var departures = await data.CountDeparturesAsync(start, end, ct);           // khách dự kiến đi
++        var pendingCancellations = await data.CountPendingCancellationsAsync(ct);   // yêu cầu hủy chờ duyệt
+ 
+-        // B2. Khách dự kiến đến (đặt phòng chưa nhận) và dự kiến đi (đang ở) trong ngày
+-        var arrivals = await db.DatPhongs.CountAsync(x => x.DuKienNhan >= from && x.DuKienNhan < to && x.TrangThai == ReportStatus.BookingBooked, ct);
+-        var departures = await db.DatPhongs.CountAsync(x => x.DuKienTra >= from && x.DuKienTra < to && x.TrangThai == ReportStatus.StayInHouse, ct);
+-
+-        // B3. Yêu cầu hủy đang chờ duyệt (không phụ thuộc ngày)
+-        var pendingCancellations = await db.YeuCauHuyDatPhongs.CountAsync(x => x.TrangThai == ReportStatus.CancellationPending, ct);
++        // [VH-B3] (DAL đã nhóm phòng theo trạng thái)  [VH-B4] (không cần tính thêm)
+ 
++        // [VH-B5] Trả kết quả
+         return new OperationsReport(
+             rooms.Select(x => new RoomStatusCount(x.Status, x.Count)).ToList(),
+             arrivals, departures, pendingCancellations);
+diff --git a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Purchases.cs b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Purchases.cs
+index 0acc305..c79b3b4 100644
+--- a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Purchases.cs
++++ b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Purchases.cs
+@@ -1,42 +1,23 @@
+-using Microsoft.EntityFrameworkCore;
+-
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ public sealed partial class OperationalReportService
+ {
+     /// <summary>
+-    /// Chi phí nhập hàng trong kỳ theo nhà cung cấp: chỉ phiếu nhập đã xác nhận (theo ngày xác nhận); bỏ phiếu nháp / đã hủy.
++    /// [NH] Chi phí nhập hàng trong kỳ theo nhà cung cấp: chỉ phiếu nhập đã xác nhận (theo ngày xác nhận); bỏ phiếu nháp / đã hủy.
+     /// Đây là tiền khách sạn CHI RA – tách riêng, không gộp vào doanh thu và không liên quan ca thu ngân.
+     /// Thành tiền phiếu (Total) = tiền hàng (Goods) − chiết khấu (Discount) + thuế (Tax).
+     /// </summary>
+     /// <param name="warehouseId">null = mọi kho.</param>
+     public async Task<PurchaseReport> PurchasesAsync(DateOnly from, DateOnly to, long? warehouseId, CancellationToken ct)
+     {
++        // [NH-B1] Khoảng ngày -> UTC
+         var (start, end) = UtcRange(from, to);
+ 
+-        // B1. Cộng phiếu nhập theo nhà cung cấp
+-        var rows = await db.PhieuNhaps.AsNoTracking()
+-            .Where(x => x.TrangThai == ReportStatus.PurchaseConfirmed && x.XacNhanLuc >= start && x.XacNhanLuc < end)
+-            .Where(x => !warehouseId.HasValue || x.KhoId == warehouseId)
+-            .GroupBy(x => x.NhaCungCapId)
+-            .Select(g => new
+-            {
+-                SupplierId = g.Key,
+-                Orders = g.Count(),
+-                Goods = g.Sum(x => x.TongTienHang),
+-                Discount = g.Sum(x => x.ChietKhau),
+-                Tax = g.Sum(x => x.TienThue),
+-                Total = g.Sum(x => x.TongThanhToan)
+-            })
+-            .ToListAsync(ct);
+-
+-        // B2. Tên nhà cung cấp
+-        var ids = rows.Select(x => x.SupplierId).ToList();
+-        var names = await db.NhaCungCaps.AsNoTracking()
+-            .Where(x => ids.Contains(x.Id))
+-            .ToDictionaryAsync(x => x.Id, x => x.TenNhaCungCap, ct);
++        // [NH-B2] Đọc dữ liệu (DAL): phiếu nhập cộng theo nhà cung cấp + tên nhà cung cấp
++        var rows = await data.LoadPurchasesBySupplierAsync(start, end, warehouseId, ct);
++        var names = await data.LoadSupplierNamesAsync(rows.Select(x => x.SupplierId).ToList(), ct);
+ 
+-        // B3. Danh sách nhà cung cấp, chi nhiều nhất trước
++        // [NH-B3] Sắp xếp: nhà cung cấp chi nhiều nhất trước
+         var suppliers = rows
+             .OrderByDescending(x => x.Total)
+             .Select(x => new SupplierPurchaseRow(
+@@ -44,7 +25,7 @@ public sealed partial class OperationalReportService
+                 x.Orders, x.Goods, x.Discount, x.Tax, x.Total))
+             .ToList();
+ 
+-        // B4. Tổng cả kỳ
++        // [NH-B4] + [NH-B5] Cộng tổng cả kỳ, trả kết quả
+         return new PurchaseReport(from, to, warehouseId,
+             Orders: rows.Sum(x => x.Orders),
+             Goods: rows.Sum(x => x.Goods),
+diff --git a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.RevenueBreakdown.cs b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.RevenueBreakdown.cs
+index 848ccbb..b259ee7 100644
+--- a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.RevenueBreakdown.cs
++++ b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.RevenueBreakdown.cs
+@@ -1,72 +1,39 @@
+-using Microsoft.EntityFrameworkCore;
+ using Quanlychuoikhachsan.Application.Common;
+-using Quanlychuoikhachsan.Domain.Entities;
+ 
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ public sealed partial class OperationalReportService
+ {
+     /// <summary>
+-    /// Cơ cấu doanh thu trong kỳ:
++    /// [CC] Cơ cấu doanh thu trong kỳ:
+     ///  - Daily: tiền hóa đơn phòng và hóa đơn dịch vụ từng ngày (theo ngày lập, giờ Việt Nam).
+     ///  - PaymentMethods: tiền thực thu theo phương thức thanh toán.
+     ///  - RoomTypes: tiền phòng (dòng TIEN_PHONG) theo loại phòng.
+     /// </summary>
+     public async Task<RevenueBreakdownReport> RevenueBreakdownAsync(DateOnly from, DateOnly to, CancellationToken ct)
+     {
++        // [CC-B1] Khoảng ngày -> UTC
+         var (start, end) = UtcRange(from, to);
+ 
+-        // B1. Hóa đơn phòng và hóa đơn dịch vụ đã lập trong kỳ
+-        var roomInvoices = await db.HoaDonPhongs
+-            .Where(x => x.NgayLap >= start && x.NgayLap < end)
+-            .Where(x => x.TrangThai != ReportStatus.InvoiceCancelled && x.TrangThai != ReportStatus.InvoiceDraft)
+-            .Select(x => new { x.NgayLap, x.TongTien })
+-            .ToListAsync(ct);
+-        var serviceInvoices = await db.Set<HoaDonDichVu>()
+-            .Where(x => x.NgayLap >= start && x.NgayLap < end)
+-            .Where(x => x.TrangThai != ReportStatus.InvoiceCancelled && x.TrangThai != ReportStatus.InvoiceDraft)
+-            .Select(x => new { x.NgayLap, x.TongTien })
+-            .ToListAsync(ct);
++        // [CC-B2] Đọc dữ liệu (DAL): hóa đơn phòng / dịch vụ, thanh toán thành công, tiền phòng theo loại phòng
++        var roomInvoices = await data.LoadRoomInvoiceTotalsAsync(start, end, ct);
++        var serviceInvoices = await data.LoadServiceInvoiceTotalsAsync(start, end, ct);
++        var payments = (await data.LoadRoomPaymentsByMethodAsync(start, end, ct))
++            .Concat(await data.LoadServicePaymentsByMethodAsync(start, end, ct));
++        var byType = await data.LoadRoomRevenueByTypeAsync(start, end, ct);
+ 
+-        // B2. Thanh toán thành công (phòng + dịch vụ)
+-        var roomPayments = await db.ThanhToanHoaDonPhongs
+-            .Where(x => x.ThoiGianThanhToan >= start && x.ThoiGianThanhToan < end && x.TrangThai == ReportStatus.PaymentSuccess)
+-            .Select(x => new { x.PhuongThucId, x.SoTien })
+-            .ToListAsync(ct);
+-        var servicePayments = await db.Set<ThanhToanDichVu>()
+-            .Where(x => x.ThoiGianThanhToan >= start && x.ThoiGianThanhToan < end && x.TrangThai == ReportStatus.PaymentSuccess)
+-            .Select(x => new { x.PhuongThucId, x.SoTien })
+-            .ToListAsync(ct);
++        // [CC-B3] Nhóm: hóa đơn theo ngày lập (giờ VN); thanh toán theo phương thức
++        var roomByDay = roomInvoices.ToLookup(x => HotelTime.StayDate(x.Time), x => x.Amount);
++        var serviceByDay = serviceInvoices.ToLookup(x => HotelTime.StayDate(x.Time), x => x.Amount);
++        var byMethod = payments.GroupBy(x => x.PaymentMethodId);
+ 
+-        // B3. Tiền phòng theo loại phòng: dòng TIEN_PHONG -> chi tiết đặt phòng -> phòng -> loại phòng
+-        var byType = await (
+-            from line in db.ChiTietHoaDonPhongs
+-            join invoice in db.HoaDonPhongs on line.HoaDonPhongId equals invoice.Id
+-            join detail in db.ChiTietDatPhongs on line.ChiTietDatPhongId equals (long?)detail.Id
+-            join physical in db.Phongs on detail.PhongId equals physical.Id
+-            where line.LoaiDong == ReportStatus.LineRoomCharge
+-                && invoice.TrangThai != ReportStatus.InvoiceCancelled && invoice.TrangThai != ReportStatus.InvoiceDraft
+-                && invoice.NgayLap >= start && invoice.NgayLap < end
+-            group line by physical.LoaiPhongId into g
+-            select new { RoomTypeId = g.Key, Revenue = g.Sum(x => x.ThanhTien) })
+-            .ToListAsync(ct);
+-
+-        // B4. Doanh thu từng ngày trong khoảng (ngày không có hóa đơn = 0)
++        // [CC-B4] Tính: doanh thu từng ngày trong khoảng (ngày không có hóa đơn = 0); thực thu từng phương thức
+         var daily = new List<DailyRevenueRow>();
+         for (var d = from; d <= to; d = d.AddDays(1))
+-        {
+-            var day = d;
+-            var rooms = roomInvoices.Where(x => HotelTime.StayDate(x.NgayLap) == day).Sum(x => x.TongTien);
+-            var services = serviceInvoices.Where(x => HotelTime.StayDate(x.NgayLap) == day).Sum(x => x.TongTien);
+-            daily.Add(new DailyRevenueRow(day, rooms, services));
+-        }
+-
+-        // B5. Gộp thực thu theo phương thức thanh toán
+-        var paymentMethods = roomPayments.Concat(servicePayments)
+-            .GroupBy(x => x.PhuongThucId)
+-            .Select(g => new PaymentMethodRow(g.Key, g.Sum(x => x.SoTien)))
+-            .ToList();
++            daily.Add(new DailyRevenueRow(d, roomByDay[d].Sum(), serviceByDay[d].Sum()));
++        var paymentMethods = byMethod.Select(g => new PaymentMethodRow(g.Key, g.Sum(x => x.Amount))).ToList();
+ 
++        // [CC-B5] Trả kết quả
+         var roomTypes = byType.Select(x => new RoomTypeRevenueRow(x.RoomTypeId, x.Revenue)).ToList();
+         return new RevenueBreakdownReport(daily, paymentMethods, roomTypes);
+     }
+diff --git a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Services.cs b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Services.cs
+index 264d6b6..3a52ef3 100644
+--- a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Services.cs
++++ b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.Services.cs
+@@ -1,31 +1,22 @@
+-using Microsoft.EntityFrameworkCore;
+-using Quanlychuoikhachsan.Domain.Entities;
+-
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ public sealed partial class OperationalReportService
+ {
+     /// <summary>
+-    /// Doanh thu từng dịch vụ: các lượt sử dụng đã phục vụ xong trong kỳ, sắp xếp theo thành tiền giảm dần.
++    /// [DV] Doanh thu từng dịch vụ: các lượt sử dụng đã phục vụ xong trong kỳ, sắp xếp theo thành tiền giảm dần.
+     /// Bỏ lượt dùng thuộc hóa đơn dịch vụ đã hủy – khớp với báo cáo doanh thu (cũng loại hóa đơn DA_HUY).
+     /// </summary>
+     public async Task<IReadOnlyList<ServiceUsageRow>> ServicesAsync(DateOnly from, DateOnly to, CancellationToken ct)
+     {
++        // [DV-B1] Khoảng ngày -> UTC
+         var (start, end) = UtcRange(from, to);
+ 
+-        var rows = await (
+-            from usage in db.Set<SuDungDichVu>()
+-            join service in db.Set<DichVu>() on usage.DichVuId equals service.Id
+-            where usage.TrangThai == ReportStatus.ServiceDone
+-                && usage.ThoiGianPhucVu >= start && usage.ThoiGianPhucVu < end
+-                // Lượt dùng KHÔNG nằm trong hóa đơn dịch vụ đã hủy
+-                && !db.Set<ChiTietHoaDonDichVu>().Any(l => l.SuDungDichVuId == usage.Id
+-                    && db.Set<HoaDonDichVu>().Any(i => i.Id == l.HoaDonDichVuId && i.TrangThai == ReportStatus.InvoiceCancelled))
+-            group usage by new { service.Id, service.TenDichVu } into g
+-            orderby g.Sum(x => x.ThanhTien) descending
+-            select new { g.Key.Id, Name = g.Key.TenDichVu, Requests = g.Count(), Quantity = g.Sum(x => x.SoLuong), Amount = g.Sum(x => x.ThanhTien) })
+-            .ToListAsync(ct);
++        // [DV-B2] Đọc dữ liệu (DAL): lượt dùng dịch vụ đã cộng theo dịch vụ, tiền giảm dần
++        var rows = await data.LoadServiceUsageAsync(start, end, ct);
++
++        // [DV-B3] (DAL đã nhóm theo dịch vụ)  [DV-B4] (không cần tính thêm)
+ 
+-        return rows.Select(x => new ServiceUsageRow(x.Id, x.Name, x.Requests, x.Quantity, x.Amount)).ToList();
++        // [DV-B5] Trả kết quả
++        return rows.Select(x => new ServiceUsageRow(x.ServiceId, x.Name, x.Requests, x.Quantity, x.Amount)).ToList();
+     }
+ }
+diff --git a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.cs b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.cs
+index 7960230..64653cd 100644
+--- a/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.cs
++++ b/Quanlychuoikhachsan/Application/Reports/Operational/OperationalReportService.cs
+@@ -1,23 +1,29 @@
+ using Quanlychuoikhachsan.Application.Common;
+ using Quanlychuoikhachsan.Infrastructure.Persistence;
++using Quanlychuoikhachsan.Infrastructure.Persistence.Reports;
+ 
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+ /// <summary>
+-/// Lớp nghiệp vụ (BLL) của các báo cáo vận hành. Class chia thành nhiều file (partial), mỗi file một báo cáo:
+-///  - OperationalReportService.Bookings.cs         : đặt phòng, hủy, cọc, hoàn tiền
+-///  - OperationalReportService.Services.cs         : doanh thu từng dịch vụ
+-///  - OperationalReportService.Customers.cs        : khách hàng
+-///  - OperationalReportService.Inventory.cs        : nhập – xuất – tồn + chi tiết mặt hàng
+-///  - OperationalReportService.Occupancy.cs        : công suất phòng theo kỳ
+-///  - OperationalReportService.Purchases.cs        : chi phí nhập hàng
+-///  - OperationalReportService.RevenueBreakdown.cs : cơ cấu doanh thu
+-///  - OperationalReportService.Operations.cs       : vận hành trong ngày
++/// LỚP NGHIỆP VỤ (BLL) của các báo cáo vận hành. Class chia nhiều file (partial), mỗi file một báo cáo:
++///  - OperationalReportService.Bookings.cs         : [DP]  đặt phòng, hủy, cọc, hoàn tiền
++///  - OperationalReportService.Services.cs         : [DV]  doanh thu từng dịch vụ
++///  - OperationalReportService.Customers.cs        : [KH]  khách hàng
++///  - OperationalReportService.Inventory.cs        : [KHO] nhập – xuất – tồn, [KHOCT] chi tiết mặt hàng
++///  - OperationalReportService.Occupancy.cs        : [CSK] công suất phòng theo kỳ
++///  - OperationalReportService.Purchases.cs        : [NH]  chi phí nhập hàng
++///  - OperationalReportService.RevenueBreakdown.cs : [CC]  cơ cấu doanh thu
++///  - OperationalReportService.Operations.cs       : [VH]  vận hành trong ngày
++/// Mọi hàm viết theo KHUÔN 5 BƯỚC: B1 khoảng ngày → B2 đọc dữ liệu (DAL) → B3 lọc / nhóm → B4 tính → B5 trả kết quả.
++/// Đọc database: chỉ qua <see cref="OperationalReportRepository"/> (lớp DAL), biến <c>data</c>.
+ /// </summary>
+ public sealed partial class OperationalReportService(HotelDbContext db) : IOperationalReportService
+ {
++    /// <summary>Lớp dữ liệu (DAL) của báo cáo vận hành.</summary>
++    private readonly OperationalReportRepository data = new(db);
++
+     /// <summary>
+-    /// Kiểm tra khoảng ngày và đổi sang khoảng thời gian UTC [Start, End):
++    /// [CHUNG-B1] Kiểm tra khoảng ngày và đổi sang khoảng thời gian UTC [Start, End):
+     /// Start = 00:00 ngày from (giờ VN), End = 00:00 ngày sau ngày to (giờ VN).
+     /// </summary>
+     private static (DateTime Start, DateTime End) UtcRange(DateOnly from, DateOnly to)
+diff --git a/Quanlychuoikhachsan/Application/Reports/Overview/ReportService.cs b/Quanlychuoikhachsan/Application/Reports/Overview/ReportService.cs
+index 65fe084..55e6b5d 100644
+--- a/Quanlychuoikhachsan/Application/Reports/Overview/ReportService.cs
++++ b/Quanlychuoikhachsan/Application/Reports/Overview/ReportService.cs
+@@ -1,65 +1,67 @@
+-using Microsoft.EntityFrameworkCore;
+ using Quanlychuoikhachsan.Application.Common;
+-using Quanlychuoikhachsan.Domain.Entities;
+ using Quanlychuoikhachsan.Infrastructure.Persistence;
++using Quanlychuoikhachsan.Infrastructure.Persistence.Reports;
+ 
+ namespace Quanlychuoikhachsan.Application.Reports;
+ 
+-/// <summary>Lớp nghiệp vụ (BLL): tổng hợp doanh thu, công suất phòng và các chỉ số trang Tổng quan.</summary>
++/// <summary>
++/// LỚP NGHIỆP VỤ (BLL) báo cáo tổng quan: [TQ] trang Tổng quan, [DTN] doanh thu theo khoảng ngày, [CS] công suất phòng.
++/// Khuôn 5 bước: B1 khoảng ngày → B2 đọc dữ liệu (DAL) → B3 lọc / nhóm → B4 tính → B5 trả kết quả.
++/// Đọc database: chỉ qua <see cref="OverviewReportRepository"/> (lớp DAL), biến <c>data</c>.
++/// </summary>
+ public sealed class ReportService(HotelDbContext db) : IReportService
+ {
+-    /// <inheritdoc />
++    /// <summary>Lớp dữ liệu (DAL) của báo cáo tổng quan.</summary>
++    private readonly OverviewReportRepository data = new(db);
++
++    /// <summary>[TQ] Số liệu trang Tổng quan: doanh thu + công suất + công nợ + số đặt phòng.</summary>
+     public async Task<DashboardResponse> DashboardAsync(ReportRange range, CancellationToken ct)
+     {
+-        // B1. Doanh thu và công suất dùng lại 2 hàm bên dưới
++        // [TQ-B1] Khoảng ngày -> khoảng thời gian UTC [start, end)
++        var (start, end) = Utc(range);
++
++        // [TQ-B2] Đọc dữ liệu: doanh thu + công suất (dùng lại 2 hàm bên dưới), số đặt phòng, nợ từng hóa đơn
+         var revenue = await RevenueAsync(range, ct);
+         var occupancy = await OccupancyAsync(range, ct);
++        var bookings = await data.CountBookingsAsync(start, end, ct);
++        var dues = await data.LoadInvoiceDuesAsync(ct);
+ 
+-        // B2. Số đặt phòng được tạo trong kỳ (theo ngày đặt)
+-        var from = HotelTime.StartOfDayUtc(range.From);
+-        var to = HotelTime.StartOfDayUtc(range.To.AddDays(1));
+-        var bookings = await db.DatPhongs.CountAsync(x => x.NgayDat >= from && x.NgayDat < to, ct);
++        // [TQ-B3] (không cần nhóm)
+ 
+-        // B3. Công nợ = Σ (tổng hóa đơn − cọc đã trừ − tiền đã thanh toán) của hóa đơn phòng chưa thanh toán xong
+-        var outstanding = await OutstandingAsync(ct);
++        // [TQ-B4] Công nợ = Σ số còn nợ; hóa đơn trả dư (số âm) không làm giảm nợ của hóa đơn khác
++        var outstanding = dues.Sum(x => Math.Max(0, x));
+ 
+-        // B4. Trả kết quả
++        // [TQ-B5] Trả kết quả
+         return new DashboardResponse(range.From, range.To,
+             revenue.RoomRevenue, revenue.ServiceRevenue, revenue.Compensation, outstanding,
+             bookings, occupancy.OccupiedRoomNights, occupancy.AvailableRoomNights,
+             occupancy.Occupancy, occupancy.Adr, occupancy.RevPar);
+     }
+ 
+-    /// <inheritdoc />
++    /// <summary>[DTN] Doanh thu theo hóa đơn đã lập trong khoảng ngày: tiền phòng, dịch vụ, bồi thường, VAT.</summary>
+     public async Task<RevenueReportResponse> RevenueAsync(ReportRange range, CancellationToken ct)
+     {
+-        var from = HotelTime.StartOfDayUtc(range.From);
+-        var to = HotelTime.StartOfDayUtc(range.To.AddDays(1));
+-
+-        // B1. Hóa đơn phòng đã lập trong kỳ (bỏ nháp, đã hủy)
+-        var invoices = await db.HoaDonPhongs
+-            .Where(x => x.NgayLap >= from && x.NgayLap < to)
+-            .Where(x => x.TrangThai != ReportStatus.InvoiceCancelled && x.TrangThai != ReportStatus.InvoiceDraft)
+-            .ToListAsync(ct);
+-
+-        // B2. Tổng hóa đơn dịch vụ đã lập trong kỳ
+-        var service = await db.Set<HoaDonDichVu>()
+-            .Where(x => x.NgayLap >= from && x.NgayLap < to)
+-            .Where(x => x.TrangThai != ReportStatus.InvoiceCancelled && x.TrangThai != ReportStatus.InvoiceDraft)
+-            .SumAsync(x => (decimal?)x.TongTien, ct) ?? 0;
+-
+-        // B3. Tách các khoản của hóa đơn phòng
++        // [DTN-B1] Khoảng ngày -> khoảng thời gian UTC
++        var (start, end) = Utc(range);
++
++        // [DTN-B2] Đọc dữ liệu: hóa đơn phòng, tổng hóa đơn dịch vụ
++        var invoices = await data.LoadRoomInvoicesAsync(start, end, ct);
++        var service = await data.SumServiceInvoicesAsync(start, end, ct);
++
++        // [DTN-B3] (không cần nhóm)
++
++        // [DTN-B4] Tách các khoản của hóa đơn phòng, cộng tổng
+         var room = invoices.Sum(x => x.TienPhong + x.TienPhuThu);
+         var compensation = invoices.Sum(x => x.TienBoiThuong);
+         var vat = invoices.Sum(x => x.TienThue);
+-
+-        // B4. Tổng doanh thu
+         var total = room + service + compensation + vat;
++
++        // [DTN-B5] Trả kết quả
+         return new RevenueReportResponse(range.From, range.To, room, service, compensation, vat, total);
+     }
+ 
+     /// <summary>
+-    /// Công suất phòng:
++    /// [CS] Công suất phòng:
+     ///  - Phòng-đêm sẵn có (Available) = số phòng đang hoạt động × số ngày trong kỳ.
+     ///  - Phòng-đêm có khách (Occupied) = số đêm lưu trú của khách đang ở / đã trả trong kỳ.
+     ///  - Công suất (%) = Occupied × 100 ÷ Available.
+@@ -68,44 +70,28 @@ public sealed class ReportService(HotelDbContext db) : IReportService
+     /// </summary>
+     public async Task<OccupancyReportResponse> OccupancyAsync(ReportRange range, CancellationToken ct)
+     {
+-        // B1. Phòng-đêm sẵn có
++        // [CS-B1] Số ngày của khoảng
+         var days = Math.Max(1, range.To.DayNumber - range.From.DayNumber + 1);
+-        var rooms = await db.Phongs.CountAsync(x => x.TrangThai != ReportStatus.RoomOutOfService, ct);
+-        var available = rooms * days;
+ 
+-        // B2. Giá từng đêm đã bán (khách đang ở hoặc đã trả phòng)
+-        var sold = await (
+-            from night in db.GiaDemDatPhongs
+-            join detail in db.ChiTietDatPhongs on night.ChiTietDatPhongId equals detail.Id
+-            where night.NgayLuuTru >= range.From && night.NgayLuuTru <= range.To
+-                && (detail.TrangThai == ReportStatus.StayInHouse || detail.TrangThai == ReportStatus.StayCheckedOut)
+-            select night.GiaSauDieuChinh)
+-            .ToListAsync(ct);
++        // [CS-B2] Đọc dữ liệu: số phòng hoạt động, giá các đêm đã bán
++        var rooms = await data.CountActiveRoomsAsync(ct);
++        var sold = await data.LoadSoldNightPricesAsync(range.From, range.To, ct);
++
++        // [CS-B3] (không cần nhóm)
++
++        // [CS-B4] Tính các chỉ số (làm tròn 2 chữ số, tránh chia cho 0)
++        var available = rooms * days;
+         var occupied = sold.Count;
+         var roomRevenue = sold.Sum();
+-
+-        // B3. Các chỉ số (làm tròn 2 chữ số, tránh chia cho 0)
+         var occupancy = available == 0 ? 0 : decimal.Round(occupied * 100m / available, 2);
+         var adr = occupied == 0 ? 0 : decimal.Round(roomRevenue / occupied, 2);
+         var revPar = available == 0 ? 0 : decimal.Round(roomRevenue / available, 2);
+ 
++        // [CS-B5] Trả kết quả
+         return new OccupancyReportResponse(range.From, range.To, available, occupied, occupancy, adr, revPar);
+     }
+ 
+-    /// <summary>Công nợ hiện tại: số tiền còn phải thu của các hóa đơn phòng đã phát hành nhưng chưa thanh toán xong.</summary>
+-    private async Task<decimal> OutstandingAsync(CancellationToken ct)
+-    {
+-        // Mỗi hóa đơn: còn nợ = tổng tiền − cọc đã áp dụng − thanh toán thành công
+-        var dues = await db.HoaDonPhongs
+-            .Where(x => x.TrangThai != ReportStatus.InvoicePaid
+-                && x.TrangThai != ReportStatus.InvoiceCancelled
+-                && x.TrangThai != ReportStatus.InvoiceDraft)
+-            .Select(x => x.TongTien
+-                - (db.ApDungCocHoaDons.Where(d => d.HoaDonPhongId == x.Id).Sum(d => (decimal?)d.SoTienApDung) ?? 0)
+-                - (db.ThanhToanHoaDonPhongs.Where(p => p.HoaDonPhongId == x.Id && p.TrangThai == ReportStatus.PaymentSuccess).Sum(p => (decimal?)p.SoTien) ?? 0))
+-            .ToListAsync(ct);
+-
+-        // Hóa đơn trả dư (số âm) không làm giảm công nợ của hóa đơn khác
+-        return dues.Sum(x => Math.Max(0, x));
+-    }
++    /// <summary>[CHUNG] Khoảng ngày (tính cả 2 đầu, giờ VN) -> khoảng UTC [00:00 ngày from, 00:00 ngày sau ngày to).</summary>
++    private static (DateTime Start, DateTime End) Utc(ReportRange range)
++        => (HotelTime.StartOfDayUtc(range.From), HotelTime.StartOfDayUtc(range.To.AddDays(1)));
+ }
+diff --git a/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/InvoiceStatsRepository.cs b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/InvoiceStatsRepository.cs
+new file mode 100644
+index 0000000..2ed389d
+--- /dev/null
++++ b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/InvoiceStatsRepository.cs
+@@ -0,0 +1,204 @@
++using Microsoft.EntityFrameworkCore;
++using Quanlychuoikhachsan.Application.Reports;
++using Quanlychuoikhachsan.Domain.Entities;
++
++namespace Quanlychuoikhachsan.Infrastructure.Persistence.Reports;
++
++/// <summary>
++/// LỚP DỮ LIỆU (DAL) của 4 thống kê hóa đơn (InvoiceStatsService – tab HĐ theo thời gian, HĐ theo nhân viên,
++/// Sản phẩm, Doanh thu – chi). Mỗi hàm = MỘT truy vấn database, trả về dòng dữ liệu thô (giờ UTC).
++/// Không chia kỳ, không cộng theo kỳ – việc đó là của lớp nghiệp vụ.
++/// Tham số start / end: khoảng thời gian UTC [start, end).
++/// </summary>
++public sealed class InvoiceStatsRepository(HotelDbContext db)
++{
++    // ---------------------------------------------------------------- HÓA ĐƠN (HD, NV, DT)
++
++    /// <summary>[HD-B2] [NV-B2] [DT-B2] Hóa đơn phòng đã lập (bỏ nháp, đã hủy) trong khoảng.</summary>
++    public async Task<List<InvoiceRow>> LoadRoomInvoicesAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.HoaDonPhongs.AsNoTracking()
++            .Where(x => x.TrangThai != ReportStatus.InvoiceDraft && x.TrangThai != ReportStatus.InvoiceCancelled)
++            .Where(x => x.NgayLap >= start && x.NgayLap < end)
++            .Select(x => new { x.NgayLap, x.TongTien, x.NhanVienLapId })
++            .ToListAsync(ct);
++        return rows.Select(x => new InvoiceRow(x.NgayLap, x.TongTien, x.NhanVienLapId)).ToList();
++    }
++
++    /// <summary>[HD-B2] [NV-B2] [DT-B2] Hóa đơn dịch vụ đã lập (bỏ nháp, đã hủy) trong khoảng.</summary>
++    public async Task<List<InvoiceRow>> LoadServiceInvoicesAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.Set<HoaDonDichVu>().AsNoTracking()
++            .Where(x => x.TrangThai != ReportStatus.InvoiceDraft && x.TrangThai != ReportStatus.InvoiceCancelled)
++            .Where(x => x.NgayLap >= start && x.NgayLap < end)
++            .Select(x => new { x.NgayLap, x.TongTien, x.NhanVienLapId })
++            .ToListAsync(ct);
++        return rows.Select(x => new InvoiceRow(x.NgayLap, x.TongTien, x.NhanVienLapId)).ToList();
++    }
++
++    /// <summary>[NV-B2] Mã + họ tên mọi nhân viên (tra người lập hóa đơn).</summary>
++    public async Task<Dictionary<long, StaffNameRow>> LoadStaffNamesAsync(CancellationToken ct)
++        => await db.NhanViens.AsNoTracking()
++            .Select(x => new { x.Id, x.MaNhanVien, x.HoTen })
++            .ToDictionaryAsync(x => x.Id, x => new StaffNameRow(x.MaNhanVien, x.HoTen), ct);
++
++    /// <summary>[HD-B2] Tiền phòng (dòng TIEN_PHONG) cộng theo (tên loại phòng, ngày lập hóa đơn).</summary>
++    public async Task<List<RoomTypeAmountRow>> LoadRoomChargeByTypeAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        // Dòng tiền phòng -> hóa đơn -> chi tiết đặt phòng -> phòng -> loại phòng
++        var rows = await (
++            from line in db.ChiTietHoaDonPhongs
++            join inv in db.HoaDonPhongs on line.HoaDonPhongId equals inv.Id
++            join detail in db.ChiTietDatPhongs on line.ChiTietDatPhongId equals (long?)detail.Id
++            join room in db.Phongs on detail.PhongId equals room.Id
++            join type in db.LoaiPhongs on room.LoaiPhongId equals type.Id
++            where line.LoaiDong == ReportStatus.LineRoomCharge
++                && inv.TrangThai != ReportStatus.InvoiceDraft && inv.TrangThai != ReportStatus.InvoiceCancelled
++                && inv.NgayLap >= start && inv.NgayLap < end
++            group line by new { type.TenLoaiPhong, inv.NgayLap } into g
++            select new { Name = g.Key.TenLoaiPhong, g.Key.NgayLap, Amount = g.Sum(x => x.ThanhTien) })
++            .AsNoTracking()
++            .ToListAsync(ct);
++        return rows.Select(x => new RoomTypeAmountRow(x.Name, x.NgayLap, x.Amount)).ToList();
++    }
++
++    // ---------------------------------------------------------------- SẢN PHẨM (SP)
++
++    /// <summary>[SP-B2] Dòng hóa đơn dịch vụ -> lần sử dụng -> danh mục dịch vụ.</summary>
++    public async Task<List<ServiceLineRow>> LoadServiceLinesAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await (
++            from line in db.Set<ChiTietHoaDonDichVu>()
++            join inv in db.Set<HoaDonDichVu>() on line.HoaDonDichVuId equals inv.Id
++            join use in db.Set<SuDungDichVu>() on line.SuDungDichVuId equals use.Id
++            join svc in db.Set<DichVu>() on use.DichVuId equals svc.Id
++            where inv.TrangThai != ReportStatus.InvoiceDraft && inv.TrangThai != ReportStatus.InvoiceCancelled
++                && inv.NgayLap >= start && inv.NgayLap < end
++            select new { inv.NgayLap, svc.Id, svc.TenDichVu, svc.DonViTinh, use.SoLuong, line.ThanhTien })
++            .AsNoTracking()
++            .ToListAsync(ct);
++        return rows.Select(x => new ServiceLineRow(x.NgayLap, x.Id, x.TenDichVu, x.DonViTinh, x.SoLuong, x.ThanhTien)).ToList();
++    }
++
++    /// <summary>[SP-B2] Dòng TIEN_PHONG -> chi tiết đặt phòng -> phòng -> loại phòng (1 dòng = 1 đêm).</summary>
++    public async Task<List<RoomLineRow>> LoadRoomLinesAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await (
++            from line in db.ChiTietHoaDonPhongs
++            join inv in db.HoaDonPhongs on line.HoaDonPhongId equals inv.Id
++            join detail in db.ChiTietDatPhongs on line.ChiTietDatPhongId equals (long?)detail.Id
++            join room in db.Phongs on detail.PhongId equals room.Id
++            join type in db.LoaiPhongs on room.LoaiPhongId equals type.Id
++            where line.LoaiDong == ReportStatus.LineRoomCharge
++                && inv.TrangThai != ReportStatus.InvoiceDraft && inv.TrangThai != ReportStatus.InvoiceCancelled
++                && inv.NgayLap >= start && inv.NgayLap < end
++            select new { inv.NgayLap, type.Id, type.TenLoaiPhong, line.SoLuong, line.ThanhTien })
++            .AsNoTracking()
++            .ToListAsync(ct);
++        return rows.Select(x => new RoomLineRow(x.NgayLap, x.Id, x.TenLoaiPhong, x.SoLuong, x.ThanhTien)).ToList();
++    }
++
++    // ---------------------------------------------------------------- TIỀN VÀO / RA (DT, HD)
++
++    /// <summary>[DT-B2] [HD-B2] Phiếu nhập hàng đã xác nhận (tiền CHI cho nhà cung cấp), theo ngày xác nhận.</summary>
++    public async Task<List<MoneyRow>> LoadPurchasesAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.PhieuNhaps.AsNoTracking()
++            .Where(x => x.TrangThai == ReportStatus.PurchaseConfirmed)
++            .Where(x => x.XacNhanLuc >= start && x.XacNhanLuc < end)
++            .Select(x => new { x.XacNhanLuc, x.TongThanhToan })
++            .ToListAsync(ct);
++        return rows.Select(x => new MoneyRow(x.XacNhanLuc!.Value, x.TongThanhToan)).ToList();
++    }
++
++    /// <summary>[DT-B2] Phiếu hoàn tiền đã chi cho khách (thành công), theo thời điểm hoàn.</summary>
++    public async Task<List<MoneyRow>> LoadRefundsAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.Set<PhieuHoanTien>().AsNoTracking()
++            .Where(x => x.TrangThai == ReportStatus.PaymentSuccess)
++            .Where(x => x.ThoiGianHoan >= start && x.ThoiGianHoan < end)
++            .Select(x => new { x.ThoiGianHoan, x.SoTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new MoneyRow(x.ThoiGianHoan, x.SoTien)).ToList();
++    }
++
++    /// <summary>[DT-B2] Thanh toán hóa đơn PHÒNG thành công trong khoảng.</summary>
++    public async Task<List<MoneyRow>> LoadRoomPaymentsAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.ThanhToanHoaDonPhongs.AsNoTracking()
++            .Where(x => x.TrangThai == ReportStatus.PaymentSuccess)
++            .Where(x => x.ThoiGianThanhToan >= start && x.ThoiGianThanhToan < end)
++            .Select(x => new { x.ThoiGianThanhToan, x.SoTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new MoneyRow(x.ThoiGianThanhToan, x.SoTien)).ToList();
++    }
++
++    /// <summary>[DT-B2] Thanh toán hóa đơn DỊCH VỤ thành công trong khoảng.</summary>
++    public async Task<List<MoneyRow>> LoadServicePaymentsAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.Set<ThanhToanDichVu>().AsNoTracking()
++            .Where(x => x.TrangThai == ReportStatus.PaymentSuccess)
++            .Where(x => x.ThoiGianThanhToan >= start && x.ThoiGianThanhToan < end)
++            .Select(x => new { x.ThoiGianThanhToan, x.SoTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new MoneyRow(x.ThoiGianThanhToan, x.SoTien)).ToList();
++    }
++
++    /// <summary>[DT-B2] Cọc khách đã trả (phiếu cọc Đã thanh toán), theo thời điểm nhận cọc.</summary>
++    public async Task<List<MoneyRow>> LoadDepositsReceivedAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.PhieuCocs.AsNoTracking()
++            .Where(x => x.TrangThai == ReportStatus.DepositPaid)
++            .Where(x => x.ThoiGianCoc >= start && x.ThoiGianCoc < end)
++            .Select(x => new { x.ThoiGianCoc, x.SoTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new MoneyRow(x.ThoiGianCoc, x.SoTien)).ToList();
++    }
++
++    // ---------------------------------------------------------------- PHÍ HỦY / CỌC GIỮ (DT)
++
++    /// <summary>[DT-B2] Booking Đã hủy / Không đến có giờ nhận phòng dự kiến trong [from, to).</summary>
++    public async Task<List<ClosedBookingRow>> LoadClosedBookingsAsync(DateTime from, DateTime to, CancellationToken ct)
++    {
++        string[] closed = [ReportStatus.BookingCancelled, ReportStatus.BookingNoShow];
++        var rows = await db.DatPhongs.AsNoTracking()
++            .Where(x => closed.Contains(x.TrangThai) && x.DuKienNhan >= from && x.DuKienNhan < to)
++            .Select(x => new { x.Id, x.TrangThai, x.DuKienNhan })
++            .ToListAsync(ct);
++        return rows.Select(x => new ClosedBookingRow(x.Id, x.TrangThai, x.DuKienNhan)).ToList();
++    }
++
++    /// <summary>[DT-B2] Phiếu cọc đã thanh toán của các booking.</summary>
++    public async Task<List<DepositRow>> LoadPaidDepositsAsync(IReadOnlyCollection<long> bookingIds, CancellationToken ct)
++    {
++        var ids = bookingIds.ToList();
++        var rows = await db.PhieuCocs.AsNoTracking()
++            .Where(x => ids.Contains(x.DatPhongId) && x.TrangThai == ReportStatus.DepositPaid)
++            .Select(x => new { x.Id, x.DatPhongId, x.SoTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new DepositRow(x.Id, x.DatPhongId, x.SoTien)).ToList();
++    }
++
++    /// <summary>[DT-B2] Tổng tiền đã / sẽ hoàn của từng phiếu cọc (bỏ phiếu hoàn đã hủy). Khóa = id phiếu cọc.</summary>
++    public async Task<Dictionary<long, decimal>> LoadRefundedByDepositAsync(IReadOnlyCollection<long> depositIds, CancellationToken ct)
++    {
++        var ids = depositIds.ToList();
++        return await db.Set<PhieuHoanTien>().AsNoTracking()
++            .Where(x => x.PhieuCocId != null && ids.Contains(x.PhieuCocId.Value) && x.TrangThai != ReportStatus.RefundCancelled)
++            .GroupBy(x => x.PhieuCocId!.Value)
++            .Select(x => new { DepositId = x.Key, Amount = x.Sum(v => v.SoTien) })
++            .ToDictionaryAsync(x => x.DepositId, x => x.Amount, ct);
++    }
++
++    /// <summary>[DT-B2] Thời điểm (UTC) booking chuyển sang Đã hủy / Không đến, theo lịch sử trạng thái. Khóa = id booking.</summary>
++    public async Task<Dictionary<long, DateTime>> LoadClosedAtAsync(IReadOnlyCollection<long> bookingIds, CancellationToken ct)
++    {
++        var ids = bookingIds.ToList();
++        string[] closed = [ReportStatus.BookingCancelled, ReportStatus.BookingNoShow];
++        return await db.Set<LichSuTrangThaiDatPhong>().AsNoTracking()
++            .Where(x => ids.Contains(x.DatPhongId) && closed.Contains(x.TrangThaiMoi))
++            .GroupBy(x => x.DatPhongId)
++            .Select(x => new { BookingId = x.Key, At = x.Max(v => v.CreatedAt) })
++            .ToDictionaryAsync(x => x.BookingId, x => x.At, ct);
++    }
++}
+diff --git a/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/OperationalReportRepository.cs b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/OperationalReportRepository.cs
+new file mode 100644
+index 0000000..1da30b4
+--- /dev/null
++++ b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/OperationalReportRepository.cs
+@@ -0,0 +1,386 @@
++using Microsoft.EntityFrameworkCore;
++using Quanlychuoikhachsan.Application.Reports;
++using Quanlychuoikhachsan.Domain.Entities;
++
++namespace Quanlychuoikhachsan.Infrastructure.Persistence.Reports;
++
++/// <summary>
++/// LỚP DỮ LIỆU (DAL) của các báo cáo vận hành (OperationalReportService): [DP] đặt phòng, [DV] dịch vụ, [KH] khách hàng,
++/// [KHO] nhập – xuất – tồn, [KHOCT] chi tiết mặt hàng, [CSK] công suất theo kỳ, [NH] nhập hàng, [CC] cơ cấu doanh thu,
++/// [VH] vận hành trong ngày. Mỗi hàm = MỘT truy vấn database. start / end: khoảng thời gian UTC [start, end).
++/// </summary>
++public sealed class OperationalReportRepository(HotelDbContext db)
++{
++    // ================================================================ [DP] ĐẶT PHÒNG
++
++    /// <summary>[DP-B2] Đặt phòng tạo trong khoảng, cộng theo trạng thái (số booking, tổng tiền dự kiến).</summary>
++    public async Task<List<StatusTotalRow>> LoadBookingsByStatusAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.DatPhongs
++            .Where(x => x.NgayDat >= start && x.NgayDat < end)
++            .GroupBy(x => x.TrangThai)
++            .Select(g => new { Status = g.Key, Count = g.Count(), Total = g.Sum(x => x.TongTienDuKien) })
++            .ToListAsync(ct);
++        return rows.Select(x => new StatusTotalRow(x.Status, x.Count, x.Total)).ToList();
++    }
++
++    /// <summary>[DP-B2] Yêu cầu hủy gửi trong khoảng, cộng theo trạng thái (số yêu cầu, tiền hoàn được duyệt).</summary>
++    public async Task<List<StatusTotalRow>> LoadCancellationsByStatusAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.YeuCauHuyDatPhongs
++            .Where(x => x.ThoiGianYeuCau >= start && x.ThoiGianYeuCau < end)
++            .GroupBy(x => x.TrangThai)
++            .Select(g => new { Status = g.Key, Count = g.Count(), ApprovedRefund = g.Sum(x => x.SoTienHoanDuyet) })
++            .ToListAsync(ct);
++        return rows.Select(x => new StatusTotalRow(x.Status, x.Count, x.ApprovedRefund)).ToList();
++    }
++
++    /// <summary>[DP-B2] Tổng tiền cọc đã thu trong khoảng.</summary>
++    public async Task<decimal> SumDepositsAsync(DateTime start, DateTime end, CancellationToken ct)
++        => await db.PhieuCocs
++            .Where(x => x.ThoiGianCoc >= start && x.ThoiGianCoc < end && x.TrangThai == ReportStatus.DepositPaid)
++            .SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
++
++    /// <summary>[DP-B2] Tổng tiền đã hoàn cho khách (thành công) trong khoảng.</summary>
++    public async Task<decimal> SumRefundsAsync(DateTime start, DateTime end, CancellationToken ct)
++        => await db.Set<PhieuHoanTien>()
++            .Where(x => x.ThoiGianHoan >= start && x.ThoiGianHoan < end && x.TrangThai == ReportStatus.PaymentSuccess)
++            .SumAsync(x => (decimal?)x.SoTien, ct) ?? 0;
++
++    // ================================================================ [DV] DỊCH VỤ
++
++    /// <summary>[DV-B2] Lượt dùng dịch vụ đã phục vụ xong trong khoảng, cộng theo dịch vụ (bỏ lượt thuộc hóa đơn dịch vụ đã hủy).</summary>
++    public async Task<List<ServiceUsageDataRow>> LoadServiceUsageAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await (
++            from usage in db.Set<SuDungDichVu>()
++            join service in db.Set<DichVu>() on usage.DichVuId equals service.Id
++            where usage.TrangThai == ReportStatus.ServiceDone
++                && usage.ThoiGianPhucVu >= start && usage.ThoiGianPhucVu < end
++                // Lượt dùng KHÔNG nằm trong hóa đơn dịch vụ đã hủy
++                && !db.Set<ChiTietHoaDonDichVu>().Any(l => l.SuDungDichVuId == usage.Id
++                    && db.Set<HoaDonDichVu>().Any(i => i.Id == l.HoaDonDichVuId && i.TrangThai == ReportStatus.InvoiceCancelled))
++            group usage by new { service.Id, service.TenDichVu } into g
++            orderby g.Sum(x => x.ThanhTien) descending
++            select new { g.Key.Id, Name = g.Key.TenDichVu, Requests = g.Count(), Quantity = g.Sum(x => x.SoLuong), Amount = g.Sum(x => x.ThanhTien) })
++            .ToListAsync(ct);
++        return rows.Select(x => new ServiceUsageDataRow(x.Id, x.Name, x.Requests, x.Quantity, x.Amount)).ToList();
++    }
++
++    // ================================================================ [KH] KHÁCH HÀNG
++
++    /// <summary>[KH-B2] Khách có lượt ở trong khoảng (dự kiến nhận phòng trong khoảng, đang ở hoặc đã trả).</summary>
++    public Task<List<long>> LoadStayingCustomerIdsAsync(DateTime start, DateTime end, CancellationToken ct)
++        => db.DatPhongs
++            .Where(x => x.DuKienNhan >= start && x.DuKienNhan < end)
++            .Where(x => x.TrangThai == ReportStatus.StayInHouse || x.TrangThai == ReportStatus.StayCheckedOut)
++            .Select(x => x.KhachHangId)
++            .Distinct()
++            .ToListAsync(ct);
++
++    /// <summary>[KH-B2] Trong các khách đã cho, số khách đã từng trả phòng TRƯỚC thời điểm start (khách quay lại).</summary>
++    public Task<int> CountReturningAsync(IReadOnlyCollection<long> customerIds, DateTime start, CancellationToken ct)
++    {
++        var ids = customerIds.ToList();
++        return db.DatPhongs
++            .Where(x => ids.Contains(x.KhachHangId) && x.DuKienNhan < start && x.TrangThai == ReportStatus.StayCheckedOut)
++            .Select(x => x.KhachHangId)
++            .Distinct()
++            .CountAsync(ct);
++    }
++
++    /// <summary>[KH-B2] Điểm tổng các đánh giá trong khoảng.</summary>
++    public Task<List<double>> LoadRatingsAsync(DateTime start, DateTime end, CancellationToken ct)
++        => db.Set<DanhGia>()
++            .Where(x => x.NgayDanhGia >= start && x.NgayDanhGia < end)
++            .Select(x => (double)x.DiemTong)
++            .ToListAsync(ct);
++
++    /// <summary>[KH-B2] Số khách có người lưu trú quốc tịch khác Việt Nam trong các lượt ở của khoảng.</summary>
++    public Task<int> CountForeignCustomersAsync(DateTime start, DateTime end, CancellationToken ct)
++        => (from guest in db.Set<KhachLuuTru>()
++            join detail in db.ChiTietDatPhongs on guest.ChiTietDatPhongId equals detail.Id
++            join booking in db.DatPhongs on detail.DatPhongId equals booking.Id
++            where booking.DuKienNhan >= start && booking.DuKienNhan < end
++                && (booking.TrangThai == ReportStatus.StayInHouse || booking.TrangThai == ReportStatus.StayCheckedOut)
++                && guest.QuocTich != null && guest.QuocTich != ""
++                && guest.QuocTich != "Việt Nam" && guest.QuocTich != "Viet Nam" && guest.QuocTich != "VN"
++            select booking.KhachHangId)
++            .Distinct()
++            .CountAsync(ct);
++
++    /// <summary>[KH-B2] Số voucher bồi thường (đợt BOI_THUONG) đã tặng trong khoảng.</summary>
++    public Task<int> CountCompensationVouchersAsync(DateTime start, DateTime end, CancellationToken ct)
++        => (from voucher in db.Set<VoucherTang>()
++            join policy in db.ChinhSachGias on voucher.ChinhSachGiaId equals policy.Id
++            join campaign in db.Set<DotKhuyenMai>() on policy.DotKhuyenMaiId equals (long?)campaign.Id
++            where campaign.MaDot == ReportStatus.CompensationCampaign && voucher.NgayTang >= start && voucher.NgayTang < end
++            select voucher.Id)
++            .CountAsync(ct);
++
++    /// <summary>[KH-B2] Số hồ sơ khách tạo mới trong khoảng.</summary>
++    public Task<int> CountNewProfilesAsync(DateTime start, DateTime end, CancellationToken ct)
++        => db.KhachHangs.CountAsync(x => x.CreatedAt >= start && x.CreatedAt < end, ct);
++
++    /// <summary>[KH-B2] Tiền hóa đơn PHÒNG đã lập trong khoảng, gắn với khách + booking.</summary>
++    public async Task<List<CustomerSpendRow>> LoadRoomSpendAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await (
++            from invoice in db.HoaDonPhongs
++            join booking in db.DatPhongs on invoice.DatPhongId equals booking.Id
++            where invoice.TrangThai != ReportStatus.InvoiceDraft && invoice.TrangThai != ReportStatus.InvoiceCancelled
++                && invoice.NgayLap >= start && invoice.NgayLap < end
++            select new { booking.KhachHangId, BookingId = booking.Id, invoice.TongTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new CustomerSpendRow(x.KhachHangId, x.BookingId, x.TongTien)).ToList();
++    }
++
++    /// <summary>[KH-B2] Tiền hóa đơn DỊCH VỤ đã lập trong khoảng, gắn với khách + booking.</summary>
++    public async Task<List<CustomerSpendRow>> LoadServiceSpendAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await (
++            from invoice in db.Set<HoaDonDichVu>()
++            join booking in db.DatPhongs on invoice.DatPhongId equals booking.Id
++            where invoice.TrangThai != ReportStatus.InvoiceDraft && invoice.TrangThai != ReportStatus.InvoiceCancelled
++                && invoice.NgayLap >= start && invoice.NgayLap < end
++            select new { booking.KhachHangId, BookingId = booking.Id, invoice.TongTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new CustomerSpendRow(x.KhachHangId, x.BookingId, x.TongTien)).ToList();
++    }
++
++    /// <summary>[KH-B2] Mã + họ tên của các khách. Khóa = id khách.</summary>
++    public async Task<Dictionary<long, (string Code, string Name)>> LoadCustomerNamesAsync(IReadOnlyCollection<long> customerIds, CancellationToken ct)
++    {
++        var ids = customerIds.ToList();
++        var rows = await db.KhachHangs.AsNoTracking()
++            .Where(x => ids.Contains(x.Id))
++            .Select(x => new { x.Id, x.MaKhachHang, x.HoTen })
++            .ToListAsync(ct);
++        return rows.ToDictionary(x => x.Id, x => (x.MaKhachHang, x.HoTen));
++    }
++
++    // ================================================================ [KHO] NHẬP – XUẤT – TỒN
++
++    /// <summary>[KHO-B1] Kho có tồn tại không.</summary>
++    public Task<bool> WarehouseExistsAsync(long warehouseId, CancellationToken ct)
++        => db.Khos.AnyAsync(x => x.Id == warehouseId, ct);
++
++    /// <summary>[KHO-B2] Cộng giao dịch kho theo mặt hàng: tồn đầu (trước start), nhập / xuất trong khoảng, tồn cuối (đến end).</summary>
++    public async Task<List<StockTotalRow>> LoadStockTotalsAsync(long warehouseId, DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.GiaoDichKhos
++            .Where(x => x.KhoId == warehouseId && x.ThoiGian < end)
++            .GroupBy(x => x.DanhMucHangHoaId)
++            .Select(g => new
++            {
++                ItemId = g.Key,
++                Opening = g.Sum(x => x.ThoiGian < start ? x.SoLuongThayDoi : 0),
++                Received = g.Sum(x => x.ThoiGian >= start && x.SoLuongThayDoi > 0 ? x.SoLuongThayDoi : 0),
++                Issued = g.Sum(x => x.ThoiGian >= start && x.SoLuongThayDoi < 0 ? -x.SoLuongThayDoi : 0),
++                Closing = g.Sum(x => x.SoLuongThayDoi)
++            })
++            .ToListAsync(ct);
++        return rows.Select(x => new StockTotalRow(x.ItemId, x.Opening, x.Received, x.Issued, x.Closing)).ToList();
++    }
++
++    /// <summary>[KHO-B2] Giá trị nhập (Σ thành tiền dòng phiếu nhập ĐÃ XÁC NHẬN trong khoảng) theo mặt hàng.</summary>
++    public async Task<List<ItemValueRow>> LoadPurchaseValuesAsync(long warehouseId, DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await (
++            from line in db.Set<ChiTietPhieuNhap>()
++            join order in db.PhieuNhaps on line.PhieuNhapId equals order.Id
++            where order.KhoId == warehouseId && order.TrangThai == ReportStatus.PurchaseConfirmed
++                && order.XacNhanLuc >= start && order.XacNhanLuc < end
++            group line by line.DanhMucHangHoaId into g
++            select new { ItemId = g.Key, Value = g.Sum(x => x.ThanhTien) })
++            .ToListAsync(ct);
++        return rows.Select(x => new ItemValueRow(x.ItemId, x.Value)).ToList();
++    }
++
++    /// <summary>[KHO-B2] Toàn bộ danh mục hàng hóa.</summary>
++    public Task<List<DanhMucHangHoa>> LoadItemsAsync(CancellationToken ct)
++        => db.DanhMucHangHoas.AsNoTracking().ToListAsync(ct);
++
++    // ================================================================ [KHOCT] CHI TIẾT MẶT HÀNG
++
++    /// <summary>[KHOCT-B2] Một kho (null nếu không có).</summary>
++    public Task<Kho?> FindWarehouseAsync(long warehouseId, CancellationToken ct)
++        => db.Khos.AsNoTracking().SingleOrDefaultAsync(x => x.Id == warehouseId, ct);
++
++    /// <summary>[KHOCT-B2] Một mặt hàng (null nếu không có).</summary>
++    public Task<DanhMucHangHoa?> FindItemAsync(long itemId, CancellationToken ct)
++        => db.DanhMucHangHoas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == itemId, ct);
++
++    /// <summary>[KHOCT-B2] Tên đơn vị tính.</summary>
++    public Task<string?> FindUnitNameAsync(long unitId, CancellationToken ct)
++        => db.DonViTinhs.AsNoTracking()
++            .Where(x => x.Id == unitId)
++            .Select(x => x.TenDonVi)
++            .SingleOrDefaultAsync(ct);
++
++    /// <summary>[KHOCT-B2] Mọi giao dịch của mặt hàng trong kho đến trước end.</summary>
++    public async Task<List<StockMoveRow>> LoadStockMovesAsync(long warehouseId, long itemId, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.GiaoDichKhos.AsNoTracking()
++            .Where(x => x.KhoId == warehouseId && x.DanhMucHangHoaId == itemId && x.ThoiGian < end)
++            .Select(x => new { x.MaGiaoDich, x.LoaiGiaoDich, x.SoLuongThayDoi, x.ThoiGian, x.ThamChieu, x.GhiChu, x.LoHangId })
++            .ToListAsync(ct);
++        return rows.Select(x => new StockMoveRow(x.MaGiaoDich, x.LoaiGiaoDich, x.SoLuongThayDoi, x.ThoiGian, x.ThamChieu, x.GhiChu, x.LoHangId)).ToList();
++    }
++
++    /// <summary>[KHOCT-B2] Các lần nhập mặt hàng (phiếu nhập đã xác nhận trong khoảng) kèm nhà cung cấp.</summary>
++    public async Task<List<ItemPurchaseRow>> LoadItemPurchasesAsync(long warehouseId, long itemId, DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await (
++            from line in db.ChiTietPhieuNhaps
++            join order in db.PhieuNhaps on line.PhieuNhapId equals order.Id
++            join supplier in db.NhaCungCaps on order.NhaCungCapId equals supplier.Id
++            where line.DanhMucHangHoaId == itemId && order.KhoId == warehouseId && order.TrangThai == ReportStatus.PurchaseConfirmed
++                && order.XacNhanLuc >= start && order.XacNhanLuc < end
++            select new { supplier.TenNhaCungCap, line.SoLuong, line.ThanhTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new ItemPurchaseRow(x.TenNhaCungCap, x.SoLuong, x.ThanhTien)).ToList();
++    }
++
++    /// <summary>[KHOCT-B2] Các lô hàng theo id. Khóa = id lô.</summary>
++    public Task<Dictionary<long, LoHang>> LoadLotsAsync(IReadOnlyCollection<long> lotIds, CancellationToken ct)
++    {
++        var ids = lotIds.ToList();
++        return db.LoHangs.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
++    }
++
++    // ================================================================ [CSK] CÔNG SUẤT THEO KỲ
++
++    /// <summary>[CSK-B2] Các đêm đã bán (khách đang ở hoặc đã trả) có ngày lưu trú trong [fromDay, toDay].</summary>
++    public async Task<List<SoldNightRow>> LoadSoldNightsAsync(DateOnly fromDay, DateOnly toDay, CancellationToken ct)
++    {
++        var rows = await (
++            from night in db.GiaDemDatPhongs
++            join detail in db.ChiTietDatPhongs on night.ChiTietDatPhongId equals detail.Id
++            where night.NgayLuuTru >= fromDay && night.NgayLuuTru <= toDay
++                && (detail.TrangThai == ReportStatus.StayInHouse || detail.TrangThai == ReportStatus.StayCheckedOut)
++            select new { night.NgayLuuTru, night.GiaSauDieuChinh })
++            .ToListAsync(ct);
++        return rows.Select(x => new SoldNightRow(x.NgayLuuTru, x.GiaSauDieuChinh)).ToList();
++    }
++
++    /// <summary>[CSK-B2] Số phòng đang hoạt động (bỏ phòng ngừng sử dụng).</summary>
++    public Task<int> CountActiveRoomsAsync(CancellationToken ct)
++        => db.Phongs.CountAsync(x => x.TrangThai != ReportStatus.RoomOutOfService, ct);
++
++    // ================================================================ [NH] NHẬP HÀNG
++
++    /// <summary>[NH-B2] Phiếu nhập đã xác nhận trong khoảng (theo ngày xác nhận), cộng theo nhà cung cấp. warehouseId null = mọi kho.</summary>
++    public async Task<List<SupplierPurchaseDataRow>> LoadPurchasesBySupplierAsync(DateTime start, DateTime end, long? warehouseId, CancellationToken ct)
++    {
++        var rows = await db.PhieuNhaps.AsNoTracking()
++            .Where(x => x.TrangThai == ReportStatus.PurchaseConfirmed && x.XacNhanLuc >= start && x.XacNhanLuc < end)
++            .Where(x => !warehouseId.HasValue || x.KhoId == warehouseId)
++            .GroupBy(x => x.NhaCungCapId)
++            .Select(g => new
++            {
++                SupplierId = g.Key,
++                Orders = g.Count(),
++                Goods = g.Sum(x => x.TongTienHang),
++                Discount = g.Sum(x => x.ChietKhau),
++                Tax = g.Sum(x => x.TienThue),
++                Total = g.Sum(x => x.TongThanhToan)
++            })
++            .ToListAsync(ct);
++        return rows.Select(x => new SupplierPurchaseDataRow(x.SupplierId, x.Orders, x.Goods, x.Discount, x.Tax, x.Total)).ToList();
++    }
++
++    /// <summary>[NH-B2] Tên nhà cung cấp. Khóa = id.</summary>
++    public Task<Dictionary<long, string>> LoadSupplierNamesAsync(IReadOnlyCollection<long> supplierIds, CancellationToken ct)
++    {
++        var ids = supplierIds.ToList();
++        return db.NhaCungCaps.AsNoTracking()
++            .Where(x => ids.Contains(x.Id))
++            .ToDictionaryAsync(x => x.Id, x => x.TenNhaCungCap, ct);
++    }
++
++    // ================================================================ [CC] CƠ CẤU DOANH THU
++
++    /// <summary>[CC-B2] Hóa đơn phòng đã lập trong khoảng: ngày lập + tổng tiền.</summary>
++    public async Task<List<MoneyRow>> LoadRoomInvoiceTotalsAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.HoaDonPhongs
++            .Where(x => x.NgayLap >= start && x.NgayLap < end)
++            .Where(x => x.TrangThai != ReportStatus.InvoiceCancelled && x.TrangThai != ReportStatus.InvoiceDraft)
++            .Select(x => new { x.NgayLap, x.TongTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new MoneyRow(x.NgayLap, x.TongTien)).ToList();
++    }
++
++    /// <summary>[CC-B2] Hóa đơn dịch vụ đã lập trong khoảng: ngày lập + tổng tiền.</summary>
++    public async Task<List<MoneyRow>> LoadServiceInvoiceTotalsAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.Set<HoaDonDichVu>()
++            .Where(x => x.NgayLap >= start && x.NgayLap < end)
++            .Where(x => x.TrangThai != ReportStatus.InvoiceCancelled && x.TrangThai != ReportStatus.InvoiceDraft)
++            .Select(x => new { x.NgayLap, x.TongTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new MoneyRow(x.NgayLap, x.TongTien)).ToList();
++    }
++
++    /// <summary>[CC-B2] Thanh toán hóa đơn phòng thành công trong khoảng: phương thức + số tiền.</summary>
++    public async Task<List<PaymentRow>> LoadRoomPaymentsByMethodAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.ThanhToanHoaDonPhongs
++            .Where(x => x.ThoiGianThanhToan >= start && x.ThoiGianThanhToan < end && x.TrangThai == ReportStatus.PaymentSuccess)
++            .Select(x => new { x.PhuongThucId, x.SoTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new PaymentRow(x.PhuongThucId, x.SoTien)).ToList();
++    }
++
++    /// <summary>[CC-B2] Thanh toán hóa đơn dịch vụ thành công trong khoảng: phương thức + số tiền.</summary>
++    public async Task<List<PaymentRow>> LoadServicePaymentsByMethodAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await db.Set<ThanhToanDichVu>()
++            .Where(x => x.ThoiGianThanhToan >= start && x.ThoiGianThanhToan < end && x.TrangThai == ReportStatus.PaymentSuccess)
++            .Select(x => new { x.PhuongThucId, x.SoTien })
++            .ToListAsync(ct);
++        return rows.Select(x => new PaymentRow(x.PhuongThucId, x.SoTien)).ToList();
++    }
++
++    /// <summary>[CC-B2] Tiền phòng (dòng TIEN_PHONG) theo loại phòng trong khoảng.</summary>
++    public async Task<List<RoomTypeRevenueDataRow>> LoadRoomRevenueByTypeAsync(DateTime start, DateTime end, CancellationToken ct)
++    {
++        var rows = await (
++            from line in db.ChiTietHoaDonPhongs
++            join invoice in db.HoaDonPhongs on line.HoaDonPhongId equals invoice.Id
++            join detail in db.ChiTietDatPhongs on line.ChiTietDatPhongId equals (long?)detail.Id
++            join physical in db.Phongs on detail.PhongId equals physical.Id
++            where line.LoaiDong == ReportStatus.LineRoomCharge
++                && invoice.TrangThai != ReportStatus.InvoiceCancelled && invoice.TrangThai != ReportStatus.InvoiceDraft
++                && invoice.NgayLap >= start && invoice.NgayLap < end
++            group line by physical.LoaiPhongId into g
++            select new { RoomTypeId = g.Key, Revenue = g.Sum(x => x.ThanhTien) })
++            .ToListAsync(ct);
++        return rows.Select(x => new RoomTypeRevenueDataRow(x.RoomTypeId, x.Revenue)).ToList();
++    }
++
++    // ================================================================ [VH] VẬN HÀNH TRONG NGÀY
++
++    /// <summary>[VH-B2] Số phòng theo trạng thái.</summary>
++    public async Task<List<StatusCountRow>> LoadRoomStatusCountsAsync(CancellationToken ct)
++    {
++        var rows = await db.Phongs
++            .GroupBy(x => x.TrangThai)
++            .Select(g => new { Status = g.Key, Count = g.Count() })
++            .ToListAsync(ct);
++        return rows.Select(x => new StatusCountRow(x.Status, x.Count)).ToList();
++    }
++
++    /// <summary>[VH-B2] Số booking BOOKED có giờ nhận phòng dự kiến trong khoảng (khách dự kiến đến).</summary>
++    public Task<int> CountArrivalsAsync(DateTime start, DateTime end, CancellationToken ct)
++        => db.DatPhongs.CountAsync(x => x.DuKienNhan >= start && x.DuKienNhan < end && x.TrangThai == ReportStatus.BookingBooked, ct);
++
++    /// <summary>[VH-B2] Số booking đang ở có giờ trả phòng dự kiến trong khoảng (khách dự kiến đi).</summary>
++    public Task<int> CountDeparturesAsync(DateTime start, DateTime end, CancellationToken ct)
++        => db.DatPhongs.CountAsync(x => x.DuKienTra >= start && x.DuKienTra < end && x.TrangThai == ReportStatus.StayInHouse, ct);
++
++    /// <summary>[VH-B2] Số yêu cầu hủy đang chờ duyệt.</summary>
++    public Task<int> CountPendingCancellationsAsync(CancellationToken ct)
++        => db.YeuCauHuyDatPhongs.CountAsync(x => x.TrangThai == ReportStatus.CancellationPending, ct);
++}
+diff --git a/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/OverviewReportRepository.cs b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/OverviewReportRepository.cs
+new file mode 100644
+index 0000000..0ddd6b4
+--- /dev/null
++++ b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/OverviewReportRepository.cs
+@@ -0,0 +1,55 @@
++using Microsoft.EntityFrameworkCore;
++using Quanlychuoikhachsan.Application.Reports;
++using Quanlychuoikhachsan.Domain.Entities;
++
++namespace Quanlychuoikhachsan.Infrastructure.Persistence.Reports;
++
++/// <summary>
++/// LỚP DỮ LIỆU (DAL) của báo cáo tổng quan (ReportService): trang Tổng quan [TQ], doanh thu theo khoảng ngày [DTN],
++/// công suất phòng [CS]. Mỗi hàm = MỘT truy vấn database. start / end: khoảng thời gian UTC [start, end).
++/// </summary>
++public sealed class OverviewReportRepository(HotelDbContext db)
++{
++    /// <summary>[TQ-B2] Số đặt phòng được tạo trong khoảng (theo ngày đặt).</summary>
++    public Task<int> CountBookingsAsync(DateTime start, DateTime end, CancellationToken ct)
++        => db.DatPhongs.CountAsync(x => x.NgayDat >= start && x.NgayDat < end, ct);
++
++    /// <summary>[TQ-B2] Số tiền còn phải thu của TỪNG hóa đơn phòng đã phát hành chưa thanh toán xong
++    /// (= tổng tiền − cọc đã áp dụng − thanh toán thành công; có thể âm nếu trả dư).</summary>
++    public Task<List<decimal>> LoadInvoiceDuesAsync(CancellationToken ct)
++        => db.HoaDonPhongs
++            .Where(x => x.TrangThai != ReportStatus.InvoicePaid
++                && x.TrangThai != ReportStatus.InvoiceCancelled
++                && x.TrangThai != ReportStatus.InvoiceDraft)
++            .Select(x => x.TongTien
++                - (db.ApDungCocHoaDons.Where(d => d.HoaDonPhongId == x.Id).Sum(d => (decimal?)d.SoTienApDung) ?? 0)
++                - (db.ThanhToanHoaDonPhongs.Where(p => p.HoaDonPhongId == x.Id && p.TrangThai == ReportStatus.PaymentSuccess).Sum(p => (decimal?)p.SoTien) ?? 0))
++            .ToListAsync(ct);
++
++    /// <summary>[DTN-B2] Hóa đơn phòng đã lập (bỏ nháp, đã hủy) trong khoảng – đủ các cột tiền.</summary>
++    public Task<List<HoaDonPhong>> LoadRoomInvoicesAsync(DateTime start, DateTime end, CancellationToken ct)
++        => db.HoaDonPhongs
++            .Where(x => x.NgayLap >= start && x.NgayLap < end)
++            .Where(x => x.TrangThai != ReportStatus.InvoiceCancelled && x.TrangThai != ReportStatus.InvoiceDraft)
++            .ToListAsync(ct);
++
++    /// <summary>[DTN-B2] Tổng tiền hóa đơn dịch vụ đã lập (bỏ nháp, đã hủy) trong khoảng.</summary>
++    public async Task<decimal> SumServiceInvoicesAsync(DateTime start, DateTime end, CancellationToken ct)
++        => await db.Set<HoaDonDichVu>()
++            .Where(x => x.NgayLap >= start && x.NgayLap < end)
++            .Where(x => x.TrangThai != ReportStatus.InvoiceCancelled && x.TrangThai != ReportStatus.InvoiceDraft)
++            .SumAsync(x => (decimal?)x.TongTien, ct) ?? 0;
++
++    /// <summary>[CS-B2] Số phòng đang hoạt động (bỏ phòng ngừng sử dụng).</summary>
++    public Task<int> CountActiveRoomsAsync(CancellationToken ct)
++        => db.Phongs.CountAsync(x => x.TrangThai != ReportStatus.RoomOutOfService, ct);
++
++    /// <summary>[CS-B2] Giá các đêm đã bán (khách đang ở hoặc đã trả phòng) có ngày lưu trú trong [fromDay, toDay].</summary>
++    public Task<List<decimal>> LoadSoldNightPricesAsync(DateOnly fromDay, DateOnly toDay, CancellationToken ct)
++        => (from night in db.GiaDemDatPhongs
++            join detail in db.ChiTietDatPhongs on night.ChiTietDatPhongId equals detail.Id
++            where night.NgayLuuTru >= fromDay && night.NgayLuuTru <= toDay
++                && (detail.TrangThai == ReportStatus.StayInHouse || detail.TrangThai == ReportStatus.StayCheckedOut)
++            select night.GiaSauDieuChinh)
++            .ToListAsync(ct);
++}
+diff --git a/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/ReportRows.cs b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/ReportRows.cs
+new file mode 100644
+index 0000000..a87c9ca
+--- /dev/null
++++ b/Quanlychuoikhachsan/Infrastructure/Persistence/Reports/ReportRows.cs
+@@ -0,0 +1,67 @@
++namespace Quanlychuoikhachsan.Infrastructure.Persistence.Reports;
++
++// =====================================================================================================
++// LỚP DỮ LIỆU (DAL) – CÁC DÒNG DỮ LIỆU THÔ ĐỌC TỪ DATABASE CHO BÁO CÁO
++// Repository chỉ ĐỌC database rồi trả về các dòng dưới đây (thời gian giữ nguyên giờ UTC như trong database).
++// Lớp nghiệp vụ (BLL – các ...Service) mới đổi sang giờ Việt Nam, chia kỳ, nhóm, cộng, tính phần trăm.
++// =====================================================================================================
++
++/// <summary>Một khoản tiền tại một thời điểm (UTC): thanh toán, cọc, hoàn tiền, phiếu nhập…</summary>
++public sealed record MoneyRow(DateTime Time, decimal Amount);
++
++/// <summary>Một hóa đơn (phòng hoặc dịch vụ) đã lập: ngày lập (UTC), tổng tiền, nhân viên lập.</summary>
++public sealed record InvoiceRow(DateTime NgayLap, decimal TongTien, long? NhanVienLapId);
++
++/// <summary>Tiền phòng (dòng TIEN_PHONG) của một loại phòng trong một hóa đơn.</summary>
++public sealed record RoomTypeAmountRow(string RoomTypeName, DateTime NgayLap, decimal Amount);
++
++/// <summary>Một dòng hóa đơn dịch vụ: dịch vụ nào, số lượng, thành tiền.</summary>
++public sealed record ServiceLineRow(DateTime NgayLap, long ServiceId, string ServiceName, string Unit, decimal Quantity, decimal Amount);
++
++/// <summary>Một dòng tiền phòng (1 đêm) của hóa đơn: loại phòng nào, số lượng, thành tiền.</summary>
++public sealed record RoomLineRow(DateTime NgayLap, long RoomTypeId, string RoomTypeName, decimal Quantity, decimal Amount);
++
++/// <summary>Booking đã hủy / không đến: dùng tính phí hủy, cọc giữ.</summary>
++public sealed record ClosedBookingRow(long Id, string TrangThai, DateTime DuKienNhan);
++
++/// <summary>Phiếu cọc đã thanh toán của một booking.</summary>
++public sealed record DepositRow(long Id, long DatPhongId, decimal SoTien);
++
++/// <summary>Mã + họ tên nhân viên.</summary>
++public sealed record StaffNameRow(string Code, string Name);
++
++/// <summary>Số lượng + tổng tiền theo một mã trạng thái.</summary>
++public sealed record StatusTotalRow(string Status, int Count, decimal Total);
++
++/// <summary>Tiền thanh toán theo phương thức.</summary>
++public sealed record PaymentRow(long PaymentMethodId, decimal Amount);
++
++/// <summary>Một đêm phòng đã bán: ngày lưu trú + giá sau điều chỉnh.</summary>
++public sealed record SoldNightRow(DateOnly Night, decimal Price);
++
++/// <summary>Tổng tiền phòng theo loại phòng (id).</summary>
++public sealed record RoomTypeRevenueDataRow(long RoomTypeId, decimal Revenue);
++
++/// <summary>Phiếu nhập cộng theo nhà cung cấp.</summary>
++public sealed record SupplierPurchaseDataRow(long SupplierId, int Orders, decimal Goods, decimal Discount, decimal Tax, decimal Total);
++
++/// <summary>Tiền khách chi (một hóa đơn) gắn với khách + booking.</summary>
++public sealed record CustomerSpendRow(long CustomerId, long BookingId, decimal Amount);
++
++/// <summary>Tổng giao dịch kho của một mặt hàng: tồn đầu, nhập, xuất, tồn cuối.</summary>
++public sealed record StockTotalRow(long ItemId, decimal Opening, decimal Received, decimal Issued, decimal Closing);
++
++/// <summary>Giá trị (tiền) theo mặt hàng.</summary>
++public sealed record ItemValueRow(long ItemId, decimal Value);
++
++/// <summary>Một giao dịch kho của mặt hàng.</summary>
++public sealed record StockMoveRow(string Code, string? Type, decimal Quantity, DateTime Time, string? Reference, string? Note, long? LotId);
++
++/// <summary>Một lần nhập hàng: nhà cung cấp, số lượng, thành tiền.</summary>
++public sealed record ItemPurchaseRow(string SupplierName, decimal Quantity, decimal Amount);
++
++/// <summary>Số lượng theo trạng thái (vd số phòng theo trạng thái).</summary>
++public sealed record StatusCountRow(string Status, int Count);
++
++/// <summary>Doanh thu một dịch vụ: số lượt, số lượng, thành tiền.</summary>
++public sealed record ServiceUsageDataRow(long ServiceId, string Name, int Requests, decimal Quantity, decimal Amount);

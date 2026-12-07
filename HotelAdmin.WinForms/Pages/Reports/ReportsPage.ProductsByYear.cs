@@ -15,6 +15,7 @@ public sealed partial class ReportsPage
     private ReportView ProductsByYear()
     {
         var r = new ReportView(2);
+        // [SP-G1] Bộ lọc (kỳ / ngày / lựa chọn riêng của tab)
         var f = AddPeriodFilter(r, 2,
             new Choice<string>("Năm (so sánh các năm)", "year"),
             new Choice<string>("Quý", "quarter"),
@@ -28,6 +29,7 @@ public sealed partial class ReportsPage
         r.AddFilter(kind);
         r.MoveActionsToEnd();
         kind.SelectionChangeCommitted += async (_, _) => await r.ReloadAsync();
+        // [SP-G2] Thẻ số (KPI) phía trên
         var totalKpi = r.Kpi("Tổng doanh thu sản phẩm", Glyph.Money, true);
         var roomKpi = r.Kpi("Tiền phòng (chưa VAT)", Glyph.Bed);
         var serviceKpi = r.Kpi("Doanh thu dịch vụ", Glyph.Shop);
@@ -48,14 +50,18 @@ public sealed partial class ReportsPage
         }
         topKpi.DetailRequested += (_, _) => OpenDetail(false);
         topTypeKpi.DetailRequested += (_, _) => OpenDetail(true);
+        // [SP-G3] Biểu đồ
         var chart = MoneyChart();
         r.Card("Top 5 sản phẩm: doanh thu theo kỳ", chart, 0, 0);
+        // [SP-G4] Bảng chi tiết
         var grid = r.Grid("Chi tiết theo kỳ", 1, 0, ("Kỳ", 70, false), ("Loại", 80, false), ("Sản phẩm", 150, false), ("Số lượng", 70, true), ("ĐVT", 50, false), ("Doanh thu", 110, true));
+        // [SP-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 vẽ biểu đồ → G5.4 đổ bảng
         r.Loader = async () =>
         {
             if (!Valid(f)) return;
             var choice = f.Group;
             var filter = ((Choice<string>)kind.SelectedItem!).Value;
+            // [SP-G5.1] Gọi API (API → lớp BLL → lớp DAL)
             var data = await Stats("products", f.Query());
             if (IsDisposed) return;
             chart.FadeCurrent = !f.SameSpan;
@@ -63,6 +69,7 @@ public sealed partial class ReportsPage
             var rows = J.Items(data, "rows").Where(e => filter == "" || J.Str(e, "kind") == filter).ToList();
             var scope = f.Scope(labels);
 
+            // [SP-G5.2] Đổ số vào thẻ
             totalKpi.Value = AppTheme.Money(rows.Sum(e => J.Dec(e, "amount")));
             totalKpi.Note = scope;
             totalKpi.Detail = J.MoneyVnd(rows.Sum(e => J.Dec(e, "amount")));
@@ -98,9 +105,11 @@ public sealed partial class ReportsPage
             countKpi.Value = products.Count.ToString();
             countKpi.Note = (filter == "" ? "Dịch vụ + loại phòng" : ((Choice<string>)kind.SelectedItem!).Text) + ", gộp theo " + choice.Text.ToLowerInvariant();
 
+            // [SP-G5.3] Vẽ biểu đồ
             chart.SetData(labels,
                 products.Take(5).Select((p, i) => new BarSeries(p.Name, SeriesPalette[i % SeriesPalette.Length], labels.Select(l => p.ByPeriod.GetValueOrDefault(l)).ToArray())).ToArray());
 
+            // [SP-G5.4] Đổ bảng
             ReportView.Fill(grid, rows.Select(e => new object?[]
             {
                 J.Str(e, "label"), J.Str(e, "kind") == "DICH_VU" ? "Dịch vụ" : "Loại phòng", J.Str(e, "name"),
