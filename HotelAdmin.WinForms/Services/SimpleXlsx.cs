@@ -45,6 +45,22 @@ public sealed class SimpleXlsx
             if (freeze && FreezeRow == 0) FreezeRow = Rows.Count;
             return this;
         }
+        /// <summary>Hàng tiêu đề tầng trên (vd "Năm 2026" gộp qua các cột Q1..Q4): mỗi phần tử = (chữ, số cột gộp).</summary>
+        public Sheet Bands(IEnumerable<(string Text, int Span)> bands)
+        {
+            var cells = new List<Cell>();
+            var col = 1;
+            foreach (var (text, span) in bands)
+            {
+                cells.Add(Cell.Of(text));
+                for (var k = 1; k < span; k++) cells.Add(Cell.Of(""));
+                if (span > 1) Merges.Add((Rows.Count + 1, col, col + span - 1));
+                col += Math.Max(1, span);
+            }
+            Rows.Add((StHeader, cells.ToArray(), 20));
+            return this;
+        }
+
         /// <summary>Dòng dữ liệu; total = dòng tổng (in đậm, nền nhạt).</summary>
         public Sheet Row(IEnumerable<Cell> cells, bool total = false, bool striped = false)
         {

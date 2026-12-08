@@ -85,77 +85,236 @@ public sealed class PromotionsPage : ModulePage
         return view;
     }
 
-    /// <summary>Khung phải: thông tin đợt + từng hình thức (điều kiện, mức giảm theo loại phòng, quà tặng, bật/tắt riêng).</summary>
+    /// <summary>
+    /// Khung phải (07/12/2026): thông tin chung của đợt ở trên, bên dưới là 3 tab Ưu đãi / Voucher / Đơn nhóm.
+    /// Mỗi tab: dải tóm tắt (bật/tắt, điều kiện, lượt dùng, tiền đã giảm, quà / voucher tặng, nút Tắt–Bật) và bảng
+    /// mỗi dòng một loại phòng áp dụng. Bấm đúp dòng = mở hộp thoại sửa đợt; phím Delete = bỏ loại phòng khỏi hình thức đó.
+    /// </summary>
     private Task<IEnumerable<Control>> CampaignDetailAsync(JsonElement e)
     {
         var controls = new List<Control>
         {
             SplitDetailView.Info(
-                ("Phạm vi", J.Str(e, "scope_name")),
+                ("Ngày khuyến mãi", $"{J.DateText(J.Day(e, "from"))} – {J.DateText(J.Day(e, "to"))} · {DaysText(e).ToLowerInvariant()}"),
+                ("Phạm vi", $"{J.Str(e, "scope_name")} · ưu tiên {J.Int(e, "priority")}"),
                 ("Dành riêng cho", J.StrOrNull(e, "customer_name") is { } partner
                     ? $"{partner}{(J.StrOrNull(e, "customer_phone") is { } pp ? " · " + pp : "")} (giá hợp đồng, chỉ áp dụng cho booking của khách này)"
                     : null),
-                ("Ngày khuyến mãi", $"{J.DateText(J.Day(e, "from"))} – {J.DateText(J.Day(e, "to"))}"),
-                ("Thứ áp dụng", DaysText(e)),
-                ("Mức ưu tiên", $"{J.Int(e, "priority")} (web đề xuất đợt ưu tiên cao trước)"),
-                ("Tình trạng", Labels.Of(J.Str(e, "phase"))),
-                ("Đã sử dụng", $"{J.Int(e, "used_count")} booking"),
+                ("Tình trạng", $"{Labels.Of(J.Str(e, "phase"))} · {J.Int(e, "used_count")} booking đã dùng"),
                 ("Tổng tiền đã giảm", J.MoneyVnd(J.Dec(e, "discount_total"))),
-                ("Mô tả", J.StrOrNull(e, "description")))
+                ("Mô tả", J.StrOrNull(e, "description"))),
+            OfferTabs(e)
         };
-        foreach (var o in J.Items(e, "offers"))
+        return Task.FromResult<IEnumerable<Control>>(controls);
+    }
+
+    /// <summary>Tab đang mở của khung chi tiết – giữ nguyên khi chọn đợt khác / tải lại.</summary>
+    private string offerTab = "UU_DAI";
+
+    private Control OfferTabs(JsonElement campaign)
+    {
+        var offers = J.Items(campaign, "offers").ToDictionary(o => J.Str(o, "type"));
+        var canWrite = Session.HasPermission("PRICING_WRITE");
+        var host = new Panel { Height = 400, BackColor = Color.Transparent, Margin = new Padding(0, 8, 0, 4) };
+        var tabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false, BackColor = Color.Transparent };
+        var strip = new Panel { Dock = DockStyle.Top, Height = 46, BackColor = Color.Transparent, Padding = new Padding(0, 6, 0, 6) };
+        var summary = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, TextAlign = ContentAlignment.MiddleLeft };
+        var toggle = new FlatButton { Dock = DockStyle.Right, Width = 130, FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Visible = false };
+        strip.Controls.Add(summary);
+        strip.Controls.Add(toggle);
+        var body = new Panel { Dock = DockStyle.Fill, BackColor = AppTheme.Surface };
+        var footer = new Label { Dock = DockStyle.Bottom, Height = 26, Font = AppTheme.Small, ForeColor = AppTheme.TextMuted, TextAlign = ContentAlignment.MiddleLeft };
+        var tip = new ToolTip();
+        host.Controls.Add(body);
+        host.Controls.Add(footer);
+        host.Controls.Add(strip);
+        host.Controls.Add(tabs);
+
+        var buttons = new Dictionary<string, FlatButton>();
+        foreach (var type in new[] { "UU_DAI", "VOUCHER", "DON_NHOM" })
         {
-            var type = J.Str(o, "type");
+            var count = offers.TryGetValue(type, out var o) ? J.Items(o, "lines").Count : 0;
+            var b = new FlatButton { Text = $"{TypeName(type)} ({count})", Size = new Size(118, 34), Margin = new Padding(0, 0, 6, 0), Font = AppTheme.BodyBold };
+            b.Click += (_, _) => { offerTab = type; Show(); };
+            buttons[type] = b;
+            tabs.Controls.Add(b);
+        }
+
+        void Show()
+        {
+            foreach (var (t, b) in buttons)
+            {
+                var active = t == offerTab;
+                b.FillColor = active ? AppTheme.Lime : AppTheme.Surface;
+                b.BorderColor = active ? AppTheme.LimeDark : AppTheme.Border;
+                b.Invalidate();
+            }
+            body.Controls.Clear();
+            var type = offerTab;
+            var name = TypeName(type);
+            if (!offers.TryGetValue(type, out var o))
+            {
+                // Tab chưa có hình thức này: lời nhắn + nút "Thêm …" mở hộp thoại sửa đợt
+                summary.Text = "";
+                toggle.Visible = false;
+                footer.Text = $"Hiển thị 0 loại phòng áp dụng {name.ToLowerInvariant()}";
+                var empty = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(16, 40, 16, 0), BackColor = AppTheme.Surface };
+                empty.Controls.Add(new Label { Text = $"Đợt này chưa có hình thức {name.ToLowerInvariant()}.", AutoSize = true, Font = AppTheme.Body, ForeColor = AppTheme.TextMuted });
+                if (canWrite)
+                {
+                    var add = new FlatButton { Text = $"Thêm {name.ToLowerInvariant()}", Size = new Size(150, 32), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Margin = new Padding(0, 10, 0, 0) };
+                    add.Click += async (_, _) => { if (await EditCampaignAsync(campaign)) await campaignsView.ReloadAsync(); };
+                    empty.Controls.Add(add);
+                }
+                body.Controls.Add(empty);
+                return;
+            }
+
+            // Dải tóm tắt của hình thức
             var on = J.Str(o, "status") == "HOAT_DONG";
-            var condition = type switch
-            {
-                "VOUCHER" => J.StrOrNull(o, "voucher_code") is { } vc ? $"mã {vc}" : "không có mã chung, chỉ tặng voucher riêng",
-                "DON_NHOM" => $"khách chọn khi đặt từ {J.Int(o, "min_rooms")} phòng",
-                _ => "khách chọn khi đặt"
-            };
-            controls.Add(SplitDetailView.Section($"{TypeName(type)} · {condition} · {(on ? (J.Bool(o, "running") ? "đang áp dụng" : "bật") : "đã tắt")}"));
             var used = type == "VOUCHER" ? J.Int(o, "used_public") : J.Int(o, "used_count");
-            var pairs = new List<(string, string?)>
+            var parts = new List<string>
             {
-                ("Đã dùng", J.Has(o, "max_uses") ? $"{used} / {J.Int(o, "max_uses")} lượt" : $"{used} lượt (không giới hạn)"),
-                ("Đã giảm", J.MoneyVnd(J.Dec(o, "discount_total")))
+                on ? (J.Bool(o, "running") ? "Đang áp dụng" : "Đang bật") : "Đã tắt",
+                Condition(type, o),
+                "Đã dùng " + (J.Has(o, "max_uses") ? $"{used} / {J.Int(o, "max_uses")} lượt" : $"{used} lượt (không giới hạn)"),
+                "Đã giảm " + J.MoneyVnd(J.Dec(o, "discount_total"))
             };
             if (type == "VOUCHER")
-                pairs.Add(("Voucher tặng", J.Has(o, "gift_after_nights")
+                parts.Add(J.Has(o, "gift_after_nights")
                     ? $"Tự tặng khi ở từ {J.Int(o, "gift_after_nights")} đêm · hạn {J.Int(o, "gift_valid_days")} ngày · đã tặng {J.Int(o, "gifts_issued")}"
-                    : $"Không tự tặng · đã tặng tay {J.Int(o, "gifts_issued")}"));
-            var gifts = J.Items(o, "gifts");
-            if (type != "VOUCHER")
-                pairs.Add(("Quà tặng", gifts.Count == 0 ? "Không" : string.Join("\n", gifts.Select(g => $"{J.Str(g, "service_name")}: {J.Str(g, "text")}"))));
-            controls.Add(SplitDetailView.Info(pairs.ToArray()));
-            controls.Add(SplitDetailView.Table(J.Items(o, "lines"), 6,
-                Col.Text("Loại phòng", "room_type_name", 120),
-                Col.Custom("Mức áp dụng", LevelText, 120)));
-            if (Session.HasPermission("PRICING_WRITE"))
+                    : $"Không tự tặng · đã tặng tay {J.Int(o, "gifts_issued")}");
+            else if (GiftsText(o) is { } g) parts.Add("Quà: " + g);
+            summary.Text = string.Join("  ·  ", parts);
+            summary.ForeColor = on ? AppTheme.TextSoft : AppTheme.TextMuted;
+            tip.SetToolTip(summary, string.Join("\n", parts));
+            toggle.Visible = canWrite;
+            toggle.Text = on ? $"Tắt {name.ToLowerInvariant()}" : $"Bật {name.ToLowerInvariant()}";
+            toggle.Tag = (J.Long(o, "id"), on, type);
+
+            // Bảng: mỗi dòng một loại phòng
+            var grid = new ModernGrid { Dock = DockStyle.Fill, AutoGenerateColumns = false, ShowCellToolTips = true };
+            grid.RowTemplate.Height = 36;
+            if (type == "VOUCHER") grid.AddText("code", "MÃ VOUCHER", 90);
+            grid.AddText("room", "LOẠI PHÒNG", 110);
+            grid.AddText("level", "MỨC GIẢM", 110);
+            grid.AddText("cond", type == "DON_NHOM" ? "SỐ PHÒNG TỐI THIỂU" : "ĐIỀU KIỆN", 110);
+            if (type != "VOUCHER") grid.AddText("gift", "QUÀ TẶNG", 120);
+            grid.AddStatus("status", "TRẠNG THÁI", v => Labels.Style(v as string), 85);
+            var lines = J.Items(o, "lines");
+            var gifts = J.Items(o, "gifts").Select(x => J.Str(x, "service_name")).ToList();
+            foreach (var l in lines)
             {
-                var id = J.Long(o, "id");
-                var toggle = new FlatButton
-                {
-                    Text = on ? $"Tắt {TypeName(type).ToLowerInvariant()}" : $"Bật {TypeName(type).ToLowerInvariant()}",
-                    Size = new Size(150, 32), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Margin = new Padding(0, 0, 0, 8)
-                };
-                toggle.Click += async (_, _) =>
-                {
-                    if (!Ui.Confirm(Owner, on ? $"Tắt hình thức {TypeName(type)} của đợt \"{J.Str(e, "name")}\"?\nBooking đã dùng vẫn giữ giá đã giảm."
-                                              : $"Bật lại hình thức {TypeName(type)}?")) return;
-                    try
-                    {
-                        await Api.PatchJsonAsync($"v1/promotions/offers/{id}/status", new { status = on ? "NGUNG_HOAT_DONG" : "HOAT_DONG" });
-                        await campaignsView.ReloadAsync();
-                    }
-                    catch (ApiException ex) { Ui.Error(Owner, ex.Message); }
-                };
-                var bar = new FlowLayoutPanel { Height = 40, BackColor = Color.Transparent, WrapContents = false };
-                bar.Controls.Add(toggle);
-                controls.Add(bar);
+                var cells = new List<object?>();
+                if (type == "VOUCHER") cells.Add(J.StrOrNull(o, "voucher_code") ?? "(chỉ voucher tặng)");
+                cells.Add(J.Str(l, "room_type_name"));
+                cells.Add(LevelText(l));
+                cells.Add(type switch { "DON_NHOM" => $"Từ {J.Int(o, "min_rooms")} phòng", "VOUCHER" => "Nhập mã khi đặt", _ => "Khách chọn khi đặt" });
+                if (type != "VOUCHER") cells.Add(gifts.Count == 0 ? "Không" : string.Join(", ", gifts));
+                cells.Add(on ? "HOAT_DONG" : "NGUNG_HOAT_DONG");
+                var i = grid.Rows.Add(cells.ToArray());
+                grid.Rows[i].Tag = J.Long(l, "room_type_id");
             }
+            if (canWrite)
+            {
+                grid.CellDoubleClick += async (_, a) =>
+                {
+                    if (a.RowIndex < 0) return;
+                    if (await EditCampaignAsync(campaign)) await campaignsView.ReloadAsync();
+                };
+                grid.KeyDown += async (_, k) =>
+                {
+                    if (k.KeyCode != Keys.Delete || grid.CurrentRow?.Tag is not long roomTypeId) return;
+                    k.Handled = true;
+                    await RemoveRoomTypeAsync(campaign, o, type, roomTypeId, grid.CurrentRow.Cells["room"].Value?.ToString() ?? "");
+                };
+            }
+            body.Controls.Add(grid);
+            footer.Text = $"Hiển thị {lines.Count} loại phòng áp dụng {name.ToLowerInvariant()}" +
+                          (canWrite ? " • Nhấp đúp dòng để sửa, phím Delete để bỏ loại phòng khỏi " + name.ToLowerInvariant() : "");
         }
-        return Task.FromResult<IEnumerable<Control>>(controls);
+
+        toggle.Click += async (_, _) =>
+        {
+            if (toggle.Tag is not ValueTuple<long, bool, string> t) return;
+            var (id, on, type) = t;
+            if (!Ui.Confirm(Owner, on ? $"Tắt hình thức {TypeName(type)} của đợt \"{J.Str(campaign, "name")}\"?\nBooking đã dùng vẫn giữ giá đã giảm."
+                                      : $"Bật lại hình thức {TypeName(type)}?")) return;
+            try
+            {
+                await Api.PatchJsonAsync($"v1/promotions/offers/{id}/status", new { status = on ? "NGUNG_HOAT_DONG" : "HOAT_DONG" });
+                await campaignsView.ReloadAsync();
+            }
+            catch (ApiException ex) { Ui.Error(Owner, ex.Message); }
+        };
+        Show();
+        return host;
+    }
+
+    private static string Condition(string type, JsonElement o) => type switch
+    {
+        "VOUCHER" => J.StrOrNull(o, "voucher_code") is { } vc ? $"Nhập mã {vc}" : "Không có mã chung, chỉ tặng voucher riêng",
+        "DON_NHOM" => $"Khách chọn khi đặt từ {J.Int(o, "min_rooms")} phòng",
+        _ => "Khách chọn khi đặt"
+    };
+
+    private static string? GiftsText(JsonElement o)
+    {
+        var gifts = J.Items(o, "gifts");
+        return gifts.Count == 0 ? null : string.Join("; ", gifts.Select(g => $"{J.Str(g, "service_name")} {J.Str(g, "text")}"));
+    }
+
+    /// <summary>
+    /// Phím Delete trên bảng của một tab: bỏ một loại phòng khỏi hình thức. Gửi lại đợt với đúng hình thức đó
+    /// (các hình thức khác để null = API giữ nguyên). Không cho bỏ dòng cuối cùng – khi đó hãy tắt hình thức.
+    /// </summary>
+    private async Task RemoveRoomTypeAsync(JsonElement campaign, JsonElement offer, string type, long roomTypeId, string roomName)
+    {
+        var lines = J.Items(offer, "lines");
+        if (lines.Count <= 1)
+        {
+            Ui.Info(Owner, $"Đây là loại phòng cuối cùng của {TypeName(type).ToLowerInvariant()}. Muốn ngừng áp dụng hãy bấm \"Tắt {TypeName(type).ToLowerInvariant()}\".");
+            return;
+        }
+        if (!Ui.Confirm(Owner, $"Bỏ {roomName} khỏi {TypeName(type).ToLowerInvariant()} của đợt \"{J.Str(campaign, "name")}\"?\nBooking đã đặt vẫn giữ giá đã giảm.")) return;
+        var request = new
+        {
+            enabled = J.Str(offer, "status") == "HOAT_DONG",
+            lines = lines.Where(l => J.Long(l, "room_type_id") != roomTypeId).Select(l => new
+            {
+                room_type_id = J.Long(l, "room_type_id"), adjustment_type = J.Str(l, "adjustment_type"), value = J.Dec(l, "value")
+            }).ToList(),
+            max_uses = J.Has(offer, "max_uses") ? J.Int(offer, "max_uses") : (int?)null,
+            voucher_code = J.StrOrNull(offer, "voucher_code"),
+            gift_after_nights = J.Has(offer, "gift_after_nights") ? J.Int(offer, "gift_after_nights") : (int?)null,
+            gift_valid_days = J.Has(offer, "gift_valid_days") ? J.Int(offer, "gift_valid_days") : (int?)null,
+            min_rooms = J.Has(offer, "min_rooms") ? J.Int(offer, "min_rooms") : (int?)null,
+            gifts = J.Items(offer, "gifts").Select(g => new
+            {
+                service_id = J.Long(g, "service_id"), unit = J.Str(g, "unit"), quantity = J.Dec(g, "quantity"),
+                max_per_use = J.Has(g, "max_per_use") ? J.Dec(g, "max_per_use") : (decimal?)null
+            }).ToList()
+        };
+        var body = new
+        {
+            code = J.Str(campaign, "code"), name = J.Str(campaign, "name"),
+            from = J.Str(campaign, "from"), to = J.Str(campaign, "to"),
+            priority = J.Int(campaign, "priority"),
+            weekdays = J.Items(campaign, "weekdays").Select(d => d.GetInt32()).ToList(),
+            offer = type == "UU_DAI" ? request : null,
+            voucher = type == "VOUCHER" ? request : null,
+            group = type == "DON_NHOM" ? request : null,
+            description = J.StrOrNull(campaign, "description"),
+            status = J.Str(campaign, "status"),
+            scope = J.Str(campaign, "scope"),
+            customer_id = J.Has(campaign, "customer_id") ? J.Long(campaign, "customer_id") : (long?)null
+        };
+        try
+        {
+            await Api.PutJsonAsync($"v1/promotions/campaigns/{J.Long(campaign, "id")}", body);
+            await campaignsView.ReloadAsync();
+        }
+        catch (ApiException ex) { Ui.Error(Owner, ex.Message); }
     }
 
     private async Task<bool> ToggleCampaignAsync(JsonElement row)

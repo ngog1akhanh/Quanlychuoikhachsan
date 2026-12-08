@@ -83,7 +83,7 @@ git checkout <nhánh nhóm đang dùng>
 ## Bước 3 – Tạo database
 
 Chỉ cần chạy **một file duy nhất**: `Quanlychuoikhachsan/Database/Install/hotel_management_full.sql`.
-File này tạo database **`hotel_management`** gồm toàn bộ bảng, quyền và **dữ liệu demo** (tài khoản, 24 phòng, booking, hóa đơn lịch sử cho báo cáo, kho, việc buồng phòng).
+File này tạo database **`hotel_management`** gồm toàn bộ bảng, quyền và **dữ liệu demo** (tài khoản, 32 phòng thuộc 7 hạng, booking, hóa đơn lịch sử cho báo cáo, kho, việc buồng phòng).
 
 1. Mở **MySQL Workbench** → bấm vào kết nối **Local instance MySQL80** (hoặc tạo kết nối: Hostname `127.0.0.1`, Port `3306`, Username `root`) → nhập mật khẩu root.
 2. Menu **File → Open SQL Script…** → chọn file

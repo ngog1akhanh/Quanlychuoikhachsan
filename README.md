@@ -13,7 +13,7 @@ Nhánh `codex/integrate-lmt-api` tích hợp website của Trung, WinForms/API m
 
 > **Máy mới, chưa có database?** Làm theo hướng dẫn từng bước: [docs/HUONG_DAN_CAI_DAT_TU_DAU.md](docs/HUONG_DAN_CAI_DAT_TU_DAU.md) (cài phần mềm → tạo database → khai báo kết nối → chạy → đăng nhập → xử lý lỗi).
 
-**Thành viên mới pull về chỉ cần chạy MỘT file:** [`Quanlychuoikhachsan/Database/Install/hotel_management_full.sql`](Quanlychuoikhachsan/Database/Install/hotel_management_full.sql). File tạo database `hotel_management` gồm toàn bộ bảng, quyền, ràng buộc **và dữ liệu demo** (tài khoản, 24 phòng, booking, hóa đơn lịch sử cho báo cáo, kho, việc buồng phòng). **Không chạy thêm** script nào trong `Database/Scripts` sau file này.
+**Thành viên mới pull về chỉ cần chạy MỘT file:** [`Quanlychuoikhachsan/Database/Install/hotel_management_full.sql`](Quanlychuoikhachsan/Database/Install/hotel_management_full.sql). File tạo database `hotel_management` gồm toàn bộ bảng, quyền, ràng buộc **và dữ liệu demo** (tài khoản, 32 phòng thuộc 7 hạng, booking, hóa đơn lịch sử cho báo cáo, kho, việc buồng phòng). **Không chạy thêm** script nào trong `Database/Scripts` sau file này.
 
 1. Cài MySQL >= 8.0.16 (hoặc MariaDB >= 10.4) và MySQL Workbench.
 2. Workbench: **File → Open SQL Script…** → chọn `hotel_management_full.sql` → bấm ⚡ (**Execute all**). Kết quả cuối phải là `READY_WITH_DEMO_DATA`.

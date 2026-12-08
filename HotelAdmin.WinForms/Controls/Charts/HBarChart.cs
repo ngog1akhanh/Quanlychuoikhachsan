@@ -34,17 +34,20 @@ public class HBarChart : ChartBase
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        // [BDN-V1] Nền + không có dữ liệu thì hiện "Chưa có dữ liệu"
         var g = e.Graphics;
         g.Clear(AppTheme.EffectiveBack(Parent));
         AppTheme.HighQuality(g);
         if (items.Count == 0 || items.All(x => x.Value <= 0)) { PaintEmpty(g); return; }
 
+        // [BDN-V2] Giá trị lớn nhất, độ rộng cột tên / cột số, chiều cao mỗi hàng
         var max = items.Max(x => x.Value);
         var nameW = Math.Min(Width * 2 / 5, items.Max(x => TextRenderer.MeasureText(x.Label, Font).Width) + 12);
         var valueW = items.Max(x => TextRenderer.MeasureText(Format(x.Value), AppTheme.SmallBold).Width) + 10;
         var rowH = RowHeight;
         var barH = Math.Max(6f, Math.Min(22f, rowH * 0.6f));
         var barMax = Math.Max(10, Width - nameW - valueW - 6);
+        // [BDN-V4] Vẽ từng hàng: tên bên trái, thanh nền, thanh giá trị (dài = giá trị ÷ max), số bên phải
         for (var i = 0; i < items.Count; i++)
         {
             var y = 2 + i * rowH;

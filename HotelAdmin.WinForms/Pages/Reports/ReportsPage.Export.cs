@@ -49,6 +49,26 @@ public sealed partial class ReportsPage
         }
     }
 
+    /// <summary>Nút "In" (07/12/2026): in bảng số liệu đầu tiên có dữ liệu của tab đang mở, giữ nguyên cột như trên màn hình.</summary>
+    private void PrintCurrent()
+    {
+        if (CurrentView is not ReportView view) return;
+        if (view.Grids.FirstOrDefault(g => g.Grid.Rows.Count > 0) is not { Grid: not null } table)
+        {
+            Ui.Info(FindForm(), "Tab này chưa có dữ liệu để in. Bấm \"Xem\" để tải báo cáo trước.");
+            return;
+        }
+        var columns = table.Grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).ToList();
+        var bands = table.Grid is PivotGrid { HasGroups: true } pivot ? pivot.Bands().SelectMany(b => Enumerable.Repeat(b.Text, b.Span)).ToList() : null;
+        ReportPrinter.Preview(FindForm(), new PrintDoc(
+            view.ExportTitle ?? table.Title, null,
+            [("Bảng", table.Title), ("Người in", Session.DisplayName)],
+            columns.Select((c, i) => (bands is not null && i < bands.Count && bands[i].Length > 0 ? $"{c.HeaderText} {bands[i].Replace("Năm ", "")}" : c.HeaderText,
+                Math.Max(30f, c.FillWeight), c.DefaultCellStyle.Alignment is DataGridViewContentAlignment.MiddleRight)).ToArray(),
+            table.Grid.Rows.Cast<DataGridViewRow>().Select(r => columns.Select(c => r.Cells[c.Index].Value?.ToString() ?? "").ToArray()).ToList(),
+            [], Signatures: false, Landscape: columns.Count > 6));
+    }
+
     /// <summary>File Excel có định dạng: 1 sheet, các bảng xếp dọc giống màn hình.</summary>
     private static SimpleXlsx BuildXlsx(ReportView view, string title)
     {
@@ -63,6 +83,7 @@ public sealed partial class ReportsPage
             if (grid.Rows.Count == 0) continue;
             var columns = grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).ToList();
             sheet.Blank().TableTitle(tableTitle);
+            if (grid is PivotGrid { HasGroups: true } pivot) sheet.Bands(pivot.Bands());
             sheet.Header(columns.Select(c => c.HeaderText), freeze: single);
             var index = 0;
             foreach (DataGridViewRow row in grid.Rows)
@@ -100,7 +121,7 @@ public sealed partial class ReportsPage
         return SimpleXlsx.Cell.Of(number, number == decimal.Truncate(number) ? SimpleXlsx.Kind.Integer : SimpleXlsx.Kind.Decimal);
     }
 
-    /// <summary>CSV: dấu phân cách theo cài đặt vùng của Windows, số ghi dạng số, chặn chèn công thức.</summary>
+    /// <summary>[XL-CSV] CSV: dấu phân cách theo cài đặt vùng của Windows, số ghi dạng số, chặn chèn công thức.</summary>
     private static string BuildCsv(ReportView view, string title)
     {
         // S-04: App hiển thị kiểu Việt Nam, còn CSV vẫn theo vùng Windows (Program.WindowsCulture) để Excel trên máy mở đúng.

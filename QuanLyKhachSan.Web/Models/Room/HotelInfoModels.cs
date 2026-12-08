@@ -14,10 +14,16 @@ public sealed record HotelInfoView(
     IReadOnlyList<PromotionItem> Promotions,
     IReadOnlyList<EventItem> Events,
     // true = lấy từ database qua API; false = thông tin mặc định trong code (mock hoặc API lỗi).
-    bool FromDatabase);
+    bool FromDatabase,
+    // Nội dung web loại "Ưu đãi" viết tay (không gắn đợt khuyến mãi) – hiện riêng dưới mục Ưu đãi (07/12/2026).
+    IReadOnlyList<PromotionItem>? Notices = null);
 
 public sealed record PolicyItem(string Title, string Text);
-public sealed record PromotionItem(string Tag, string Title, string Text, string Period);
+// Points = các dòng hình thức của đợt (Ưu đãi / Voucher / Đơn nhóm, ngày áp dụng) – null với thông báo viết tay.
+public sealed record PromotionItem(string Tag, string Title, string Text, string Period, IReadOnlyList<string>? Points = null);
+
+/// <summary>Một chính sách cọc (để tạm tính cọc theo ngày nhận phòng, giống BookingService của API).</summary>
+public sealed record DepositRule(string Name, string Type, decimal Value, DateOnly? From, DateOnly? To);
 public sealed record EventItem(string Date, string Title, string Text, string? Tag = null);
 
 /// <summary>

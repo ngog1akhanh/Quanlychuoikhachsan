@@ -22,16 +22,19 @@ public class DonutChart : ChartBase
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        // [BDT-V1] Nền + tổng = 0 thì hiện "Chưa có dữ liệu"
         var g = e.Graphics;
         g.Clear(AppTheme.EffectiveBack(Parent));
         AppTheme.HighQuality(g);
         var total = segments.Sum(s => s.Value);
         if (total <= 0) { PaintEmpty(g); return; }
 
+        // [BDT-V2] Khung hình tròn (chiếm ~½ chiều ngang) + độ dày vòng
         var size = Math.Min(Height - 10, (int)(Width * 0.48));
         var rect = new RectangleF(4, (Height - size) / 2f, size, size);
         var thickness = size * 0.26f;
         var start = -90f;
+        // [BDT-V4] Vẽ từng lát: góc = giá trị ÷ tổng × 360°, bắt đầu từ -90° (đỉnh)
         foreach (var s in segments)
         {
             var sweep = (float)(s.Value / total * 360);
@@ -41,6 +44,7 @@ public class DonutChart : ChartBase
             start += sweep;
         }
 
+        // [BDT-V5] Chữ ở giữa vòng (tổng + tiêu đề)
         // Chữ giữa
         var center = Rectangle.Round(rect);
         TextRenderer.DrawText(g, CenterValue, AppTheme.KpiSmall, new Rectangle(center.X, center.Y + center.Height / 2 - 22, center.Width, 26),
@@ -48,6 +52,7 @@ public class DonutChart : ChartBase
         TextRenderer.DrawText(g, CenterTitle, AppTheme.Small, new Rectangle(center.X, center.Y + center.Height / 2 + 4, center.Width, 18),
             AppTheme.TextMuted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
+        // [BDT-V6] Chú thích bên phải: chấm màu, %, tên
         // Chú thích
         var lx = (int)rect.Right + 18;
         var lineH = 24;

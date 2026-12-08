@@ -1,6 +1,10 @@
 ﻿@page "/thong-tin-chinh-sach"
+@inject HotelInfoService InfoSvc
 
-<PageTitle>Thông tin &amp; chính sách – @HotelInfo.Name</PageTitle>
+@* 07/12/2026: trang lấy dữ liệu từ database qua GET /v1/public/hotel-info (HotelInfoService) – chính sách cọc / hủy / phụ thu
+   và ưu đãi khớp với App quản lý. Trước đây trang đọc chữ viết sẵn trong code (HotelInfo.Policies / Promotions). *@
+
+<PageTitle>Thông tin &amp; chính sách – @(_info?.Name ?? HotelInfo.Name)</PageTitle>
 
 <section class="container section info-page">
     <div class="section-head">
@@ -16,57 +20,109 @@
         <a href="thong-tin-chinh-sach#su-kien">Sự kiện</a>
     </nav>
 
-    <section id="thong-tin" class="info-block">
-        <h2>Thông tin khách sạn</h2>
-        <div class="info-facts">
-            <div><span>Địa chỉ</span><strong>@HotelInfo.Address</strong></div>
-            <div><span>Nhận phòng</span><strong>Từ @HotelInfo.CheckInTime</strong></div>
-            <div><span>Trả phòng</span><strong>Trước @HotelInfo.CheckOutTime</strong></div>
-        </div>
-    </section>
-
-    <section id="chinh-sach" class="info-block">
-        <h2>Chính sách</h2>
-        <div class="policy-grid">
-            @foreach (var p in HotelInfo.Policies)
+    @if (_info is null)
+    {
+        <p class="muted">Đang tải thông tin…</p>
+    }
+    else
+    {
+        <section id="thong-tin" class="info-block">
+            <h2>Thông tin khách sạn</h2>
+            <div class="info-facts">
+                <div><span>Địa chỉ</span><strong>@_info.Address</strong></div>
+                <div><span>Nhận phòng</span><strong>Từ @_info.CheckInTime</strong></div>
+                <div><span>Trả phòng</span><strong>Trước @_info.CheckOutTime</strong></div>
+            </div>
+            @if (!_info.FromDatabase)
             {
-                <div class="policy-item"><span class="policy-mark">✳</span><h3>@p.Title</h3><p>@p.Text</p></div>
+                <p class="muted small mt-2">Chưa kết nối được máy chủ – đang hiện thông tin mặc định.</p>
             }
-        </div>
-    </section>
+        </section>
 
-    <section id="uu-dai" class="info-block">
-        <h2>Ưu đãi</h2>
-        <div class="info-cards">
-            @foreach (var o in HotelInfo.Promotions)
+        <section id="chinh-sach" class="info-block">
+            <h2>Chính sách</h2>
+            <div class="policy-grid">
+                @foreach (var p in _info.Policies)
+                {
+                    <div class="policy-item"><span class="policy-mark">✳</span><h3>@p.Title</h3><p>@p.Text</p></div>
+                }
+            </div>
+        </section>
+
+        <section id="uu-dai" class="info-block">
+            <h2>Ưu đãi</h2>
+            @if (_info.Promotions.Count == 0)
             {
-                <article class="info-card">
-                    <span class="info-tag">@o.Tag</span>
-                    <h3>@o.Title</h3>
-                    <p>@o.Text</p>
-                    <small>@o.Period</small>
-                </article>
+                <p class="muted">Hiện chưa có chương trình khuyến mãi nào đang mở.</p>
             }
-        </div>
-        <a class="btn btn-primary mt-2" href="rooms">Đặt phòng ngay</a>
-    </section>
-
-    <section id="su-kien" class="info-block">
-        <h2>Sự kiện đặc biệt</h2>
-        <div class="info-cards">
-            @foreach (var e in HotelInfo.Events)
+            <div class="info-cards">
+                @foreach (var o in _info.Promotions)
+                {
+                    <article class="info-card">
+                        <span class="info-tag">@o.Tag</span>
+                        <h3>@o.Title</h3>
+                        @if (!string.IsNullOrWhiteSpace(o.Text))
+                        {
+                            <p>@o.Text</p>
+                        }
+                        @if (o.Points is { Count: > 0 } points)
+                        {
+                            <ul class="promo-points">
+                                @foreach (var pt in points)
+                                {
+                                    <li>@pt</li>
+                                }
+                            </ul>
+                        }
+                        <small>@o.Period</small>
+                    </article>
+                }
+            </div>
+            @if (_info.Notices is { Count: > 0 } notices)
             {
-                <article class="info-card">
-                    <span class="info-tag info-tag-event">@e.Date</span>
-                    <h3>@e.Title</h3>
-                    <p>@e.Text</p>
-                </article>
+                <h3 class="mt-3">Thông báo khác</h3>
+                <div class="info-cards">
+                    @foreach (var n in notices)
+                    {
+                        <article class="info-card">
+                            <span class="info-tag">@n.Tag</span>
+                            <h3>@n.Title</h3>
+                            <p>@n.Text</p>
+                            <small>@n.Period</small>
+                        </article>
+                    }
+                </div>
             }
-        </div>
-    </section>
+            <a class="btn btn-primary mt-2" href="rooms">Đặt phòng ngay</a>
+        </section>
 
-    <div class="contact-ribbon">
-        <div><span class="section-kicker">CẦN HỖ TRỢ?</span><h3>Chúng tôi luôn sẵn sàng giúp bạn.</h3><p>@HotelInfo.Address</p></div>
-        <div class="contact-actions"><a href="tel:@HotelInfo.PhoneRaw">☎ @HotelInfo.Phone</a><a href="mailto:@HotelInfo.Email">✉ Gửi email</a></div>
-    </div>
+        <section id="su-kien" class="info-block">
+            <h2>Sự kiện đặc biệt</h2>
+            @if (_info.Events.Count == 0)
+            {
+                <p class="muted">Chưa có sự kiện sắp diễn ra.</p>
+            }
+            <div class="info-cards">
+                @foreach (var ev in _info.Events)
+                {
+                    <article class="info-card">
+                        <span class="info-tag info-tag-event">@ev.Date</span>
+                        <h3>@ev.Title</h3>
+                        <p>@ev.Text</p>
+                    </article>
+                }
+            </div>
+        </section>
+
+        <div class="contact-ribbon">
+            <div><span class="section-kicker">CẦN HỖ TRỢ?</span><h3>Chúng tôi luôn sẵn sàng giúp bạn.</h3><p>@_info.Address</p></div>
+            <div class="contact-actions"><a href="tel:@_info.PhoneRaw">☎ @_info.Phone</a><a href="mailto:@_info.Email">✉ Gửi email</a></div>
+        </div>
+    }
 </section>
+
+@code {
+    private HotelInfoView? _info;
+
+    protected override async Task OnInitializedAsync() => _info = await InfoSvc.GetAsync();
+}

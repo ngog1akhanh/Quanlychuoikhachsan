@@ -76,4 +76,4 @@ Buong phong (HOUSEKEEPING): luc.huynh@hotel.com, men.ly@hotel.com, toan.mai@hote
 Dich vu (SERVICE): khoi.chau@hotel.com, ngoc.kieu@hotel.com
 Kho (WAREHOUSE): thinh.lam@hotel.com
 Quan ly (MANAGER): diem.phan@hotel.com
-Khach hang web: ~50 khach ma KHLSxxx co tai khoan, vd phuc.cong3@gmail.com, vinh.hoang6@gmail.com (xem bang tai_khoan).
+Khach hang web: ~50 khach (ma KH-0023 .. KH-0202) co tai khoan, vd phuc.cong3@gmail.com, vinh.hoang6@gmail.com (xem bang tai_khoan).

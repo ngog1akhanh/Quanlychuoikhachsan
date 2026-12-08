@@ -69,6 +69,8 @@ public sealed class AccountService(
 
         dbContext.KhachHangs.Add(customer);
         await dbContext.SaveChangesAsync(cancellationToken);
+        customer.MaKhachHang = CustomerCode.FromId(customer.Id); // 08/12/2026: mã chính thức KH-<id>
+        await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return ToCustomerResponse(customer);

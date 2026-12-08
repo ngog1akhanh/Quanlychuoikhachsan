@@ -461,6 +461,18 @@ html {
         margin: 0 0 10px;
     }
 
+/* 07/12/2026: các hình thức của một đợt khuyến mãi (Ưu đãi / Voucher / Đơn nhóm) */
+.promo-points {
+    margin: 6px 0 10px;
+    padding-left: 18px;
+    font-size: .92rem;
+    line-height: 1.5;
+}
+
+    .promo-points li {
+        margin-bottom: 4px;
+    }
+
     .info-card small {
         color: var(--navy-3);
         font-weight: 600;

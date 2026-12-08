@@ -144,7 +144,8 @@
                         <div class="summary-row"><span class="muted">Giá gốc</span><s class="muted">@Fmt.Money(BaseTotal)</s></div>
                     }
                     <div class="summary-row total"><span>Tạm tính</span><span>@Fmt.Money(Total)</span></div>
-                    <div class="summary-row deposit"><span>Tiền cọc (@((HotelInfo.DepositRate * 100).ToString("0"))%)</span><b>@Fmt.Money(Math.Round(Total * HotelInfo.DepositRate, 0))</b></div>
+                    @{ var deposit = HotelInfo.EstimateDeposit(State.Query.CheckIn, Total, State.Query.Nights); }
+                    <div class="summary-row deposit"><span>Tiền cọc (@deposit.Label)</span><b>@Fmt.Money(deposit.Amount)</b></div>
 
                     <button type="button" class="btn btn-primary btn-lg btn-block mt-2" disabled="@_quoting" @onclick="BookNow">
                         Đặt @(_qty > 1 ? $"{_qty} phòng" : "phòng này")
@@ -321,6 +322,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        // Chính sách cọc theo ngày nhận phòng (07/12/2026) – nạp trước để ô "Tiền cọc" tính đúng như lúc giữ phòng.
+        await InfoSvc.EnsureDepositRulesAsync();
         _loading = true;
         _error = null;
         try

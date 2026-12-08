@@ -25,6 +25,11 @@ public class BarChart : ChartBase
     /// <summary>Tự làm mờ kỳ đang chạy (tháng/quý/năm/ngày hiện tại). Tắt khi "So sánh cùng kỳ".</summary>
     public bool FadeCurrent { get; set; } = true;
 
+    /// <summary>Chú thích nằm DƯỚI biểu đồ, tự xuống dòng (dùng cho các tab xếp hạng của Báo cáo). Mặc định: ở trên.</summary>
+    public bool LegendBottom { get; set; }
+
+    private int legendHeight;
+
     /// <summary>Chỉ số kỳ bị làm mờ; -1 = không có.</summary>
     public int FadedIndex { get; private set; } = -1;
 
@@ -59,7 +64,25 @@ public class BarChart : ChartBase
         return Array.FindIndex(labels, l => keys.Contains(l));
     }
 
-    private Rectangle Plot => new(46, 34, Math.Max(10, Width - 46 - 10), Math.Max(10, Height - 34 - (groups is null ? 28 : 50)));
+    private Rectangle Plot => LegendBottom
+        ? new(56, 12, Math.Max(10, Width - 56 - 10), Math.Max(10, Height - 12 - (groups is null ? 28 : 50) - legendHeight))
+        : new(46, 34, Math.Max(10, Width - 46 - 10), Math.Max(10, Height - 34 - (groups is null ? 28 : 50)));
+
+    /// <summary>Vị trí từng mục chú thích khi đặt dưới biểu đồ (xuống dòng khi hết bề rộng).</summary>
+    private List<(BarSeries Series, Point At)> BottomLegend(Graphics g)
+    {
+        var items = new List<(BarSeries, Point)>();
+        int x = 56, row = 0;
+        foreach (var s in series)
+        {
+            var w = TextRenderer.MeasureText(g, s.Name, Font).Width + 26;
+            if (x + w > Width - 6 && x > 56) { x = 56; row++; }
+            items.Add((s, new Point(x, row * 20)));
+            x += w;
+        }
+        legendHeight = series.Count == 0 ? 0 : (row + 1) * 20 + 8;
+        return items;
+    }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -76,14 +99,27 @@ public class BarChart : ChartBase
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        // [BDC-V1] Nền + chưa có dữ liệu thì hiện "Chưa có dữ liệu"
         var g = e.Graphics;
         g.Clear(AppTheme.EffectiveBack(Parent));
         AppTheme.HighQuality(g);
         if (labels.Length == 0 || series.Count == 0) { PaintEmpty(g); return; }
 
-        // Chú thích
+        // [BDC-V6] Chú thích (chấm màu + tên chuỗi) ở trên cùng – hoặc dưới cùng khi LegendBottom
         var lx = 0;
-        foreach (var s in series)
+        if (LegendBottom)
+        {
+            var items = BottomLegend(g);
+            var top = Height - legendHeight + 4;
+            foreach (var (s, at) in items)
+            {
+                using var b = new SolidBrush(s.Color);
+                using var dot = AppTheme.RoundedRect(new RectangleF(at.X, top + at.Y + 4, 10, 10), 2);
+                g.FillPath(b, dot);
+                TextRenderer.DrawText(g, s.Name, Font, new Point(at.X + 14, top + at.Y), AppTheme.TextSoft);
+            }
+        }
+        else foreach (var s in series)
         {
             using var b = new SolidBrush(s.Color);
             g.FillEllipse(b, lx, 6, 9, 9);
@@ -94,8 +130,10 @@ public class BarChart : ChartBase
             TextRenderer.DrawText(g, "* kỳ hiện tại, chưa kết thúc", Font, new Rectangle(lx, 2, Math.Max(0, Width - lx), 18), AppTheme.TextMuted,
                 TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
 
+        // [BDC-V2] Khung vẽ + giá trị lớn nhất trục Y (làm tròn đẹp)
         var p = Plot;
         var max = FixedMax ?? NiceMax(series.SelectMany(s => s.Values).DefaultIfEmpty(0).Max());
+        // [BDC-V3] Lưới ngang + nhãn trục Y (5 mức: 0, ¼, ½, ¾, max)
         using (var grid = new Pen(AppTheme.Border) { DashStyle = DashStyle.Dash })
         {
             for (var i = 0; i <= 4; i++)
@@ -107,6 +145,7 @@ public class BarChart : ChartBase
             }
         }
 
+        // [BDC-V4] Vẽ cột: mỗi kỳ 1 "ô" (slot), mỗi chuỗi 1 cột; chiều cao = giá trị ÷ max × chiều cao khung
         var slot = p.Width / (float)labels.Length;
         var barW = Math.Max(1f, Math.Min(26f, slot * 0.6f / series.Count));
         var gap = series.Count > 1 && slot < 30 ? 1 : 4;
@@ -139,6 +178,7 @@ public class BarChart : ChartBase
                     g.DrawPath(pen, path);
                 }
             }
+            // [BDC-V5] Nhãn trục X (bỏ bớt khi quá dày)
             if (i % step == 0 || faded)
                 TextRenderer.DrawText(g, shortLabels[i] + (faded ? "*" : ""), Font, new Rectangle((int)(cx - Math.Max(slot, labelW) / 2), p.Bottom + 6, (int)Math.Max(slot, labelW), 18),
                     faded ? AppTheme.TextSoft : AppTheme.TextMuted, TextFormatFlags.HorizontalCenter);
@@ -162,6 +202,7 @@ public class BarChart : ChartBase
             }
         }
 
+        // [BDC-V7] Tooltip khi rê chuột vào một kỳ
         if (hoverIndex >= 0)
         {
             var cx = p.Left + slot * hoverIndex + slot / 2;

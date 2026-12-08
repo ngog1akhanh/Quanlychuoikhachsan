@@ -18,6 +18,7 @@ public sealed partial class ReportsPage
     private ReportView Inventory()
     {
         var r = new ReportView(2);
+        // [KHO-G1] Bộ lọc (kỳ / ngày / lựa chọn riêng của tab)
         var f = AddPeriodFilter(r, 0);
         var warehouse = Inputs.Combo([]);
         warehouse.Width = 220;
@@ -25,12 +26,14 @@ public sealed partial class ReportsPage
         r.AddFilter(warehouse);
         r.MoveActionsToEnd();
         warehouse.SelectionChangeCommitted += async (_, _) => await r.ReloadAsync();
+        // [KHO-G2] Thẻ số (KPI) phía trên
         var items = r.Kpi("Mặt hàng", Glyph.Package, true);
         var below = r.Kpi("Dưới mức tối thiểu", Glyph.Warning);
         var received = r.Kpi("Tổng nhập trong kỳ", Glyph.ArrowIn);
         var issued = r.Kpi("Tổng xuất trong kỳ", Glyph.ArrowOut);
         // Tiền khách sạn chi ra để nhập hàng – tách khỏi doanh thu, không đi qua ca thu ngân.
         var cost = r.Kpi("Chi phí nhập hàng", Glyph.Card);
+        // [KHO-G4] Bảng chi tiết
         var grid = r.Grid("Nhập – xuất – tồn theo mặt hàng (chọn một dòng để xem chi tiết)", 0, 0,
             ("Mặt hàng", 150, false), ("Nhập", 55, true), ("Xuất", 55, true), ("Tồn", 55, true), ("Cảnh báo", 70, false));
         r.SpanLastRows(2);
@@ -81,6 +84,7 @@ public sealed partial class ReportsPage
         }
         grid.SelectionChanged += async (_, _) => await ShowItemAsync();
 
+        // [KHO-G5] Tải dữ liệu khi bấm Xem: G5.1 gọi API → G5.2 đổ thẻ → G5.3 vẽ biểu đồ → G5.4 đổ bảng
         r.Loader = async () =>
         {
             if (!ValidRange(f)) return;
@@ -91,9 +95,11 @@ public sealed partial class ReportsPage
                 if (warehouse.Items.Count > 0) warehouse.SelectedIndex = 0;
             }
             if (warehouse.SelectedItem is not Choice<long> w) { Ui.Info(FindForm(), "Chưa có kho nào."); return; }
+            // [KHO-G5.1] Gọi API (API → lớp BLL → lớp DAL)
             var rows = J.Items(await Report(f, "inventory", ("warehouseId", w.Value)));
             var purchases = await Report(f, "purchases", ("warehouseId", w.Value));
             if (r.IsDisposed) return;
+            // [KHO-G5.2] Đổ số vào thẻ
             items.Value = rows.Count.ToString();
             below.Value = rows.Count(e => J.Bool(e, "below_minimum")).ToString();
             received.Value = J.Qty(rows.Sum(e => J.Dec(e, "received")));
@@ -103,6 +109,7 @@ public sealed partial class ReportsPage
             var ordered = rows.OrderByDescending(e => J.Bool(e, "below_minimum")).ThenByDescending(e => J.Dec(e, "purchase_value")).ToList();
             ids.Clear();
             ids.AddRange(ordered.Select(e => J.Long(e, "item_id")));
+            // [KHO-G5.4] Đổ bảng
             ReportView.Fill(grid, ordered.Select(e => new object?[]
             {
                 $"{J.Str(e, "ma_hang")} · {J.Str(e, "ten_hang")}", J.Qty(J.Dec(e, "received")), J.Qty(J.Dec(e, "issued")),

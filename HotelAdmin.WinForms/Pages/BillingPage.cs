@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using HotelAdmin.Controls;
 using HotelAdmin.Forms.Dialogs;
@@ -61,9 +60,8 @@ public sealed class BillingPage : ModulePage
                 when: r => J.Str(r, "status") is "DA_PHAT_HANH" or "TT_MOT_PHAN" && J.Dec(r, "due") > 0)
             .AddAction("Chốt hóa đơn", r => PrepareInvoiceAsync(r!.Value), "BILLING_WRITE", when: r => J.Str(r, "status") == "NHAP")
             .AddAction("Xem chi tiết", r => ShowRoomInvoiceAsync(r!.Value))
-            .AddAction("In", r => PrintAsync(r!.Value), when: r => J.Str(r, "status") != "NHAP")
-            .AddAction("Gửi khách", r => SendInvoiceAsync(r!.Value), "BILLING_WRITE",
-                when: r => J.Bool(r, "has_account") && J.Str(r, "status") is not ("NHAP" or "DA_HUY"))
+            .AddAction("In hóa đơn", r => PrintRoomInvoiceAsync(r!.Value), when: r => J.Str(r, "status") != "NHAP")
+            // 07/12/2026: bỏ nút "Bản HTML" (trùng với "In hóa đơn") và "Gửi khách" (chỉ gửi đường dẫn API, khách không mở được).
             // Chỉ hủy được khi khách còn ở (để lập lại hóa đơn thay thế); đã trả phòng thì dùng phiếu hoàn.
             .AddAction("Hủy hóa đơn", r => VoidAsync(r!.Value, $"v1/invoices/{J.Long(r.Value, "id")}:void"), "BILLING_WRITE",
                 when: r => J.Str(r, "status") != "DA_HUY" && J.Str(r, "booking_status") != "DA_TRA");
@@ -182,19 +180,55 @@ public sealed class BillingPage : ModulePage
         ];
     }
 
-    private async Task<bool> PrintAsync(JsonElement row)
+    // =====================================================================
+    // In hóa đơn (07/12/2026): PrintDocument + xem trước (ReportPrinter) – in giấy hoặc "Microsoft Print to PDF"
+    // =====================================================================
+    private async Task<bool> PrintRoomInvoiceAsync(JsonElement row)
     {
-        var html = await Api.GetTextAsync($"v1/invoices/{J.Long(row, "id")}/print");
-        var path = Path.Combine(Path.GetTempPath(), $"hoa-don-{J.Str(row, "invoice_code")}.html");
-        await File.WriteAllTextAsync(path, html);
-        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        var detail = await Api.GetJsonAsync($"v1/invoices/{J.Long(row, "id")}");
+        var lines = J.Items(detail, "lines").Select((l, i) => new[]
+        {
+            (i + 1).ToString(), Labels.Of(J.StrOrNull(l, "loai_dong")), J.Str(l, "noi_dung"), J.DateText(J.Day(l, "ngay_ap_dung")),
+            J.Qty(J.Dec(l, "so_luong")), J.Money(J.Dec(l, "don_gia")), J.Money(J.Dec(l, "thanh_tien"))
+        }).ToList();
+        ReportPrinter.Preview(FindForm(), new PrintDoc(
+            "Hóa đơn tiền phòng", J.Str(row, "invoice_code"),
+            [("Khách hàng", J.Str(row, "customer_name")), ("Mã booking", J.Str(row, "booking_code")),
+             ("Phòng", J.Str(row, "rooms")), ("Ngày lập", J.TimeText(J.Time(row, "issued_at"))),
+             ("Trạng thái", Labels.Of(J.Str(row, "status"))), ("Nhân viên in", Session.DisplayName)],
+            [("STT", 5, false), ("Loại", 13, false), ("Nội dung", 34, false), ("Ngày", 12, false), ("SL", 7, true), ("Đơn giá", 14, true), ("Thành tiền", 15, true)],
+            lines,
+            [("Tiền phòng", J.MoneyVnd(J.Dec(row, "room_amount")), false), ("Phụ thu", J.MoneyVnd(J.Dec(row, "surcharge")), false),
+             ("Bồi thường", J.MoneyVnd(J.Dec(row, "compensation")), false), ("VAT", J.MoneyVnd(J.Dec(row, "vat")), false),
+             ("TỔNG CỘNG", J.MoneyVnd(J.Dec(row, "total")), true), ("Cọc đã trừ", J.MoneyVnd(J.Dec(row, "deposit_applied")), false),
+             ("Đã thu", J.MoneyVnd(J.Dec(row, "paid")), false), ("CÒN PHẢI THU", J.MoneyVnd(J.Dec(row, "due")), true)],
+            Note: "Cảm ơn quý khách đã lưu trú. Vui lòng kiểm tra kỹ hóa đơn trước khi ký."));
         return false;
     }
 
-    private async Task<bool> SendInvoiceAsync(JsonElement row)
+    private async Task<bool> PrintServiceInvoiceAsync(JsonElement row)
     {
-        await Api.PostJsonAsync($"v1/invoices/{J.Long(row, "id")}:send");
-        Ui.Info(Owner, "Đã gửi đường dẫn hóa đơn vào hộp thư tài khoản của khách.");
+        var detail = await Api.GetJsonAsync($"v1/service-invoices/{J.Long(row, "id")}");
+        var items = J.Items(detail, "lines");
+        // Tên dịch vụ theo thứ tự dòng (cột "Dịch vụ" của danh sách); thiếu thì ghi "Dịch vụ".
+        var names = J.Str(row, "services").Split(", ", StringSplitOptions.RemoveEmptyEntries);
+        var lines = items.Select((l, i) => new[]
+        {
+            (i + 1).ToString(), names.Length == items.Count ? names[i] : "Dịch vụ", J.Money(J.Dec(l, "thanh_tien"))
+        }).ToList();
+        var methods = await lookups.NamesAsync(Lookups.PaymentMethodsUrl, "ten_phuong_thuc");
+        var payments = J.Items(detail, "payments").Where(p => J.Str(p, "trang_thai") == "THANH_CONG")
+            .Select(p => $"{J.TimeText(J.Time(p, "thoi_gian_thanh_toan"))} · {methods.GetValueOrDefault(J.Long(p, "phuong_thuc_id"))} · {J.MoneyVnd(J.Dec(p, "so_tien"))}").ToList();
+        ReportPrinter.Preview(FindForm(), new PrintDoc(
+            "Hóa đơn dịch vụ", J.Str(row, "invoice_code"),
+            [("Khách hàng", J.Str(row, "customer_name")), ("Mã booking", J.Str(row, "booking_code")),
+             ("Ngày lập", J.TimeText(J.Time(row, "issued_at"))), ("Trạng thái", Labels.Of(J.Str(row, "status"))),
+             ("Nhân viên in", Session.DisplayName)],
+            [("STT", 8, false), ("Dịch vụ", 62, false), ("Thành tiền", 30, true)],
+            lines,
+            [("TỔNG CỘNG", J.MoneyVnd(J.Dec(row, "total")), true), ("Đã thu", J.MoneyVnd(J.Dec(row, "paid")), false),
+             ("CÒN PHẢI THU", J.MoneyVnd(J.Dec(detail, "due")), true)],
+            Note: payments.Count == 0 ? null : "Đã thanh toán: " + string.Join("; ", payments)));
         return false;
     }
 
@@ -228,6 +262,7 @@ public sealed class BillingPage : ModulePage
             .AddAction("Thu tiền", r => PayServiceInvoiceAsync(r!.Value), "BILLING_PAYMENT_WRITE", primary: true,
                 when: r => J.Str(r, "status") is "DA_PHAT_HANH" or "TT_MOT_PHAN" && J.Dec(r, "due") > 0)
             .AddAction("Xem chi tiết", r => ShowServiceInvoiceAsync(r!.Value))
+            .AddAction("In hóa đơn", r => PrintServiceInvoiceAsync(r!.Value))
             .AddAction("Hủy hóa đơn", r => VoidAsync(r!.Value, $"v1/service-invoices/{J.Long(r.Value, "id")}:void"), "BILLING_WRITE",
                 when: r => J.Str(r, "status") != "DA_HUY");
         view.DefaultAction = r => ShowServiceInvoiceAsync(r!.Value);

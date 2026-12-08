@@ -14,6 +14,22 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "Quanlychuoikhachsan/Database/Scripts/seed_lich_su_3_nam.sql"
 
 ROOMS = 24          # 24 phòng trong seed_demo (thứ tự theo id)
+# 07/12/2026: 3 hạng phòng mới thêm SAU 24 phòng cũ trong seed_demo (thứ tự id 24..31). Booking của chúng sinh bằng
+# random RIÊNG (seed 2026), mã từ LS-20001, nên toàn bộ lịch sử 24 phòng cũ giữ nguyên như trước.
+#   SUP Superior (4 phòng): bán cả 3 năm, công suất cao như phòng thường, có đặt đoàn 2–3 phòng.
+#   CNR Connecting Room (2 phòng): khách gia đình / nhóm, ở dài hơn, khoảng trống giữa các booking lớn hơn.
+#   VLA Villa (2 phòng): mới mở bán khoảng 12 tháng gần đây (từ ngày thứ 730 tính từ mốc), ít booking, ở dài, đông người.
+NEW_ROOMS = {"SUP": [24, 25, 26, 27], "CNR": [28, 29], "VLA": [30, 31]}
+NEW_PROFILES = {
+    # start: ngày bắt đầu bán (tính từ mốc); nights/gap: (giá trị, trọng số); adults/kids: (giá trị, trọng số) mỗi phòng
+    "SUP": dict(start=0, nights=([1, 2, 3, 4, 5, 7], [26, 34, 21, 10, 5, 4]), gap=([0, 1, 2, 3], [62, 22, 10, 6]),
+                adults=([1, 2], [30, 70]), kids=([0, 1], [80, 20])),
+    "CNR": dict(start=0, nights=([2, 3, 4, 5, 7], [30, 32, 20, 10, 8]), gap=([0, 1, 2, 3, 5, 8], [30, 22, 18, 13, 10, 7]),
+                adults=([2, 3, 4], [30, 35, 35]), kids=([0, 1, 2], [35, 35, 30])),
+    "VLA": dict(start=730, nights=([2, 3, 4, 5, 7], [25, 30, 22, 13, 10]), gap=([1, 3, 5, 8, 12, 16], [12, 20, 24, 20, 14, 10]),
+                adults=([3, 4, 5, 6], [20, 35, 25, 20]), kids=([0, 1, 2, 3], [30, 30, 25, 15])),
+}
+NEW_K_START = 20001
 HORIZON = 1135      # số ngày tính từ mốc (đầu tháng cách đây 36 tháng) – SQL tự bỏ phần chưa tới
 rnd = random.Random(2024)
 
@@ -118,59 +134,112 @@ def bookings():
     return out
 
 
+def new_room_bookings(rng):
+    """Lịch các phòng hạng mới (không chồng nhau), mỗi hạng theo NEW_PROFILES. Trả về (rooms[], off, nights, hạng)."""
+    out = []
+    busy = {r: bytearray(HORIZON + 20) for rooms in NEW_ROOMS.values() for r in rooms}
+
+    def free(room, off, nights):
+        return all(busy[room][d] == 0 for d in range(off, off + nights))
+
+    def take(room, off, nights):
+        for d in range(off, off + nights):
+            busy[room][d] = 1
+
+    for _ in range(40):  # đoàn 2–3 phòng Superior
+        off, nights, size = rng.randrange(0, HORIZON - 5), rng.choice([1, 2, 2, 3]), rng.choice([2, 2, 3])
+        picks = [r for r in rng.sample(NEW_ROOMS["SUP"], len(NEW_ROOMS["SUP"])) if free(r, off, nights)][:size]
+        if len(picks) < 2:
+            continue
+        for r in picks:
+            take(r, off, nights)
+        out.append((picks, off, nights, "SUP"))
+    for code, rooms in NEW_ROOMS.items():
+        prof = NEW_PROFILES[code]
+        for room in rooms:
+            d = prof["start"] + rng.randrange(0, 4)
+            while d < HORIZON:
+                nights = rng.choices(*prof["nights"])[0]
+                if d + nights <= HORIZON and free(room, d, nights):
+                    take(room, d, nights)
+                    out.append(([room], d, nights, code))
+                    d += nights + rng.choices(*prof["gap"])[0]
+                else:
+                    d += 1
+    out.sort(key=lambda x: (x[1], x[0][0]))
+    return out
+
+
 def main():
     cust = customers()
     bks = bookings()
     pool = 20 + len(cust)  # 20 khách sẵn có + khách mới
     bk_rows, room_rows, svc_rows = [], [], []
     for k, (rooms, off, nights) in enumerate(bks, start=1):
-        group = len(rooms) > 1
-        st = rnd.choices(["DA_TRA", "DA_HUY", "NO_SHOW"], [91, 7, 2])[0]
-        kenh = rnd.choices(["WEB", "QUAY", "DIEN_THOAI"], [48, 30, 22])[0]
-        # khách quen (20% đầu danh sách) quay lại nhiều hơn
-        c = rnd.randrange(0, pool // 5) if rnd.random() < 0.35 else rnd.randrange(0, pool)
-        lead = rnd.choices([0, 1, 3, 7, 14, 30, 60], [8, 12, 20, 25, 18, 12, 5])[0] + rnd.randrange(0, 3)
-        nv = rnd.choices(["NV002", "NV003", "NV001"], [62, 28, 10])[0]
-        pt = rnd.choices(["CHUYEN_KHOAN", "THE", "TIEN_MAT", "VIETQR"], [34, 28, 24, 14])[0]
-        promo = 1 if rnd.random() < 0.45 else 0       # có chọn khuyến mãi nếu đang có đợt
-        late = 1 if rnd.random() < 0.06 else 0         # trả phòng trễ -> phụ thu
-        rv = rv_room = rv_svc = rv_text = 0
-        reply = 0
-        if st == "DA_TRA" and rnd.random() < 0.32:
-            rv = rnd.choices([5, 4, 3, 2], [52, 33, 11, 4])[0]
-            rv_room = max(1, min(5, rv + rnd.choice([-1, 0, 0, 1])))
-            rv_svc = max(1, min(5, rv + rnd.choice([-1, 0, 0, 0, 1])))
-            rv_text = rnd.randrange(len(REVIEWS[rv]))
-            reply = 1 if rnd.random() < (0.9 if rv <= 3 else 0.45) else 0
-        bk_rows.append(f"({k},{off},{nights},{rnd.random():.4f},'{st}','{kenh}',{c},{lead},'{nv}','{pt}',{promo},{late},{rv},{rv_room},{rv_svc},{rv_text},{reply})")
-        for r in rooms:
+        add_booking(rnd, k, rooms, off, nights, pool, bk_rows, room_rows, svc_rows)
+    # Hạng phòng mới (07/12/2026): random riêng -> không làm đổi dữ liệu 24 phòng cũ ở trên.
+    rng_new = random.Random(2026)
+    new_bks = new_room_bookings(rng_new)
+    for i, (rooms, off, nights, code) in enumerate(new_bks):
+        add_booking(rng_new, NEW_K_START + i, rooms, off, nights, pool, bk_rows, room_rows, svc_rows, NEW_PROFILES[code])
+    write_output(bk_rows, room_rows, svc_rows, cust, len(bks), len(new_bks))
+
+
+def add_booking(rnd, k, rooms, off, nights, pool, bk_rows, room_rows, svc_rows, profile=None):
+    """Sinh dòng _ls_bk / _ls_bkr / _ls_sv cho một booking (thứ tự gọi random giữ đúng như bản cũ khi profile=None)."""
+    group = len(rooms) > 1
+    st = rnd.choices(["DA_TRA", "DA_HUY", "NO_SHOW"], [91, 7, 2])[0]
+    kenh = rnd.choices(["WEB", "QUAY", "DIEN_THOAI"], [48, 30, 22])[0]
+    # khách quen (20% đầu danh sách) quay lại nhiều hơn
+    c = rnd.randrange(0, pool // 5) if rnd.random() < 0.35 else rnd.randrange(0, pool)
+    lead = rnd.choices([0, 1, 3, 7, 14, 30, 60], [8, 12, 20, 25, 18, 12, 5])[0] + rnd.randrange(0, 3)
+    nv = rnd.choices(["NV002", "NV003", "NV001"], [62, 28, 10])[0]
+    pt = rnd.choices(["CHUYEN_KHOAN", "THE", "TIEN_MAT", "VIETQR"], [34, 28, 24, 14])[0]
+    promo = 1 if rnd.random() < 0.45 else 0       # có chọn khuyến mãi nếu đang có đợt
+    late = 1 if rnd.random() < 0.06 else 0         # trả phòng trễ -> phụ thu
+    rv = rv_room = rv_svc = rv_text = 0
+    reply = 0
+    if st == "DA_TRA" and rnd.random() < 0.32:
+        rv = rnd.choices([5, 4, 3, 2], [52, 33, 11, 4])[0]
+        rv_room = max(1, min(5, rv + rnd.choice([-1, 0, 0, 1])))
+        rv_svc = max(1, min(5, rv + rnd.choice([-1, 0, 0, 0, 1])))
+        rv_text = rnd.randrange(len(REVIEWS[rv]))
+        reply = 1 if rnd.random() < (0.9 if rv <= 3 else 0.45) else 0
+    bk_rows.append(f"({k},{off},{nights},{rnd.random():.4f},'{st}','{kenh}',{c},{lead},'{nv}','{pt}',{promo},{late},{rv},{rv_room},{rv_svc},{rv_text},{reply})")
+    for r in rooms:
+        if profile is None:
             adults = rnd.choices([1, 2, 3], [22, 66, 12])[0]
             kids = rnd.choices([0, 1, 2], [70, 22, 8])[0]
-            room_rows.append(f"({k},{r},{adults},{kids})")
-        if st == "DA_TRA":
-            guests = sum(1 for _ in rooms) * 2
-            n = 0
-            if rnd.random() < 0.38:
-                n += 1; svc_rows.append(f"({k},{n},'AN_SANG',{guests * rnd.randint(1, nights)},{rnd.randrange(nights)},7)")
-            if rnd.random() < 0.18:
-                n += 1; svc_rows.append(f"({k},{n},'GIAT_UI',{rnd.randint(2, 6)},{rnd.randrange(nights)},10)")
-            if rnd.random() < 0.14:
-                n += 1; svc_rows.append(f"({k},{n},'SPA_60',{rnd.randint(1, 2)},{rnd.randrange(nights)},19)")
-            if rnd.random() < 0.16:
-                n += 1; svc_rows.append(f"({k},{n},'DUA_DON',{rnd.randint(1, 2)},0,14)")
-            if rnd.random() < 0.20:
-                n += 1; svc_rows.append(f"({k},{n},'ROOM_SERVICE',{rnd.randint(1, 3)},{rnd.randrange(nights)},20)")
-            if rnd.random() < 0.08:
-                n += 1; svc_rows.append(f"({k},{n},'THUE_XE_MAY',{rnd.randint(1, nights)},{rnd.randrange(nights)},9)")
-            if rnd.random() < 0.15:
-                n += 1; svc_rows.append(f"({k},{n},'GYM',{rnd.randint(1, 2 * nights)},{rnd.randrange(nights)},17)")
-            if rnd.random() < 0.22:
-                n += 1; svc_rows.append(f"({k},{n},'MINIBAR',{rnd.randint(1, 4)},{rnd.randrange(nights)},21)")
-            if rnd.random() < 0.12:
-                n += 1; svc_rows.append(f"({k},{n},'AN_TOI',{rnd.randint(1, 4)},{rnd.randrange(nights)},19)")
-            if rnd.random() < 0.06:
-                n += 1; svc_rows.append(f"({k},{n},'TOUR_TP',{rnd.randint(1, 4)},{rnd.randrange(nights)},8)")
+        else:
+            adults = rnd.choices(*profile["adults"])[0]
+            kids = rnd.choices(*profile["kids"])[0]
+        room_rows.append(f"({k},{r},{adults},{kids})")
+    if st == "DA_TRA":
+        guests = sum(1 for _ in rooms) * 2
+        n = 0
+        if rnd.random() < 0.38:
+            n += 1; svc_rows.append(f"({k},{n},'AN_SANG',{guests * rnd.randint(1, nights)},{rnd.randrange(nights)},7)")
+        if rnd.random() < 0.18:
+            n += 1; svc_rows.append(f"({k},{n},'GIAT_UI',{rnd.randint(2, 6)},{rnd.randrange(nights)},10)")
+        if rnd.random() < 0.14:
+            n += 1; svc_rows.append(f"({k},{n},'SPA_60',{rnd.randint(1, 2)},{rnd.randrange(nights)},19)")
+        if rnd.random() < 0.16:
+            n += 1; svc_rows.append(f"({k},{n},'DUA_DON',{rnd.randint(1, 2)},0,14)")
+        if rnd.random() < 0.20:
+            n += 1; svc_rows.append(f"({k},{n},'ROOM_SERVICE',{rnd.randint(1, 3)},{rnd.randrange(nights)},20)")
+        if rnd.random() < 0.08:
+            n += 1; svc_rows.append(f"({k},{n},'THUE_XE_MAY',{rnd.randint(1, nights)},{rnd.randrange(nights)},9)")
+        if rnd.random() < 0.15:
+            n += 1; svc_rows.append(f"({k},{n},'GYM',{rnd.randint(1, 2 * nights)},{rnd.randrange(nights)},17)")
+        if rnd.random() < 0.22:
+            n += 1; svc_rows.append(f"({k},{n},'MINIBAR',{rnd.randint(1, 4)},{rnd.randrange(nights)},21)")
+        if rnd.random() < 0.12:
+            n += 1; svc_rows.append(f"({k},{n},'AN_TOI',{rnd.randint(1, 4)},{rnd.randrange(nights)},19)")
+        if rnd.random() < 0.06:
+            n += 1; svc_rows.append(f"({k},{n},'TOUR_TP',{rnd.randint(1, 4)},{rnd.randrange(nights)},8)")
 
+
+def write_output(bk_rows, room_rows, svc_rows, cust, n_old, n_new):
     def chunks(rows, size=400):
         for i in range(0, len(rows), size):
             yield rows[i:i + size]
@@ -190,7 +259,7 @@ def main():
         parts.append("INSERT INTO _ls_sv (k, n, dv, qty, day_idx, hour_vn) VALUES\n" + ",\n".join(ch) + ";")
     parts.append(BODY.replace("{REVIEWS}", reviews_sql).replace("PLACEHOLDER_NUM36", ",".join(f"({i})" for i in range(37))))
     OUTPUT.write_text("\n".join(parts) + "\n", encoding="utf-8", newline="\n")
-    print(f"Created {OUTPUT} ({len(bk_rows)} booking ứng viên, {len(svc_rows)} dịch vụ)")
+    print(f"Created {OUTPUT} ({len(bk_rows)} booking ứng viên = {n_old} phòng cũ + {n_new} hạng mới, {len(svc_rows)} dịch vụ)")
 
 
 HEADER = r"""-- ============================================================

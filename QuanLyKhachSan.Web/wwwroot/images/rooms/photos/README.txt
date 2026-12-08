@@ -4,6 +4,8 @@
   dlx-1.jpg ...                   -> Phòng Deluxe
   fam-1.jpg ...                   -> Phòng Family
   exe-1.jpg ...                   -> Executive Suite
+  cnr-1.jpg ...                   -> Connecting Room
+  vla-1.jpg ...                   -> Villa
   default-1.jpg ...               -> (tuỳ chọn) dùng cho loại phòng chưa có ảnh riêng
 Ảnh đầu tiên (số nhỏ nhất) là ảnh bìa; tất cả ảnh cùng mã hiện trong thư viện ảnh ở trang chi tiết.
 Khuyến nghị: tỉ lệ 3:2, rộng >= 1200px. Khởi động lại web sau khi thêm ảnh.

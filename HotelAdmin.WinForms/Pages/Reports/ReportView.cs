@@ -10,7 +10,10 @@ using HotelAdmin.Theme;
 
 namespace HotelAdmin.Pages;
 
-/// <summary>Bố cục một tab báo cáo: hàng thẻ KPI phía trên, lưới thẻ biểu đồ/bảng phía dưới.</summary>
+/// <summary>
+/// [CHUNG-GUI] Bố cục một tab báo cáo: hàng bộ lọc (G1), hàng thẻ KPI (G2 – hàm Kpi), lưới thẻ biểu đồ (G3 – hàm Card)
+/// và bảng (G4 – hàm Grid); Loader (G5) chạy khi bấm "Xem"; Fill đổ dữ liệu vào bảng (G5.4).
+/// </summary>
 public sealed class ReportView : UserControl, IReloadable
 {
     /// <summary>Tag của nút "Xem" / "Xuất Excel" trong hàng bộ lọc.</summary>
@@ -33,6 +36,13 @@ public sealed class ReportView : UserControl, IReloadable
     }
 
     public Func<Task>? Loader { get; set; }
+
+    /// <summary>Đổi tỉ lệ bề rộng các cột của lưới thẻ (vd 44 / 56: biểu đồ hẹp hơn bảng).</summary>
+    public void SetColumnWidths(params float[] percents)
+    {
+        body.ColumnStyles.Clear();
+        foreach (var p in percents) body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, p));
+    }
 
     /// <summary>Dòng tiêu đề khi xuất CSV.</summary>
     public string? ExportTitle { get; set; }

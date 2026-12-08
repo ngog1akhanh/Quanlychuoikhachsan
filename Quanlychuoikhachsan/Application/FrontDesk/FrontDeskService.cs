@@ -309,6 +309,8 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         };
         db.KhachHangs.Add(customer);
         await db.SaveChangesAsync(ct);
+        customer.MaKhachHang = CustomerCode.FromId(customer.Id); // 08/12/2026: mã chính thức KH-<id>
+        await db.SaveChangesAsync(ct);
         return customer.Id;
     }
     /// <summary>

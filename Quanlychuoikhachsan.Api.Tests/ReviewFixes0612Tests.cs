@@ -65,6 +65,9 @@ public sealed class ReviewFixes0612Tests
         var code = await CustomerCode.NewAsync(s.Db, Ct);
         Assert.Matches("^KH[0-9A-F]{8}$", code);
         Assert.False(await s.Db.KhachHangs.AnyAsync(x => x.MaKhachHang == code));
+        // 08/12/2026: mã chính thức sau khi lưu = KH-<id>, cùng quy tắc mã đặt phòng DP-<id>.
+        Assert.Equal("KH-0203", CustomerCode.FromId(203));
+        Assert.Equal("KH-12345", CustomerCode.FromId(12345));
     }
 
     [Fact]

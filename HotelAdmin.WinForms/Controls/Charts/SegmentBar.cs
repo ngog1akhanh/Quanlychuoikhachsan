@@ -16,12 +16,14 @@ public class SegmentBar : ChartBase
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        // [BDP-V1] Nền + không có dữ liệu thì hiện "Chưa có dữ liệu"
         var g = e.Graphics;
         g.Clear(AppTheme.EffectiveBack(Parent));
         AppTheme.HighQuality(g);
         var total = segments.Sum(s => s.Value);
         if (segments.Count == 0) { PaintEmpty(g); return; }
 
+        // [BDP-V4] Thanh ngang chia đoạn: rộng mỗi đoạn = giá trị ÷ tổng × chiều ngang
         // Thanh ngang
         const int barH = 46;
         var x = 0f;
@@ -36,6 +38,7 @@ public class SegmentBar : ChartBase
             x += sw;
         }
 
+        // [BDP-V5] Lưới số liệu 2 cột dưới thanh (vạch màu, tên, số)
         // Lưới số liệu 2 cột
         var cols = 2;
         var cellW = Width / cols;

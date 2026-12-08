@@ -11,7 +11,8 @@ using HotelAdmin.Theme;
 namespace HotelAdmin.Pages;
 
 /// <summary>
-/// Module Báo cáo (mục 18): doanh thu, đặt phòng & công suất, dịch vụ, khách hàng, nhập–xuất–tồn, vận hành trong ngày.
+/// Module Báo cáo (mục 18): doanh thu, hóa đơn theo kỳ / nhân viên / khách hàng, sản phẩm, đặt phòng & công suất, khách hàng,
+/// nhập–xuất–tồn, vận hành trong ngày.
 /// 26/11 (cách A): MỌI tab có hàng bộ lọc riêng "Xem · Từ năm/đến năm (hoặc Từ ngày/đến ngày) · Xem · Xuất Excel";
 /// bỏ ô Từ/đến ngày trên thanh công cụ. Báo cáo theo ngày cho phép xem nhiều năm (API không còn giới hạn 366 ngày).
 /// "Xuất Excel" lưu các bảng của tab đang mở ra file .xlsx có định dạng (hoặc CSV).
@@ -33,9 +34,9 @@ public sealed partial class ReportsPage : ModulePage
         AddTab("Doanh thu", Revenue());                    // ReportsPage.Revenue.cs
         AddTab("HĐ theo thời gian", InvoicesByPeriod());   // ReportsPage.InvoicesByPeriod.cs
         AddTab("HĐ theo nhân viên", InvoicesByStaff());    // ReportsPage.InvoicesByStaff.cs
-        AddTab("Sản phẩm theo năm", ProductsByYear());     // ReportsPage.ProductsByYear.cs
+        AddTab("HĐ theo khách hàng", InvoicesByCustomer()); // ReportsPage.InvoicesByCustomer.cs (07/12/2026)
+        AddTab("Sản phẩm", ProductsByYear());              // ReportsPage.ProductsByYear.cs (đã gộp tab "Dịch vụ" – 07/12/2026)
         AddTab("Đặt phòng & công suất", Bookings());       // ReportsPage.Bookings.cs
-        AddTab("Dịch vụ", Services());                     // ReportsPage.Services.cs
         AddTab("Khách hàng", Customers());                 // ReportsPage.Customers.cs
         AddTab("Nhập – xuất – tồn", Inventory());          // ReportsPage.Inventory.cs
         AddTab("Vận hành hôm nay", Operations());          // ReportsPage.Operations.cs

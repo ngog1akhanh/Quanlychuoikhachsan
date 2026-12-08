@@ -262,6 +262,7 @@ Cột quyền thể hiện yêu cầu khai báo ở controller. Các API JWT t�
 
 | Method | Endpoint | Quyền truy cập |
 |---|---|---|
+| GET | `/v1/reports/invoice-stats/customers` | REPORT_READ |
 | GET | `/v1/reports/invoice-stats/periods` | REPORT_READ |
 | GET | `/v1/reports/invoice-stats/products` | REPORT_READ |
 | GET | `/v1/reports/invoice-stats/revenue` | REPORT_READ |

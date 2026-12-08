@@ -55,7 +55,7 @@ public sealed partial class MySqlDatabaseTests
         await database.ExecuteAsync(seed);
         Assert.Equal(bookings, await database.ScalarAsync<int>("SELECT COUNT(*) FROM dat_phong"));
         Assert.Equal(invoices, await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_phong"));
-        Assert.Equal(24, await database.ScalarAsync<int>("SELECT COUNT(*) FROM phong"));
+        Assert.Equal(32, await database.ScalarAsync<int>("SELECT COUNT(*) FROM phong")); // 24 phòng cũ + 8 phòng SUP/CNR/VLA (07/12/2026)
 
         await using var context = database.Context();
         await using var factory = new RealDatabaseApiFactory(context.Database.GetConnectionString()!);

@@ -374,6 +374,7 @@ public sealed class FrmMain : Form
             "housekeeping" => new HousekeepingPage(api, session),
             "services" => new ServicesPage(api, session),
             "customers" => new CustomersPage(api, session),
+            "search" => new AdvancedSearchPage(api, session),
             "reports" => new ReportsPage(api, session),
             "pricing" => new PricingPage(api, session),
             "promotions" => new PromotionsPage(api, session),

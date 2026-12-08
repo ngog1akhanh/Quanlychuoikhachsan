@@ -274,8 +274,10 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         var roomAmount = nights.Sum(x => x.GiaSauDieuChinh); var compensation = conditions.Sum(Charge);
         var taxable = roomAmount + surcharge + compensation;
         HoaDonPhong? replaced = null;
+        var createdInvoice = false;
         if (invoice is null)
         {
+            createdInvoice = true;
             replaced = await dbContext.HoaDonPhongs.Where(x => x.DatPhongId == booking.Id && x.TrangThai == "DA_HUY" && x.HoaDonThayTheId == null).OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
             invoice = new HoaDonPhong { MaHoaDon = $"HD{Guid.NewGuid():N}", DatPhongId = booking.Id, NhanVienLapId = employeeId, NgayLap = DateTime.UtcNow };
             dbContext.Add(invoice);
@@ -292,6 +294,8 @@ public sealed partial class BookingService(HotelDbContext dbContext, CurrentActo
         if (surcharge > 0) invoice.ChiTiet.Add(new ChiTietHoaDonPhong { LoaiDong = "PHU_THU", NoiDung = "Phụ thu nhận phòng sớm / trả phòng trễ", SoLuong = 1, DonGia = surcharge, ThanhTien = surcharge });
         if (invoice.TienThue > 0) invoice.ChiTiet.Add(new ChiTietHoaDonPhong { LoaiDong = "THUE", NoiDung = $"VAT {vatRate * 100:0.##}%", SoLuong = 1, DonGia = invoice.TienThue, ThanhTien = invoice.TienThue });
         await dbContext.SaveChangesAsync(ct);
+        // 07/12/2026: mã hóa đơn gọn theo id như mã booking (HD-0170, HD-8359); mã GUID ở trên chỉ là mã tạm trước khi có id.
+        if (createdInvoice) invoice.MaHoaDon = "HD-" + invoice.Id.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
         if (replaced is not null) replaced.HoaDonThayTheId = invoice.Id;
         dbContext.ApDungCocHoaDons.RemoveRange(await dbContext.ApDungCocHoaDons.Where(x => x.HoaDonPhongId == invoice.Id).ToListAsync(ct)); await dbContext.SaveChangesAsync(ct);
         var remaining = invoice.TongTien;

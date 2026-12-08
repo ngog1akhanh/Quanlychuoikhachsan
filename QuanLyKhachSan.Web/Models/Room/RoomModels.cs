@@ -90,6 +90,28 @@ public static class HotelInfo
     /// </summary>
     public static decimal DepositRate { get; set; } = 0.3m;
 
+    /// <summary>Các chính sách cọc đang bật (mới nhất trước) – nạp từ /v1/public/hotel-info (07/12/2026).</summary>
+    public static IReadOnlyList<DepositRule> DepositRules { get; set; } = [];
+    public static DateTime DepositRulesLoadedAt { get; set; } = DateTime.MinValue;
+
+    /// <summary>
+    /// Tạm tính tiền cọc như API (BookingService + RequiredDepositAsync): chọn chính sách mới nhất còn hiệu lực tại NGÀY NHẬN PHÒNG;
+    /// PHAN_TRAM = % tổng tiền, DEM_DAU = tiền đêm đầu (ước tính tổng / số đêm), SO_TIEN_CO_DINH = số tiền cố định; tối đa bằng tổng tiền.
+    /// Không có chính sách nào: 30% (giống API).
+    /// </summary>
+    public static (string Label, decimal Amount) EstimateDeposit(DateOnly checkIn, decimal total, int nights)
+    {
+        var rule = DepositRules.FirstOrDefault(r => (r.From is null || r.From <= checkIn) && (r.To is null || r.To >= checkIn));
+        var (label, amount) = rule?.Type switch
+        {
+            "PHAN_TRAM" => ($"{rule.Value:0.##}%", total * rule.Value / 100m),
+            "DEM_DAU" => ("đêm đầu", nights > 0 ? total / nights : total),
+            "SO_TIEN_CO_DINH" => ("cố định", rule.Value),
+            _ => ($"{DepositRate * 100:0.##}%", total * DepositRate)
+        };
+        return (label, Math.Min(total, Math.Round(amount, 0)));
+    }
+
     public static readonly (string Title, string Text)[] Policies =
     {
         ("Nhận / trả phòng", "Nhận phòng từ 14:00, trả phòng trước 12:00. Nhận sớm hoặc trả trễ có thể phát sinh phụ thu theo quy định."),
@@ -97,18 +119,7 @@ public static class HotelInfo
         ("Hủy phòng", "Khách gửi yêu cầu hủy kèm lý do, quản lý sẽ duyệt. Tiền cọc hoàn theo chính sách hủy và thời điểm gửi yêu cầu."),
         ("Đổi ngày / đổi phòng", "Khách chỉ được sửa thông tin liên hệ. Việc đổi ngày hoặc đổi phòng cần gửi yêu cầu để nhân viên xử lý."),
     };
-    public static readonly (string Tag, string Title, string Text, string Period)[] Promotions =
-{
-    ("ƯU ĐÃI", "Ở dài ngày – tiết kiệm hơn", "Giảm 10% tổng tiền phòng khi đặt từ 3 đêm liên tiếp.", "Áp dụng quanh năm"),
-    ("ƯU ĐÃI", "Đặt sớm nhận quà", "Đặt trước ngày nhận phòng 30 ngày để nhận bữa sáng cho 2 khách.", "Đến hết 31/12/2026"),
-    ("THÀNH VIÊN", "Khách hàng thân thiết", "Tích lũy điểm sau mỗi kỳ nghỉ và đổi lấy ưu đãi cho lần đặt tiếp theo.", "Dành cho tài khoản đã đăng ký"),
-};
-
-    public static readonly (string Date, string Title, string Text)[] Events =
-    {
-    ("24/12/2026", "Đêm Giáng sinh tại sảnh chính", "Âm nhạc sống, tiệc nhẹ và không gian trang trí mùa lễ hội dành cho khách lưu trú."),
-    ("31/12/2026", "Countdown chào năm mới", "Cùng đón giao thừa trên sân thượng với tầm nhìn toàn cảnh thành phố."),
-};
+    // 07/12/2026: bỏ danh sách ưu đãi / sự kiện viết sẵn – trang Thông tin & chính sách lấy từ database (HotelInfoService).
 }
 
 /// <summary>Báo giá API trả cho một phòng (tổng kỳ lưu trú + từng đêm), dùng khi áp dụng ưu đãi.</summary>

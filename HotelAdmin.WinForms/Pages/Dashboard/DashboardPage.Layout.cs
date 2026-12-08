@@ -6,7 +6,7 @@ using HotelAdmin.Theme;
 
 namespace HotelAdmin.Pages;
 
-// Trang Tổng quan – phần BỐ CỤC: dựng các thẻ KPI, biểu đồ, bảng booking.
+// [TQ-G1..G4] Trang Tổng quan – phần BỐ CỤC: dựng các thẻ KPI, biểu đồ, bảng booking.
 public sealed partial class DashboardPage
 {
     // ======================================================================

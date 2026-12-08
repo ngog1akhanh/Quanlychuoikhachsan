@@ -8,12 +8,13 @@ using HotelAdmin.Theme;
 namespace HotelAdmin.Pages;
 
 /// <summary>
-/// Các tab thống kê theo kỳ, dùng CHUNG một bố cục (giống "HĐ theo thời gian"):
+/// [CHUNG-G1] Bộ lọc kỳ dùng chung. Các tab thống kê theo kỳ, dùng CHUNG một bố cục (giống "HĐ theo thời gian"):
 ///  hàng bộ lọc "Xem · Từ năm · đến năm · Gộp theo" → 6 thẻ KPI → biểu đồ bên trái, bảng "Chi tiết theo kỳ" bên phải.
 ///  - "Doanh thu": doanh thu phòng / dịch vụ và TỔNG TIỀN CHI (phiếu nhập hàng đã xác nhận + phiếu hoàn tiền đã chi cho khách).
 ///  - "HĐ theo thời gian": tổng tiền hóa đơn theo tháng / quý / năm; chọn "Năm" với nhiều năm để so sánh các năm.
 ///  - "HĐ theo nhân viên": tổng tiền hóa đơn theo nhân viên lập.
-///  - "Sản phẩm theo năm": doanh thu từng dịch vụ và từng loại phòng.
+///  - "Sản phẩm": doanh thu từng dịch vụ và từng loại phòng (bảng xếp hạng Top 5 / Top 10 / Tất cả).
+///  - "HĐ theo khách hàng": tổng tiền hóa đơn theo khách của booking (bảng xếp hạng như HĐ theo nhân viên).
 /// Bộ lọc kỳ (26/11): Theo năm / N tháng gần nhất / Khoảng ngày tự chọn; mặc định chỉ hiện KỲ ĐÃ KẾT THÚC
 /// (tick "Gồm kỳ hiện tại" để xem cả tháng/quý/năm đang chạy – được làm mờ và gắn *); gộp theo năm có "So sánh cùng kỳ".
 /// API: GET /v1/reports/invoice-stats/{revenue|periods|staff|products}
@@ -111,6 +112,13 @@ public sealed partial class ReportsPage
     /// không truyền groups = tab theo ngày (không có "Gộp theo" / "Gồm kỳ hiện tại").
     /// </summary>
     private PeriodFilter AddPeriodFilter(ReportView r, int yearsBack, params Choice<string>[] groups)
+        => AddPeriodFilter(r, yearsBack, true, groups);
+
+    /// <summary>
+    /// periodOptions = false (các tab xếp hạng Sản phẩm / HĐ theo nhân viên / HĐ theo khách hàng – 07/12/2026):
+    /// bỏ 2 ô "Gồm kỳ hiện tại" và "So sánh cùng kỳ"; luôn tính cả kỳ đang chạy.
+    /// </summary>
+    private PeriodFilter AddPeriodFilter(ReportView r, int yearsBack, bool periodOptions, params Choice<string>[] groups)
     {
         var range = Inputs.Combo([
             new Choice<int>("Theo năm đã chọn", 0), new Choice<int>("3 tháng gần nhất", 3), new Choice<int>("6 tháng gần nhất", 6),
@@ -142,10 +150,13 @@ public sealed partial class ReportsPage
             groupBy.Width = 190;
             r.AddFilter(Inputs.Caption("Gộp theo", AppTheme.SmallBold, AppTheme.TextSoft));
             r.AddFilter(groupBy);
-            current = new CheckBox { Text = "Gồm kỳ hiện tại", AutoSize = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Checked = false };
-            sameSpan = new CheckBox { Text = "So sánh cùng kỳ", AutoSize = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Checked = false };
-            r.AddFilter(current);
-            r.AddFilter(sameSpan);
+            if (periodOptions)
+            {
+                current = new CheckBox { Text = "Gồm kỳ hiện tại", AutoSize = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Checked = false };
+                sameSpan = new CheckBox { Text = "So sánh cùng kỳ", AutoSize = true, Font = AppTheme.Small, ForeColor = AppTheme.TextSoft, Checked = false };
+                r.AddFilter(current);
+                r.AddFilter(sameSpan);
+            }
         }
 
         var filter = new PeriodFilter
@@ -189,8 +200,12 @@ public sealed partial class ReportsPage
         view.Click += async (_, _) => await r.ReloadAsync();
         var export = new FlatButton { Text = "Xuất Excel", Size = new Size(110, 34), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Tag = ReportView.ActionTag };
         export.Click += (_, _) => ExportCsv();
+        // 07/12/2026: in bảng số liệu của tab đang mở (xem trước → máy in / PDF)
+        var print = new FlatButton { Text = "In", Size = new Size(60, 34), FillColor = AppTheme.Surface, BorderColor = AppTheme.Border, Tag = ReportView.ActionTag };
+        print.Click += (_, _) => PrintCurrent();
         r.AddFilter(view);
         r.AddFilter(export);
+        r.AddFilter(print);
     }
 
     private bool Valid(PeriodFilter f)

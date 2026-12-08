@@ -30,7 +30,9 @@ public sealed class AdministrationController(HotelDbContext db, CurrentActor act
     {
         var x = new KhachHang { MaKhachHang = await CustomerCode.NewAsync(db, ct), HoTen = Input.Text(r.FullName, 120, "full_name"), NgaySinh = r.BirthDate,
             GioiTinh = r.Gender, CccdHoChieu = r.IdentityNumber, DiaChi = r.Address, SoDienThoai = r.PhoneNumber, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
-        db.Add(x); await db.SaveChangesAsync(ct); return Created($"/v1/customers/{x.Id}", AccountService.ToCustomerResponse(x));
+        db.Add(x); await db.SaveChangesAsync(ct);
+        x.MaKhachHang = CustomerCode.FromId(x.Id); await db.SaveChangesAsync(ct); // 08/12/2026: mã chính thức KH-<id>
+        return Created($"/v1/customers/{x.Id}", AccountService.ToCustomerResponse(x));
     }
     [HttpGet("customers/search"), RequirePermission("CUSTOMER_READ")]
     public async Task<IActionResult> SearchCustomers([FromQuery] ListQuery q, CancellationToken ct) => Ok(await db.KhachHangs.AsNoTracking()

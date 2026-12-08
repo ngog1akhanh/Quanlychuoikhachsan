@@ -14,13 +14,13 @@ public sealed partial class DashboardPage : PageBase
 {
     private static readonly CultureInfo Vi = new("vi-VN");
 
-    // KPI
+    // [TQ-G2] Thẻ số (KPI)
     private readonly StatCard cardArrivals = new("Khách đến hôm nay", Glyph.ArrowIn, highlight: true);
     private readonly StatCard cardDepartures = new("Khách trả phòng hôm nay", Glyph.ArrowOut);
     private readonly StatCard cardRevenue = new("Doanh thu hôm nay", Glyph.Money);
     private readonly StatCard cardOccupancy = new("Công suất phòng hôm nay", Glyph.Rooms);
 
-    // Biểu đồ
+    // [TQ-G3] Biểu đồ
     private readonly SegmentBar roomBar = new() { Dock = DockStyle.Fill };
     private readonly AreaChart revenueChart = new() { Dock = DockStyle.Fill };
     private readonly BarChart arrivalsChart = new() { Dock = DockStyle.Fill };
