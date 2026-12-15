@@ -20,7 +20,7 @@ public sealed partial class MySqlDatabaseTests
     public async Task Concurrent_bookings_cannot_hold_the_same_room_dates()
     {
         await using var database = await TestDatabase.CreateAsync();
-        await database.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(TestDatabase.Root, "Quanlychuoikhachsan/Database/Scripts/seed_demo.sql")));
+        await database.ExecuteAsync(await TestDatabase.SeedSectionAsync("seed_demo.sql"));
         await using var db = database.Context();
         await using var factory = new RealDatabaseApiFactory(db.Database.GetConnectionString()!);
         using var first = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost/") });
@@ -47,7 +47,7 @@ public sealed partial class MySqlDatabaseTests
     public async Task Lmt_demo_seed_is_repeatable_and_app_routes_work_with_real_permissions()
     {
         await using var database = await TestDatabase.CreateAsync();
-        var seed = await File.ReadAllTextAsync(Path.Combine(TestDatabase.Root, "Quanlychuoikhachsan/Database/Scripts/seed_demo.sql"));
+        var seed = await TestDatabase.SeedSectionAsync("seed_demo.sql");
         await database.ExecuteAsync(seed);
         var bookings = await database.ScalarAsync<int>("SELECT COUNT(*) FROM dat_phong");
         var invoices = await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_phong");

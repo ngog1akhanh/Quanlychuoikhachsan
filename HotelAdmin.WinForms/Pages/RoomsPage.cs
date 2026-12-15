@@ -23,7 +23,10 @@ public sealed class RoomsPage : PageBase
     // Sơ đồ
     private readonly Panel boardPanel = new() { Dock = DockStyle.Fill, BackColor = AppTheme.Background };
     private readonly FlowLayoutPanel filterBar = new();
-    private readonly FlowLayoutPanel board = new();
+    // 14/12/2026 (feedback GV): sơ đồ tự co cho vừa màn hình – mỗi tầng một hàng, tên tầng bên trái, kích thước ô tính theo vùng hiển thị.
+    private readonly Panel board = new();
+    private readonly List<(Label Floor, List<RoomTile> Tiles)> boardRows = [];
+    private readonly ToolTip tileTip = new() { InitialDelay = 300, ReshowDelay = 100 };
     private List<RoomBoardItem> boardItems = [];
     private string? statusFilter;
 
@@ -96,7 +99,8 @@ public sealed class RoomsPage : PageBase
         board.Dock = DockStyle.Fill;
         board.AutoScroll = true;
         board.BackColor = AppTheme.Background;
-        board.Padding = new Padding(0, 4, 0, 16);
+        board.Padding = new Padding(0, 4, 0, 8);
+        board.Resize += (_, _) => LayoutBoard();
 
         boardPanel.Controls.Add(board);
         boardPanel.Controls.Add(filterBar);
@@ -261,27 +265,27 @@ public sealed class RoomsPage : PageBase
     private void RenderBoard()
     {
         board.SuspendLayout();
+        foreach (Control c in board.Controls.Cast<Control>().ToList()) c.Dispose();
         board.Controls.Clear();
+        boardRows.Clear();
         var rooms = boardItems.Where(r => statusFilter is null || r.Status == statusFilter).ToList();
         if (rooms.Count == 0)
             board.Controls.Add(Inputs.Caption("Không có phòng nào ở trạng thái này.", AppTheme.Body, AppTheme.TextMuted));
 
         foreach (var floor in rooms.GroupBy(r => r.Floor ?? "?"))
         {
-            var header = new Label
+            var label = new Label
             {
                 Text = int.TryParse(floor.Key, out _) ? $"Tầng {floor.Key}" : floor.Key,
-                Font = AppTheme.CardTitle,
+                Font = AppTheme.BodyBold,
                 ForeColor = AppTheme.Text,
                 AutoSize = false,
-                Size = new Size(300, 36),
-                TextAlign = ContentAlignment.BottomLeft,
-                Margin = new Padding(0, 6, 0, 6)
+                AutoEllipsis = true,
+                TextAlign = ContentAlignment.MiddleLeft
             };
-            board.Controls.Add(header);
-            board.SetFlowBreak(header, true);
+            board.Controls.Add(label);
 
-            RoomTile? last = null;
+            var tiles = new List<RoomTile>();
             foreach (var r in floor)
             {
                 var tile = new RoomTile
@@ -289,16 +293,58 @@ public sealed class RoomsPage : PageBase
                     RoomNumber = r.RoomNumber,
                     TypeName = r.RoomTypeName,
                     StatusCode = r.Status,
+                    Margin = Padding.Empty,
                     Line1 = r.CurrentGuest ?? (r.ArrivalGuest is null ? null : $"Đến: {r.ArrivalGuest}"),
                     Line2 = r.CurrentCheckOut is { } co ? $"Trả {co:dd/MM HH:mm}"
                         : r.ArrivalTime is { } at ? $"Hôm nay {at:HH:mm} · {r.ArrivalBookingCode}"
                         : r.Note
                 };
+                // Ô nhỏ có thể không đủ chỗ cho mọi dòng → rê chuột xem đầy đủ.
+                tileTip.SetToolTip(tile, string.Join(Environment.NewLine,
+                    new[] { $"Phòng {tile.RoomNumber} · {tile.TypeName}", StatusStyles.ForRoom(r.Status).Label, tile.Line1, tile.Line2 }
+                        .Where(x => !string.IsNullOrWhiteSpace(x))));
                 tile.Click += async (_, _) => await OpenRoomAsync(r);
                 board.Controls.Add(tile);
-                last = tile;
+                tiles.Add(tile);
             }
-            if (last is not null) board.SetFlowBreak(last, true);
+            boardRows.Add((label, tiles));
+        }
+        LayoutBoard();
+        board.ResumeLayout();
+    }
+
+    /// <summary>
+    /// Xếp sơ đồ cho vừa vùng hiển thị: cột trái là tên tầng, mỗi tầng một hàng ô.
+    /// Ô co trong khoảng 118–170 × 64–112 px; chỉ khi ô đã nhỏ nhất mà vẫn không đủ chỗ (khách sạn rất nhiều phòng)
+    /// thì một tầng mới xuống dòng và sơ đồ mới có thanh cuộn.
+    /// </summary>
+    private void LayoutBoard()
+    {
+        if (boardRows.Count == 0) return;
+        const int labelW = 84, gap = 10, minW = 118, maxW = 170, minH = 64, maxH = 112;
+        var availW = Math.Max(minW, board.ClientSize.Width - board.Padding.Horizontal - labelW);
+        var availH = Math.Max(minH, board.ClientSize.Height - board.Padding.Vertical);
+
+        var cols = Math.Max(1, boardRows.Max(r => r.Tiles.Count));
+        var w = Math.Clamp((availW - (cols - 1) * gap) / cols, minW, maxW);
+        var perLine = Math.Max(1, Math.Min(cols, (availW + gap) / (w + gap)));
+        var lines = boardRows.Sum(r => Math.Max(1, (r.Tiles.Count + perLine - 1) / perLine));
+        var h = Math.Clamp((availH - (lines - 1) * gap) / lines, minH, maxH);
+
+        board.SuspendLayout();
+        var origin = board.AutoScrollPosition; // khi đang cuộn, toạ độ phải cộng độ lệch cuộn
+        var y = board.Padding.Top;
+        foreach (var (floor, tiles) in boardRows)
+        {
+            var rowLines = Math.Max(1, (tiles.Count + perLine - 1) / perLine);
+            floor.Bounds = new Rectangle(board.Padding.Left + origin.X, y + origin.Y, labelW - 8, h);
+            for (var i = 0; i < tiles.Count; i++)
+            {
+                var x = board.Padding.Left + labelW + (i % perLine) * (w + gap);
+                var ty = y + (i / perLine) * (h + gap);
+                tiles[i].Bounds = new Rectangle(x + origin.X, ty + origin.Y, w, h);
+            }
+            y += rowLines * (h + gap);
         }
         board.ResumeLayout();
     }

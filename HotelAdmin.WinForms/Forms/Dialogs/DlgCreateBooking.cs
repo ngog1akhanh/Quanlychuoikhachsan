@@ -24,6 +24,8 @@ public sealed class DlgCreateBooking : DialogBase
     private readonly DataGridView rooms = new();
     private readonly Label selection = Inputs.Caption("Chưa chọn phòng.", AppTheme.BodyBold);
     private List<AvailableRoom> available = [];
+    // 14/12/2026 (feedback GV): form tạo booking chỉ hiện phòng đang Sẵn sàng (bỏ Đang ở / Cần dọn / Đang dọn).
+    private CancellationTokenSource? roomSearchCts;
     private decimal total;
     private int priceVersion;
 
@@ -93,10 +95,14 @@ public sealed class DlgCreateBooking : DialogBase
         top.Add("Trả phòng", checkOut);
         top.Add("Người lớn", adults);
         top.Add("Trẻ em", children);
-        var find = new FlatButton { Text = "Tìm phòng trống", IconGlyph = Glyph.Search, Size = new Size(170, 36) };
+        var find = new FlatButton { Text = "Tìm phòng sẵn sàng", IconGlyph = Glyph.Search, Size = new Size(190, 36) };
         find.Click += async (_, _) => await SearchRoomsAsync();
         top.AddFull(find);
         find.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+
+        // Đổi ngày → tự tìm lại (không cần bấm nút).
+        checkIn.ValueChanged += async (_, _) => await ScheduleRoomSearchAsync();
+        checkOut.ValueChanged += async (_, _) => await ScheduleRoomSearchAsync();
 
         rooms.Dock = DockStyle.Fill;
         rooms.BackgroundColor = AppTheme.Surface;
@@ -116,7 +122,7 @@ public sealed class DlgCreateBooking : DialogBase
         rooms.Columns.Add(new DataGridViewTextBoxColumn { Name = "type", HeaderText = "Loại phòng", FillWeight = 70, ReadOnly = true });
         rooms.Columns.Add(new DataGridViewTextBoxColumn { Name = "cap", HeaderText = "Sức chứa", FillWeight = 55, ReadOnly = true });
         rooms.Columns.Add(new DataGridViewTextBoxColumn { Name = "price", HeaderText = "Giá/đêm", FillWeight = 60, ReadOnly = true, DefaultCellStyle = { Format = "#,0", Alignment = DataGridViewContentAlignment.MiddleRight } });
-        rooms.Columns.Add(new DataGridViewTextBoxColumn { Name = "status", HeaderText = "Hiện trạng", FillWeight = 60, ReadOnly = true });
+        rooms.Columns.Add(new DataGridViewTextBoxColumn { Name = "status", HeaderText = "Hiện trạng", FillWeight = 60, ReadOnly = true, Visible = false });
         rooms.CurrentCellDirtyStateChanged += (_, _) => { if (rooms.IsCurrentCellDirty) rooms.CommitEdit(DataGridViewDataErrorContexts.Commit); };
         rooms.CellValueChanged += async (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex == 0) await RecalcAsync(); };
 
@@ -220,20 +226,38 @@ public sealed class DlgCreateBooking : DialogBase
     }
 
     // =====================================================================
-    private async Task SearchRoomsAsync()
+    /// <summary>Tìm lại sau khi ngừng đổi ngày 0,4 giây (tránh gọi API liên tục khi lăn chuột trên ô ngày).</summary>
+    private async Task ScheduleRoomSearchAsync()
+    {
+        roomSearchCts?.Cancel();
+        var cts = roomSearchCts = new CancellationTokenSource();
+        try { await Task.Delay(400, cts.Token); }
+        catch (TaskCanceledException) { return; }
+        if (IsDisposed || Disposing) return;
+        await SearchRoomsAsync(true);
+    }
+
+    private async Task SearchRoomsAsync(bool quiet = false)
     {
         var inDate = DateOnly.FromDateTime(checkIn.Value);
         var outDate = DateOnly.FromDateTime(checkOut.Value);
-        if (outDate <= inDate) { Ui.Error(this, "Ngày trả phòng phải sau ngày nhận phòng."); return; }
+        if (outDate <= inDate)
+        {
+            if (quiet) { rooms.Rows.Clear(); available = []; total = 0; selection.Text = "Ngày trả phòng phải sau ngày nhận phòng."; }
+            else Ui.Error(this, "Ngày trả phòng phải sau ngày nhận phòng.");
+            return;
+        }
         await RunAsync(async () =>
         {
-            available = await api.GetAvailableRoomsAsync(inDate, outDate);
+            available = await api.GetAvailableRoomsAsync(inDate, outDate, readyOnly: true);
             rooms.Rows.Clear();
             foreach (var r in available)
                 rooms.Rows.Add(false, r.RoomNumber, r.Floor ?? "", r.RoomTypeName, $"{r.MaxAdults} NL + {r.MaxChildren} TE",
                     r.BaseNightlyPrice + r.NightSurcharge, StatusStyles.ForRoom(r.Status).Label);
             total = 0;
-            selection.Text = available.Count == 0 ? "Không còn phòng trống trong khoảng ngày này." : $"{available.Count} phòng trống. Tích chọn phòng để xem giá.";
+            selection.Text = available.Count > 0
+                ? $"{available.Count} phòng sẵn sàng. Tích chọn phòng để xem giá."
+                : "Không còn phòng sẵn sàng trong khoảng ngày này.";
         });
     }
 

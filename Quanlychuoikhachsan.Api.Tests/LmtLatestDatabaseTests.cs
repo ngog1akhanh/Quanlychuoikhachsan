@@ -13,9 +13,8 @@ public sealed partial class MySqlDatabaseTests
     public async Task Historical_seed_is_repeatable_and_invoice_reports_reconcile()
     {
         await using var database = await TestDatabase.CreateAsync();
-        var scripts = Path.Combine(TestDatabase.Root, "Quanlychuoikhachsan/Database/Scripts");
-        await database.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(scripts, "seed_demo.sql")));
-        var history = await File.ReadAllTextAsync(Path.Combine(scripts, "seed_lich_su_3_nam.sql"));
+        await database.ExecuteAsync(await TestDatabase.SeedSectionAsync("seed_demo.sql"));
+        var history = await TestDatabase.SeedSectionAsync("seed_lich_su_3_nam.sql");
         await database.ExecuteAsync(history);
         var count = await database.ScalarAsync<int>("SELECT COUNT(*) FROM hoa_don_phong WHERE ma_hoa_don LIKE 'HD-LS-%'");
         Assert.True(count > 250);
@@ -52,7 +51,7 @@ public sealed partial class MySqlDatabaseTests
     public async Task Demo_deposit_runs_real_gateway_once_and_rejects_other_users_live_and_production()
     {
         await using var database = await TestDatabase.CreateAsync();
-        await database.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(TestDatabase.Root, "Quanlychuoikhachsan/Database/Scripts/seed_demo.sql")));
+        await database.ExecuteAsync(await TestDatabase.SeedSectionAsync("seed_demo.sql"));
         await using var db = database.Context();
         var connection = db.Database.GetConnectionString()!;
         await using var factory = new RealDatabaseApiFactory(connection, fakeGateway: false, paymentMode: "Demo");

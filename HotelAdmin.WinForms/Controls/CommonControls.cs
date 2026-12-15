@@ -133,28 +133,44 @@ public class RoomTile : Control
             using var pen = new Pen(hover ? accent : AppTheme.Border, hover ? 1.5f : 1f);
             g.DrawPath(pen, path);
         }
+
+        // 14/12/2026: ô co giãn theo sơ đồ (RoomsPage tính kích thước cho vừa màn hình).
+        // Ô nhỏ thì dùng chữ số phòng nhỏ hơn và bỏ bớt dòng phụ; đủ thông tin vẫn xem được ở tooltip.
+        var compact = Width < 150 || Height < 96;
+        var numberFont = compact ? AppTheme.CardTitle : AppTheme.KpiSmall;
+        var top = compact ? 6 : 10;
+        var numberH = compact ? 22 : 28;
         using (var bar = new SolidBrush(accent))
-            g.FillRectangle(bar, 12, 14, 4, 26);
+            g.FillRectangle(bar, 12, top + 4, 4, numberH - 4);
+        TextRenderer.DrawText(g, RoomNumber, numberFont, new Point(20, top), AppTheme.Text, TextFormatFlags.NoPrefix);
 
-        TextRenderer.DrawText(g, RoomNumber, AppTheme.KpiSmall, new Point(20, 10), AppTheme.Text);
-        TextRenderer.DrawText(g, TypeName, AppTheme.Small, new Rectangle(22, 40, Width - 30, 18), AppTheme.TextMuted,
-            TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-
-        // Pill trạng thái góc trên phải
+        // Pill trạng thái góc trên phải – bỏ khi ô quá hẹp (đã có vạch màu bên trái và tooltip).
+        var numberW = TextRenderer.MeasureText(RoomNumber, numberFont).Width;
         var pillW = TextRenderer.MeasureText(style.Label, AppTheme.SmallBold).Width + 12;
-        var pill = new RectangleF(Width - pillW - 10, 12, pillW, 20);
-        using (var pp = AppTheme.RoundedRect(pill, 10))
-        using (var pb = new SolidBrush(style.Back))
-            g.FillPath(pb, pp);
-        TextRenderer.DrawText(g, style.Label, AppTheme.SmallBold, Rectangle.Round(pill), style.Fore,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        var pill = new RectangleF(Width - pillW - 10, top + 2, pillW, 20);
+        if (pill.X >= 20 + numberW + 4)
+        {
+            using (var pp = AppTheme.RoundedRect(pill, 10))
+            using (var pb = new SolidBrush(style.Back))
+                g.FillPath(pb, pp);
+            TextRenderer.DrawText(g, style.Label, AppTheme.SmallBold, Rectangle.Round(pill), style.Fore,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
 
-        if (!string.IsNullOrEmpty(Line1))
-            TextRenderer.DrawText(g, Line1, AppTheme.SmallBold, new Rectangle(12, 64, Width - 20, 18), AppTheme.Text,
-                TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-        if (!string.IsNullOrEmpty(Line2))
-            TextRenderer.DrawText(g, Line2, AppTheme.Small, new Rectangle(12, 84, Width - 20, 18), AppTheme.TextMuted,
-                TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        // Các dòng bên dưới: chỉ vẽ dòng còn đủ chỗ.
+        var y = top + numberH + 2;
+        DrawLine(g, TypeName, AppTheme.Small, AppTheme.TextMuted, 22, ref y);
+        if (!string.IsNullOrEmpty(Line1)) DrawLine(g, Line1, AppTheme.SmallBold, AppTheme.Text, 12, ref y);
+        if (!string.IsNullOrEmpty(Line2)) DrawLine(g, Line2, AppTheme.Small, AppTheme.TextMuted, 12, ref y);
+    }
+
+    private void DrawLine(Graphics g, string text, Font font, Color color, int left, ref int y)
+    {
+        const int lineH = 18;
+        if (y + lineH > Height - 4) return;
+        TextRenderer.DrawText(g, text, font, new Rectangle(left, y, Width - left - 8, lineH), color,
+            TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        y += lineH + 2;
     }
 }
 

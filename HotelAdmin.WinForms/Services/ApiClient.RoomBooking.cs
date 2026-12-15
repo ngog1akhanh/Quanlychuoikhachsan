@@ -64,10 +64,12 @@ public sealed partial class ApiClient
     public Task<FrontDeskBookingDetail> GetBookingDetailAsync(long bookingId, CancellationToken ct = default)
         => SendJsonAsync<FrontDeskBookingDetail>(HttpMethod.Get, $"v1/front-desk/bookings/{bookingId}", null, ct);
 
-    public Task<List<AvailableRoom>> GetAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId = null, CancellationToken ct = default)
+    /// <param name="readyOnly">14/12/2026: true = chỉ phòng đang Sẵn sàng (nhận phòng ngay hôm nay / đổi phòng khi khách đang ở).</param>
+    public Task<List<AvailableRoom>> GetAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId = null, CancellationToken ct = default, bool readyOnly = false)
     {
         var url = $"v1/front-desk/available-rooms?checkIn={D(checkIn)}&checkOut={D(checkOut)}";
         if (excludeBookingId is { } id) url += $"&excludeBookingId={id}";
+        if (readyOnly) url += "&readyOnly=true";
         return SendJsonAsync<List<AvailableRoom>>(HttpMethod.Get, url, null, ct);
     }
 

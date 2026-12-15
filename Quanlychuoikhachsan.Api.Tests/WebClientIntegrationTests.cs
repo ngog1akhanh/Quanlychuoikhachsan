@@ -17,7 +17,7 @@ public sealed partial class MySqlDatabaseTests
     public async Task Website_client_can_login_search_book_pay_deposit_and_request_cancellation()
     {
         await using var database = await TestDatabase.CreateAsync();
-        await database.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(TestDatabase.Root, "Quanlychuoikhachsan/Database/Scripts/seed_demo.sql")));
+        await database.ExecuteAsync(await TestDatabase.SeedSectionAsync("seed_demo.sql"));
         await using var db = database.Context();
         await using var factory = new RealDatabaseApiFactory(db.Database.GetConnectionString()!);
         using var http = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost/") });

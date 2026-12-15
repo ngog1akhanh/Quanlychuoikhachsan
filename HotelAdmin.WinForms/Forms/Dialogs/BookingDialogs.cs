@@ -358,7 +358,8 @@ public sealed class DlgChangeRoom : DialogBase
         var mine = booking.Rooms.Select(r => r.RoomId).ToHashSet();
         await RunAsync(async () =>
         {
-            available = (await api.GetAvailableRoomsAsync(fromDate, toDate, s.Id)).Where(r => !mine.Contains(r.Id)).ToList();
+            // 14/12/2026: khách đang ở thì chuyển sang phòng mới ngay → chỉ đưa phòng đang Sẵn sàng (trước đây hiện cả phòng Cần dọn / Đang dọn).
+            available = (await api.GetAvailableRoomsAsync(fromDate, toDate, s.Id, readyOnly: s.Status == "DANG_O")).Where(r => !mine.Contains(r.Id)).ToList();
             rooms.Rows.Clear();
             foreach (var r in available)
                 rooms.Rows.Add(r.RoomNumber, r.Floor ?? "", r.RoomTypeName, $"{r.MaxAdults} NL + {r.MaxChildren} TE", r.BaseNightlyPrice + r.NightSurcharge, r.Status);

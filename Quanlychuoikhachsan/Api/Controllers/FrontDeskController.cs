@@ -31,8 +31,9 @@ public sealed class FrontDeskController(IFrontDeskService frontDesk) : ApiContro
     [HttpGet("available-rooms")]
     [RequirePermission("BOOKING_READ")]
     public async Task<ActionResult<IReadOnlyList<AvailableRoom>>> AvailableRooms(
-        [FromQuery] DateOnly checkIn, [FromQuery] DateOnly checkOut, [FromQuery] long? excludeBookingId, CancellationToken ct)
-        => OkResponse(await frontDesk.FindAvailableRoomsAsync(checkIn, checkOut, excludeBookingId, ct));
+        [FromQuery] DateOnly checkIn, [FromQuery] DateOnly checkOut, [FromQuery] long? excludeBookingId,
+        [FromQuery] bool readyOnly, CancellationToken ct)
+        => OkResponse(await frontDesk.FindAvailableRoomsAsync(checkIn, checkOut, excludeBookingId, ct, readyOnly));
 
     [HttpGet("customers")]
     [RequirePermission("BOOKING_READ")]

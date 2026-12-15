@@ -11,26 +11,17 @@ Nhánh `codex/integrate-lmt-api` tích hợp website của Trung, WinForms/API m
 
 ## Chuẩn bị database
 
-> **Máy mới, chưa có database?** Làm theo hướng dẫn từng bước: [docs/HUONG_DAN_CAI_DAT_TU_DAU.md](docs/HUONG_DAN_CAI_DAT_TU_DAU.md) (cài phần mềm → tạo database → khai báo kết nối → chạy → đăng nhập → xử lý lỗi).
-
-**Thành viên mới pull về chỉ cần chạy MỘT file:** [`Quanlychuoikhachsan/Database/Install/hotel_management_full.sql`](Quanlychuoikhachsan/Database/Install/hotel_management_full.sql). File tạo database `hotel_management` gồm toàn bộ bảng, quyền, ràng buộc **và dữ liệu demo** (tài khoản, 32 phòng thuộc 7 hạng, booking, hóa đơn lịch sử cho báo cáo, kho, việc buồng phòng). **Không chạy thêm** script nào trong `Database/Scripts` sau file này.
+**Thành viên mới pull về chỉ cần chạy MỘT file:** [`Quanlychuoikhachsan/Database/Install/hotel_management_full.sql`](Quanlychuoikhachsan/Database/Install/hotel_management_full.sql). File tạo database `hotel_management` gồm toàn bộ bảng, quyền, ràng buộc **và dữ liệu demo** (tài khoản, 32 phòng thuộc 7 hạng, booking, hóa đơn lịch sử cho báo cáo, kho, việc buồng phòng). Đây là file SQL duy nhất của project.
 
 1. Cài MySQL >= 8.0.16 (hoặc MariaDB >= 10.4) và MySQL Workbench.
 2. Workbench: **File → Open SQL Script…** → chọn `hotel_management_full.sql` → bấm ⚡ (**Execute all**). Kết quả cuối phải là `READY_WITH_DEMO_DATA`.
    - Máy đã có database `hotel_management` thì script dừng ngay dòng đầu. Muốn dựng lại: `DROP DATABASE hotel_management;` rồi chạy lại (mất dữ liệu cũ).
    - Dòng lệnh (PowerShell 7): `Get-Content 'Quanlychuoikhachsan/Database/Install/hotel_management_full.sql' -Raw -Encoding utf8 | mysql --host=127.0.0.1 --user=root --password --default-character-set=utf8mb4`
 3. Tạo tài khoản MySQL mà `appsettings.json` đang dùng (chạy trong Workbench): `CREATE USER IF NOT EXISTS 'hotel_app'@'localhost' IDENTIFIED BY 'change-me'; GRANT ALL PRIVILEGES ON hotel_management.* TO 'hotel_app'@'localhost';` – xong là API kết nối được, không cần User Secrets.
-4. Tài khoản demo trong [`tai khoan test demo.txt`](<tai khoan test demo.txt>), mật khẩu chung `12345` (vd. `admin.com`, `letan@hotel.com`, `kho@hotel.com`).
+4. Tài khoản demo trong [`tai khoan test demo.txt`](<Quanlychuoikhachsan/Database/tai khoan test demo.txt>), mật khẩu chung `12345` (vd. `admin.com`, `letan@hotel.com`, `kho@hotel.com`).
 5. Dữ liệu demo tính theo ngày chạy script (khách đến hôm nay, lô sắp hết hạn…): dựng lại vào ngày khác sẽ có dữ liệu mới theo ngày đó.
 
-**Các file database trong repo:**
-
-| File | Dùng khi nào |
-|---|---|
-| `Database/Install/hotel_management_full.sql` | **Dựng database để chạy/demo** (file duy nhất cần chạy) |
-| `Database/Scripts/*.sql` | Script nguồn (schema, quyền, từng bộ seed). Chỉ dùng khi muốn nạp thêm một phần seed vào database đang có, hoặc khi sửa dữ liệu gốc |
-
-**Sửa script nguồn:** sửa file trong `Database/Scripts`, rồi chạy `python scripts/build_database.py` để sinh lại `Database/Install/hotel_management_full.sql` và commit cả hai. Không sửa tay file trong `Install`. Kiểm tra file đã cập nhật: `python scripts/build_database.py --check`.
+**Sửa database:** sửa trực tiếp `Database/Install/hotel_management_full.sql` (phần cấu trúc + quyền nằm **trên** dòng `-- ===== DEMO DATA BELOW =====`, dữ liệu mẫu nằm **dưới**), rồi `DROP DATABASE hotel_management;` và chạy lại file. Giữ nguyên dòng mốc này và các dòng `-- SOURCE: <tên khối>`, vì test database dùng chúng để tách phần cấu trúc và từng khối dữ liệu.
 
 ## Cấu hình và chạy
 
@@ -70,13 +61,10 @@ Có thể chọn cấu hình chạy nhiều project từ `HeThongQuanLyKhachSan.
 ```powershell
 dotnet test Quanlychuoikhachsan.Api.Tests/Quanlychuoikhachsan.Api.Tests.csproj
 python scripts/export_api_docs.py
-python scripts/build_database.py --check
 ```
 
 Đặt `HOTEL_TEST_MYSQL` thành connection string của server kiểm thử để chạy test database thật. Test tạo database có tên GUID và chỉ xóa database do chính test tạo. Thiếu biến này thì test server bị bỏ qua.
 
-- [Hướng dẫn cài đặt từ đầu](docs/HUONG_DAN_CAI_DAT_TU_DAU.md).
-- [Hướng dẫn backend](docs/HUONG_DAN_BACKEND.md).
 - [Các luồng nghiệp vụ](docs/API_WORKFLOWS.md).
 - [Danh mục endpoint](docs/API_ENDPOINTS.md) và [OpenAPI](docs/openapi.json).
 

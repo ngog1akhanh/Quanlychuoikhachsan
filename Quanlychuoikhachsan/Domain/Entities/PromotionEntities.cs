@@ -1,4 +1,4 @@
-// Mục Khuyến mãi theo đợt (03/12/2026) – bảng trong Database/Scripts/add_promotion_campaigns.sql.
+// Mục Khuyến mãi theo đợt (03/12/2026) – bảng tạo trong Database/Install/hotel_management_full.sql (khối "-- SOURCE: add_promotion_campaigns.sql").
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.EntityFrameworkCore;

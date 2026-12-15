@@ -4,7 +4,8 @@ public interface IFrontDeskService
 {
     Task<FrontDeskBookingPage> SearchAsync(FrontDeskBookingQuery query, CancellationToken ct);
     Task<FrontDeskBookingDetail> GetDetailAsync(long bookingId, CancellationToken ct);
-    Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct);
+    /// <param name="readyOnly">14/12/2026: true = chỉ phòng đang "Sẵn sàng" (khách nhận phòng ngay / đổi phòng khi đang ở).</param>
+    Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct, bool readyOnly = false);
     Task<IReadOnlyList<FrontDeskCustomer>> FindCustomersAsync(string? q, CancellationToken ct);
     Task<IReadOnlyList<PaymentMethodItem>> ListPaymentMethodsAsync(CancellationToken ct);
     Task<FrontDeskBookingDetail> CreateAsync(long accountId, CreateDeskBookingRequest request, CancellationToken ct);

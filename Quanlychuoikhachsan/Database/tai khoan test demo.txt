@@ -2,7 +2,7 @@ THONG TIN TAI KHOAN DEMO - HE THONG QUAN LY KHACH SAN
 ====================================================
 
 Luu y:
-- Cac tai khoan ben duoi duoc khai bao trong script Database/Scripts/seed_demo.sql.
+- Cac tai khoan ben duoi duoc khai bao trong khoi "-- SOURCE: seed_demo.sql" cua Database/Install/hotel_management_full.sql.
 - Mat khau demo mac dinh: 12345.
 - Chi can chay 1 file Database/Install/hotel_management_full.sql (da gom schema + seed_demo).
 - Neu tai khoan da ton tai tu truoc, INSERT IGNORE co the khong cap nhat lai mat khau.

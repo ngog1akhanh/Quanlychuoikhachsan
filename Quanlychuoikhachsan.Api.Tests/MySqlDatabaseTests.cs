@@ -204,6 +204,22 @@ public sealed partial class MySqlDatabaseTests(ITestOutputHelper output)
     private sealed class TestDatabase : IAsyncDisposable
     {
         public static string Root => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
+        // 15/12/2026: database chỉ còn MỘT file cài (thư mục Database/Scripts đã bỏ).
+        private static string FullScriptPath => Path.Combine(Root, "Quanlychuoikhachsan/Database/Install/hotel_management_full.sql");
+
+        /// <summary>
+        /// Lấy một khối dữ liệu mẫu trong file cài, vd "seed_demo.sql" = đoạn từ dòng "-- SOURCE: seed_demo.sql"
+        /// đến trước "-- SOURCE: ..." kế tiếp. Dùng để nạp lại / kiểm tra chạy lại nhiều lần trên DB test.
+        /// </summary>
+        public static async Task<string> SeedSectionAsync(string source)
+        {
+            var full = (await File.ReadAllTextAsync(FullScriptPath)).Replace("\r\n", "\n");
+            var start = full.IndexOf($"\n-- SOURCE: {source}\n", StringComparison.Ordinal);
+            if (start < 0) throw new InvalidOperationException($"hotel_management_full.sql không có khối \"-- SOURCE: {source}\".");
+            var end = full.IndexOf("\n-- SOURCE: ", start + 1, StringComparison.Ordinal);
+            if (end < 0) end = full.IndexOf("\n-- Database và dữ liệu demo đã sẵn sàng.", start, StringComparison.Ordinal);
+            return end < 0 ? full[start..] : full[start..end];
+        }
         private readonly MySqlConnection connection;
         private readonly string connectionString;
         public string Name { get; } = "hotel_compat_test_" + Guid.NewGuid().ToString("N");
@@ -222,10 +238,10 @@ public sealed partial class MySqlDatabaseTests(ITestOutputHelper output)
             await database.connection.OpenAsync();
             try
             {
-                // Lấy phần cấu trúc + quyền của file cài duy nhất (cắt trước mốc dữ liệu demo do build_database.py ghi).
-                var full = await File.ReadAllTextAsync(Path.Combine(Root, "Quanlychuoikhachsan/Database/Install/hotel_management_full.sql"));
+                // Lấy phần cấu trúc + quyền của file cài duy nhất (cắt trước mốc "-- ===== DEMO DATA BELOW =====").
+                var full = await File.ReadAllTextAsync(FullScriptPath);
                 var marker = full.IndexOf("-- ===== DEMO DATA BELOW =====", StringComparison.Ordinal);
-                if (marker < 0) throw new InvalidOperationException("hotel_management_full.sql thiếu mốc DEMO DATA; chạy lại scripts/build_database.py.");
+                if (marker < 0) throw new InvalidOperationException("hotel_management_full.sql thiếu dòng mốc \"-- ===== DEMO DATA BELOW =====\"; không được xóa dòng này.");
                 await database.ExecuteAsync(full[..marker].Replace("`hotel_management`", $"`{database.Name}`"));
                 return database;
             }

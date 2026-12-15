@@ -1,0 +1,365 @@
+diff --git a/HotelAdmin.WinForms/Controls/CommonControls.cs b/HotelAdmin.WinForms/Controls/CommonControls.cs
+index 844070e..e0c8128 100644
+--- a/HotelAdmin.WinForms/Controls/CommonControls.cs
++++ b/HotelAdmin.WinForms/Controls/CommonControls.cs
+@@ -133,28 +133,44 @@ public class RoomTile : Control
+             using var pen = new Pen(hover ? accent : AppTheme.Border, hover ? 1.5f : 1f);
+             g.DrawPath(pen, path);
+         }
+-        using (var bar = new SolidBrush(accent))
+-            g.FillRectangle(bar, 12, 14, 4, 26);
+ 
+-        TextRenderer.DrawText(g, RoomNumber, AppTheme.KpiSmall, new Point(20, 10), AppTheme.Text);
+-        TextRenderer.DrawText(g, TypeName, AppTheme.Small, new Rectangle(22, 40, Width - 30, 18), AppTheme.TextMuted,
+-            TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
++        // 14/12/2026: ô co giãn theo sơ đồ (RoomsPage tính kích thước cho vừa màn hình).
++        // Ô nhỏ thì dùng chữ số phòng nhỏ hơn và bỏ bớt dòng phụ; đủ thông tin vẫn xem được ở tooltip.
++        var compact = Width < 150 || Height < 96;
++        var numberFont = compact ? AppTheme.CardTitle : AppTheme.KpiSmall;
++        var top = compact ? 6 : 10;
++        var numberH = compact ? 22 : 28;
++        using (var bar = new SolidBrush(accent))
++            g.FillRectangle(bar, 12, top + 4, 4, numberH - 4);
++        TextRenderer.DrawText(g, RoomNumber, numberFont, new Point(20, top), AppTheme.Text, TextFormatFlags.NoPrefix);
+ 
+-        // Pill trạng thái góc trên phải
++        // Pill trạng thái góc trên phải – bỏ khi ô quá hẹp (đã có vạch màu bên trái và tooltip).
++        var numberW = TextRenderer.MeasureText(RoomNumber, numberFont).Width;
+         var pillW = TextRenderer.MeasureText(style.Label, AppTheme.SmallBold).Width + 12;
+-        var pill = new RectangleF(Width - pillW - 10, 12, pillW, 20);
+-        using (var pp = AppTheme.RoundedRect(pill, 10))
+-        using (var pb = new SolidBrush(style.Back))
+-            g.FillPath(pb, pp);
+-        TextRenderer.DrawText(g, style.Label, AppTheme.SmallBold, Rectangle.Round(pill), style.Fore,
+-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+-
+-        if (!string.IsNullOrEmpty(Line1))
+-            TextRenderer.DrawText(g, Line1, AppTheme.SmallBold, new Rectangle(12, 64, Width - 20, 18), AppTheme.Text,
+-                TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+-        if (!string.IsNullOrEmpty(Line2))
+-            TextRenderer.DrawText(g, Line2, AppTheme.Small, new Rectangle(12, 84, Width - 20, 18), AppTheme.TextMuted,
+-                TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
++        var pill = new RectangleF(Width - pillW - 10, top + 2, pillW, 20);
++        if (pill.X >= 20 + numberW + 4)
++        {
++            using (var pp = AppTheme.RoundedRect(pill, 10))
++            using (var pb = new SolidBrush(style.Back))
++                g.FillPath(pb, pp);
++            TextRenderer.DrawText(g, style.Label, AppTheme.SmallBold, Rectangle.Round(pill), style.Fore,
++                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
++        }
++
++        // Các dòng bên dưới: chỉ vẽ dòng còn đủ chỗ.
++        var y = top + numberH + 2;
++        DrawLine(g, TypeName, AppTheme.Small, AppTheme.TextMuted, 22, ref y);
++        if (!string.IsNullOrEmpty(Line1)) DrawLine(g, Line1, AppTheme.SmallBold, AppTheme.Text, 12, ref y);
++        if (!string.IsNullOrEmpty(Line2)) DrawLine(g, Line2, AppTheme.Small, AppTheme.TextMuted, 12, ref y);
++    }
++
++    private void DrawLine(Graphics g, string text, Font font, Color color, int left, ref int y)
++    {
++        const int lineH = 18;
++        if (y + lineH > Height - 4) return;
++        TextRenderer.DrawText(g, text, font, new Rectangle(left, y, Width - left - 8, lineH), color,
++            TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
++        y += lineH + 2;
+     }
+ }
+ 
+diff --git a/HotelAdmin.WinForms/Forms/Dialogs/BookingDialogs.cs b/HotelAdmin.WinForms/Forms/Dialogs/BookingDialogs.cs
+index b9ad0af..7b5c566 100644
+--- a/HotelAdmin.WinForms/Forms/Dialogs/BookingDialogs.cs
++++ b/HotelAdmin.WinForms/Forms/Dialogs/BookingDialogs.cs
+@@ -358,7 +358,8 @@ public sealed class DlgChangeRoom : DialogBase
+         var mine = booking.Rooms.Select(r => r.RoomId).ToHashSet();
+         await RunAsync(async () =>
+         {
+-            available = (await api.GetAvailableRoomsAsync(fromDate, toDate, s.Id)).Where(r => !mine.Contains(r.Id)).ToList();
++            // 14/12/2026: khách đang ở thì chuyển sang phòng mới ngay → chỉ đưa phòng đang Sẵn sàng (trước đây hiện cả phòng Cần dọn / Đang dọn).
++            available = (await api.GetAvailableRoomsAsync(fromDate, toDate, s.Id, readyOnly: s.Status == "DANG_O")).Where(r => !mine.Contains(r.Id)).ToList();
+             rooms.Rows.Clear();
+             foreach (var r in available)
+                 rooms.Rows.Add(r.RoomNumber, r.Floor ?? "", r.RoomTypeName, $"{r.MaxAdults} NL + {r.MaxChildren} TE", r.BaseNightlyPrice + r.NightSurcharge, r.Status);
+diff --git a/HotelAdmin.WinForms/Forms/Dialogs/DlgCreateBooking.cs b/HotelAdmin.WinForms/Forms/Dialogs/DlgCreateBooking.cs
+index 986c6be..b88028f 100644
+--- a/HotelAdmin.WinForms/Forms/Dialogs/DlgCreateBooking.cs
++++ b/HotelAdmin.WinForms/Forms/Dialogs/DlgCreateBooking.cs
+@@ -24,6 +24,8 @@ public sealed class DlgCreateBooking : DialogBase
+     private readonly DataGridView rooms = new();
+     private readonly Label selection = Inputs.Caption("Chưa chọn phòng.", AppTheme.BodyBold);
+     private List<AvailableRoom> available = [];
++    // 14/12/2026 (feedback GV): form tạo booking chỉ hiện phòng đang Sẵn sàng (bỏ Đang ở / Cần dọn / Đang dọn).
++    private CancellationTokenSource? roomSearchCts;
+     private decimal total;
+     private int priceVersion;
+ 
+@@ -93,11 +95,15 @@ public sealed class DlgCreateBooking : DialogBase
+         top.Add("Trả phòng", checkOut);
+         top.Add("Người lớn", adults);
+         top.Add("Trẻ em", children);
+-        var find = new FlatButton { Text = "Tìm phòng trống", IconGlyph = Glyph.Search, Size = new Size(170, 36) };
++        var find = new FlatButton { Text = "Tìm phòng sẵn sàng", IconGlyph = Glyph.Search, Size = new Size(190, 36) };
+         find.Click += async (_, _) => await SearchRoomsAsync();
+         top.AddFull(find);
+         find.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+ 
++        // Đổi ngày → tự tìm lại (không cần bấm nút).
++        checkIn.ValueChanged += async (_, _) => await ScheduleRoomSearchAsync();
++        checkOut.ValueChanged += async (_, _) => await ScheduleRoomSearchAsync();
++
+         rooms.Dock = DockStyle.Fill;
+         rooms.BackgroundColor = AppTheme.Surface;
+         rooms.BorderStyle = BorderStyle.FixedSingle;
+@@ -116,7 +122,7 @@ public sealed class DlgCreateBooking : DialogBase
+         rooms.Columns.Add(new DataGridViewTextBoxColumn { Name = "type", HeaderText = "Loại phòng", FillWeight = 70, ReadOnly = true });
+         rooms.Columns.Add(new DataGridViewTextBoxColumn { Name = "cap", HeaderText = "Sức chứa", FillWeight = 55, ReadOnly = true });
+         rooms.Columns.Add(new DataGridViewTextBoxColumn { Name = "price", HeaderText = "Giá/đêm", FillWeight = 60, ReadOnly = true, DefaultCellStyle = { Format = "#,0", Alignment = DataGridViewContentAlignment.MiddleRight } });
+-        rooms.Columns.Add(new DataGridViewTextBoxColumn { Name = "status", HeaderText = "Hiện trạng", FillWeight = 60, ReadOnly = true });
++        rooms.Columns.Add(new DataGridViewTextBoxColumn { Name = "status", HeaderText = "Hiện trạng", FillWeight = 60, ReadOnly = true, Visible = false });
+         rooms.CurrentCellDirtyStateChanged += (_, _) => { if (rooms.IsCurrentCellDirty) rooms.CommitEdit(DataGridViewDataErrorContexts.Commit); };
+         rooms.CellValueChanged += async (_, e) => { if (e.RowIndex >= 0 && e.ColumnIndex == 0) await RecalcAsync(); };
+ 
+@@ -220,20 +226,38 @@ public sealed class DlgCreateBooking : DialogBase
+     }
+ 
+     // =====================================================================
+-    private async Task SearchRoomsAsync()
++    /// <summary>Tìm lại sau khi ngừng đổi ngày 0,4 giây (tránh gọi API liên tục khi lăn chuột trên ô ngày).</summary>
++    private async Task ScheduleRoomSearchAsync()
++    {
++        roomSearchCts?.Cancel();
++        var cts = roomSearchCts = new CancellationTokenSource();
++        try { await Task.Delay(400, cts.Token); }
++        catch (TaskCanceledException) { return; }
++        if (IsDisposed || Disposing) return;
++        await SearchRoomsAsync(true);
++    }
++
++    private async Task SearchRoomsAsync(bool quiet = false)
+     {
+         var inDate = DateOnly.FromDateTime(checkIn.Value);
+         var outDate = DateOnly.FromDateTime(checkOut.Value);
+-        if (outDate <= inDate) { Ui.Error(this, "Ngày trả phòng phải sau ngày nhận phòng."); return; }
++        if (outDate <= inDate)
++        {
++            if (quiet) { rooms.Rows.Clear(); available = []; total = 0; selection.Text = "Ngày trả phòng phải sau ngày nhận phòng."; }
++            else Ui.Error(this, "Ngày trả phòng phải sau ngày nhận phòng.");
++            return;
++        }
+         await RunAsync(async () =>
+         {
+-            available = await api.GetAvailableRoomsAsync(inDate, outDate);
++            available = await api.GetAvailableRoomsAsync(inDate, outDate, readyOnly: true);
+             rooms.Rows.Clear();
+             foreach (var r in available)
+                 rooms.Rows.Add(false, r.RoomNumber, r.Floor ?? "", r.RoomTypeName, $"{r.MaxAdults} NL + {r.MaxChildren} TE",
+                     r.BaseNightlyPrice + r.NightSurcharge, StatusStyles.ForRoom(r.Status).Label);
+             total = 0;
+-            selection.Text = available.Count == 0 ? "Không còn phòng trống trong khoảng ngày này." : $"{available.Count} phòng trống. Tích chọn phòng để xem giá.";
++            selection.Text = available.Count > 0
++                ? $"{available.Count} phòng sẵn sàng. Tích chọn phòng để xem giá."
++                : "Không còn phòng sẵn sàng trong khoảng ngày này.";
+         });
+     }
+ 
+diff --git a/HotelAdmin.WinForms/Pages/RoomsPage.cs b/HotelAdmin.WinForms/Pages/RoomsPage.cs
+index de39f7e..c5bae08 100644
+--- a/HotelAdmin.WinForms/Pages/RoomsPage.cs
++++ b/HotelAdmin.WinForms/Pages/RoomsPage.cs
+@@ -23,7 +23,10 @@ public sealed class RoomsPage : PageBase
+     // Sơ đồ
+     private readonly Panel boardPanel = new() { Dock = DockStyle.Fill, BackColor = AppTheme.Background };
+     private readonly FlowLayoutPanel filterBar = new();
+-    private readonly FlowLayoutPanel board = new();
++    // 14/12/2026 (feedback GV): sơ đồ tự co cho vừa màn hình – mỗi tầng một hàng, tên tầng bên trái, kích thước ô tính theo vùng hiển thị.
++    private readonly Panel board = new();
++    private readonly List<(Label Floor, List<RoomTile> Tiles)> boardRows = [];
++    private readonly ToolTip tileTip = new() { InitialDelay = 300, ReshowDelay = 100 };
+     private List<RoomBoardItem> boardItems = [];
+     private string? statusFilter;
+ 
+@@ -96,7 +99,8 @@ public sealed class RoomsPage : PageBase
+         board.Dock = DockStyle.Fill;
+         board.AutoScroll = true;
+         board.BackColor = AppTheme.Background;
+-        board.Padding = new Padding(0, 4, 0, 16);
++        board.Padding = new Padding(0, 4, 0, 8);
++        board.Resize += (_, _) => LayoutBoard();
+ 
+         boardPanel.Controls.Add(board);
+         boardPanel.Controls.Add(filterBar);
+@@ -261,27 +265,27 @@ public sealed class RoomsPage : PageBase
+     private void RenderBoard()
+     {
+         board.SuspendLayout();
++        foreach (Control c in board.Controls.Cast<Control>().ToList()) c.Dispose();
+         board.Controls.Clear();
++        boardRows.Clear();
+         var rooms = boardItems.Where(r => statusFilter is null || r.Status == statusFilter).ToList();
+         if (rooms.Count == 0)
+             board.Controls.Add(Inputs.Caption("Không có phòng nào ở trạng thái này.", AppTheme.Body, AppTheme.TextMuted));
+ 
+         foreach (var floor in rooms.GroupBy(r => r.Floor ?? "?"))
+         {
+-            var header = new Label
++            var label = new Label
+             {
+                 Text = int.TryParse(floor.Key, out _) ? $"Tầng {floor.Key}" : floor.Key,
+-                Font = AppTheme.CardTitle,
++                Font = AppTheme.BodyBold,
+                 ForeColor = AppTheme.Text,
+                 AutoSize = false,
+-                Size = new Size(300, 36),
+-                TextAlign = ContentAlignment.BottomLeft,
+-                Margin = new Padding(0, 6, 0, 6)
++                AutoEllipsis = true,
++                TextAlign = ContentAlignment.MiddleLeft
+             };
+-            board.Controls.Add(header);
+-            board.SetFlowBreak(header, true);
++            board.Controls.Add(label);
+ 
+-            RoomTile? last = null;
++            var tiles = new List<RoomTile>();
+             foreach (var r in floor)
+             {
+                 var tile = new RoomTile
+@@ -289,16 +293,58 @@ public sealed class RoomsPage : PageBase
+                     RoomNumber = r.RoomNumber,
+                     TypeName = r.RoomTypeName,
+                     StatusCode = r.Status,
++                    Margin = Padding.Empty,
+                     Line1 = r.CurrentGuest ?? (r.ArrivalGuest is null ? null : $"Đến: {r.ArrivalGuest}"),
+                     Line2 = r.CurrentCheckOut is { } co ? $"Trả {co:dd/MM HH:mm}"
+                         : r.ArrivalTime is { } at ? $"Hôm nay {at:HH:mm} · {r.ArrivalBookingCode}"
+                         : r.Note
+                 };
++                // Ô nhỏ có thể không đủ chỗ cho mọi dòng → rê chuột xem đầy đủ.
++                tileTip.SetToolTip(tile, string.Join(Environment.NewLine,
++                    new[] { $"Phòng {tile.RoomNumber} · {tile.TypeName}", StatusStyles.ForRoom(r.Status).Label, tile.Line1, tile.Line2 }
++                        .Where(x => !string.IsNullOrWhiteSpace(x))));
+                 tile.Click += async (_, _) => await OpenRoomAsync(r);
+                 board.Controls.Add(tile);
+-                last = tile;
++                tiles.Add(tile);
+             }
+-            if (last is not null) board.SetFlowBreak(last, true);
++            boardRows.Add((label, tiles));
++        }
++        LayoutBoard();
++        board.ResumeLayout();
++    }
++
++    /// <summary>
++    /// Xếp sơ đồ cho vừa vùng hiển thị: cột trái là tên tầng, mỗi tầng một hàng ô.
++    /// Ô co trong khoảng 118–170 × 64–112 px; chỉ khi ô đã nhỏ nhất mà vẫn không đủ chỗ (khách sạn rất nhiều phòng)
++    /// thì một tầng mới xuống dòng và sơ đồ mới có thanh cuộn.
++    /// </summary>
++    private void LayoutBoard()
++    {
++        if (boardRows.Count == 0) return;
++        const int labelW = 84, gap = 10, minW = 118, maxW = 170, minH = 64, maxH = 112;
++        var availW = Math.Max(minW, board.ClientSize.Width - board.Padding.Horizontal - labelW);
++        var availH = Math.Max(minH, board.ClientSize.Height - board.Padding.Vertical);
++
++        var cols = Math.Max(1, boardRows.Max(r => r.Tiles.Count));
++        var w = Math.Clamp((availW - (cols - 1) * gap) / cols, minW, maxW);
++        var perLine = Math.Max(1, Math.Min(cols, (availW + gap) / (w + gap)));
++        var lines = boardRows.Sum(r => Math.Max(1, (r.Tiles.Count + perLine - 1) / perLine));
++        var h = Math.Clamp((availH - (lines - 1) * gap) / lines, minH, maxH);
++
++        board.SuspendLayout();
++        var origin = board.AutoScrollPosition; // khi đang cuộn, toạ độ phải cộng độ lệch cuộn
++        var y = board.Padding.Top;
++        foreach (var (floor, tiles) in boardRows)
++        {
++            var rowLines = Math.Max(1, (tiles.Count + perLine - 1) / perLine);
++            floor.Bounds = new Rectangle(board.Padding.Left + origin.X, y + origin.Y, labelW - 8, h);
++            for (var i = 0; i < tiles.Count; i++)
++            {
++                var x = board.Padding.Left + labelW + (i % perLine) * (w + gap);
++                var ty = y + (i / perLine) * (h + gap);
++                tiles[i].Bounds = new Rectangle(x + origin.X, ty + origin.Y, w, h);
++            }
++            y += rowLines * (h + gap);
+         }
+         board.ResumeLayout();
+     }
+diff --git a/HotelAdmin.WinForms/Services/ApiClient.RoomBooking.cs b/HotelAdmin.WinForms/Services/ApiClient.RoomBooking.cs
+index 794134b..501158b 100644
+--- a/HotelAdmin.WinForms/Services/ApiClient.RoomBooking.cs
++++ b/HotelAdmin.WinForms/Services/ApiClient.RoomBooking.cs
+@@ -64,10 +64,12 @@ public sealed partial class ApiClient
+     public Task<FrontDeskBookingDetail> GetBookingDetailAsync(long bookingId, CancellationToken ct = default)
+         => SendJsonAsync<FrontDeskBookingDetail>(HttpMethod.Get, $"v1/front-desk/bookings/{bookingId}", null, ct);
+ 
+-    public Task<List<AvailableRoom>> GetAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId = null, CancellationToken ct = default)
++    /// <param name="readyOnly">14/12/2026: true = chỉ phòng đang Sẵn sàng (nhận phòng ngay hôm nay / đổi phòng khi khách đang ở).</param>
++    public Task<List<AvailableRoom>> GetAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId = null, CancellationToken ct = default, bool readyOnly = false)
+     {
+         var url = $"v1/front-desk/available-rooms?checkIn={D(checkIn)}&checkOut={D(checkOut)}";
+         if (excludeBookingId is { } id) url += $"&excludeBookingId={id}";
++        if (readyOnly) url += "&readyOnly=true";
+         return SendJsonAsync<List<AvailableRoom>>(HttpMethod.Get, url, null, ct);
+     }
+ 
+diff --git a/Quanlychuoikhachsan/Api/Controllers/FrontDeskController.cs b/Quanlychuoikhachsan/Api/Controllers/FrontDeskController.cs
+index 6eb201e..63f6b34 100644
+--- a/Quanlychuoikhachsan/Api/Controllers/FrontDeskController.cs
++++ b/Quanlychuoikhachsan/Api/Controllers/FrontDeskController.cs
+@@ -31,8 +31,9 @@ public sealed class FrontDeskController(IFrontDeskService frontDesk) : ApiContro
+     [HttpGet("available-rooms")]
+     [RequirePermission("BOOKING_READ")]
+     public async Task<ActionResult<IReadOnlyList<AvailableRoom>>> AvailableRooms(
+-        [FromQuery] DateOnly checkIn, [FromQuery] DateOnly checkOut, [FromQuery] long? excludeBookingId, CancellationToken ct)
+-        => OkResponse(await frontDesk.FindAvailableRoomsAsync(checkIn, checkOut, excludeBookingId, ct));
++        [FromQuery] DateOnly checkIn, [FromQuery] DateOnly checkOut, [FromQuery] long? excludeBookingId,
++        [FromQuery] bool readyOnly, CancellationToken ct)
++        => OkResponse(await frontDesk.FindAvailableRoomsAsync(checkIn, checkOut, excludeBookingId, ct, readyOnly));
+ 
+     [HttpGet("customers")]
+     [RequirePermission("BOOKING_READ")]
+diff --git a/Quanlychuoikhachsan/Application/FrontDesk/FrontDeskService.cs b/Quanlychuoikhachsan/Application/FrontDesk/FrontDeskService.cs
+index 89e21ed..0dc1e3f 100644
+--- a/Quanlychuoikhachsan/Application/FrontDesk/FrontDeskService.cs
++++ b/Quanlychuoikhachsan/Application/FrontDesk/FrontDeskService.cs
+@@ -155,7 +155,7 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
+             Promotions.PromotionMailer.DiscountText(policy, gift), await Promotions.PromotionGifts.StatusAsync(db, bookingId, ct));
+     }
+ 
+-    public async Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct)
++    public async Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct, bool readyOnly = false)
+     {
+         if (checkOut <= checkIn) throw new InvalidArgumentException("Ngày trả phòng phải sau ngày nhận phòng.");
+         if (checkOut.DayNumber - checkIn.DayNumber > 90) throw new InvalidArgumentException("Chỉ tra cứu tối đa 90 đêm.");
+@@ -170,9 +170,14 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
+         }
+         var busyRoomIds = busy.Select(x => x.PhongId);
+ 
+-        return await db.Phongs.AsNoTracking()
++        var rooms = db.Phongs.AsNoTracking()
+             .Where(x => x.TrangThai != "BAO_TRI" && x.TrangThai != "NGUNG_SU_DUNG" && x.LoaiPhong.TrangThai == "HOAT_DONG")
+-            .Where(x => !busyRoomIds.Contains(x.Id))
++            .Where(x => !busyRoomIds.Contains(x.Id));
++        // 14/12/2026 (feedback GV): khách vào ở ngay thì chỉ đưa phòng đang Sẵn sàng (bỏ Đang ở / Cần dọn / Đang dọn).
++        // Đặt trước cho ngày sau thì không lọc: trạng thái hiện tại của phòng không ảnh hưởng những đêm khách đặt.
++        if (readyOnly) rooms = rooms.Where(x => x.TrangThai == "SAN_SANG");
++
++        return await rooms
+             .OrderBy(x => x.SoPhong)
+             .Select(x => new AvailableRoom(x.Id, x.SoPhong, x.Tang, x.LoaiView, x.LoaiPhongId, x.LoaiPhong.TenLoaiPhong,
+                 x.LoaiPhong.SoNguoiLonToiDa, x.LoaiPhong.SoTreEmToiDa, x.LoaiPhong.GiaCoBanDem, x.PhuThuDemMacDinh, x.TrangThai))
+diff --git a/Quanlychuoikhachsan/Application/FrontDesk/IFrontDeskService.cs b/Quanlychuoikhachsan/Application/FrontDesk/IFrontDeskService.cs
+index fb49f45..3542f85 100644
+--- a/Quanlychuoikhachsan/Application/FrontDesk/IFrontDeskService.cs
++++ b/Quanlychuoikhachsan/Application/FrontDesk/IFrontDeskService.cs
+@@ -4,7 +4,8 @@ public interface IFrontDeskService
+ {
+     Task<FrontDeskBookingPage> SearchAsync(FrontDeskBookingQuery query, CancellationToken ct);
+     Task<FrontDeskBookingDetail> GetDetailAsync(long bookingId, CancellationToken ct);
+-    Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct);
++    /// <param name="readyOnly">14/12/2026: true = chỉ phòng đang "Sẵn sàng" (khách nhận phòng ngay / đổi phòng khi đang ở).</param>
++    Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct, bool readyOnly = false);
+     Task<IReadOnlyList<FrontDeskCustomer>> FindCustomersAsync(string? q, CancellationToken ct);
+     Task<IReadOnlyList<PaymentMethodItem>> ListPaymentMethodsAsync(CancellationToken ct);
+     Task<FrontDeskBookingDetail> CreateAsync(long accountId, CreateDeskBookingRequest request, CancellationToken ct);

@@ -155,7 +155,7 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
             Promotions.PromotionMailer.DiscountText(policy, gift), await Promotions.PromotionGifts.StatusAsync(db, bookingId, ct));
     }
 
-    public async Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct)
+    public async Task<IReadOnlyList<AvailableRoom>> FindAvailableRoomsAsync(DateOnly checkIn, DateOnly checkOut, long? excludeBookingId, CancellationToken ct, bool readyOnly = false)
     {
         if (checkOut <= checkIn) throw new InvalidArgumentException("Ngày trả phòng phải sau ngày nhận phòng.");
         if (checkOut.DayNumber - checkIn.DayNumber > 90) throw new InvalidArgumentException("Chỉ tra cứu tối đa 90 đêm.");
@@ -170,9 +170,14 @@ public sealed partial class FrontDeskService(HotelDbContext db, BookingService b
         }
         var busyRoomIds = busy.Select(x => x.PhongId);
 
-        return await db.Phongs.AsNoTracking()
+        var rooms = db.Phongs.AsNoTracking()
             .Where(x => x.TrangThai != "BAO_TRI" && x.TrangThai != "NGUNG_SU_DUNG" && x.LoaiPhong.TrangThai == "HOAT_DONG")
-            .Where(x => !busyRoomIds.Contains(x.Id))
+            .Where(x => !busyRoomIds.Contains(x.Id));
+        // 14/12/2026 (feedback GV): khách vào ở ngay thì chỉ đưa phòng đang Sẵn sàng (bỏ Đang ở / Cần dọn / Đang dọn).
+        // Đặt trước cho ngày sau thì không lọc: trạng thái hiện tại của phòng không ảnh hưởng những đêm khách đặt.
+        if (readyOnly) rooms = rooms.Where(x => x.TrangThai == "SAN_SANG");
+
+        return await rooms
             .OrderBy(x => x.SoPhong)
             .Select(x => new AvailableRoom(x.Id, x.SoPhong, x.Tang, x.LoaiView, x.LoaiPhongId, x.LoaiPhong.TenLoaiPhong,
                 x.LoaiPhong.SoNguoiLonToiDa, x.LoaiPhong.SoTreEmToiDa, x.LoaiPhong.GiaCoBanDem, x.PhuThuDemMacDinh, x.TrangThai))
